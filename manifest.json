@@ -1,11 +1,11 @@
 {
-	"id": "sample-plugin",
-	"name": "Sample Plugin",
-	"version": "1.0.0",
-	"minAppVersion": "1.0.0",
-	"description": "Demonstrates some of the capabilities of the Obsidian API.",
-	"author": "Obsidian",
-	"authorUrl": "https://obsidian.md",
-	"fundingUrl": "https://obsidian.md/pricing",
+	"id": "arm-char",
+	"name": "Ars Magica Character Sheet",
+	"version": "0.1.0",
+	"minAppVersion": "0.1.0",
+	"description": "An Ars Magica character sheet for use with Obsidian.",
+	"author": "Peter Humburg",
+	"authorUrl": "https://github.com/humburg/obsidian-arm-char",
+	"fundingUrl": "https://ko-fi.com/darkforesttales",
 	"isDesktopOnly": false
 }
