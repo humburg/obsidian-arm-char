@@ -1,4 +1,4 @@
-import { Plugin } from 'obsidian';
+import { Plugin, requireApiVersion } from 'obsidian';
 import { EntityRegistry } from './core/entity-registry';
 import { registerEntities } from './core/register-entities';
 import {
@@ -44,6 +44,13 @@ export default class ArmCharPlugin extends Plugin {
 			ARM_SHEET_VIEW_TYPE,
 			(leaf) => new ArmSheetView(leaf, this),
 		);
+
+		if (requireApiVersion('1.1.0')) {
+			this.registerHoverLinkSource('arm-char', {
+				display: 'Ars Magica sheet',
+				defaultMod: true,
+			});
+		}
 
 		this.referenceIndex.register();
 		this.viewModeController.register();

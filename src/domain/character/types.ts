@@ -5,10 +5,12 @@ import type {
 	LinkRef,
 	Season,
 } from '../shared/types';
+import type { WeaponKind } from '../../vault/reference-types';
 
 export interface CharacteristicEntry {
 	score: number;
 	agingPoints: number;
+	description?: string;
 }
 
 export interface VirtueFlawEntry {
@@ -74,6 +76,42 @@ export interface WoundCounts {
 	incapacitated: number;
 }
 
+export interface CharacterIdentity {
+	bornYear?: number;
+	gender: string;
+	parens: LinkRef;
+	sigil: string;
+	player?: string;
+	saga?: string;
+	birthName?: string;
+	origin?: string;
+	religion?: string;
+	title?: string;
+	appearance?: string;
+	domusMagna?: string;
+	covenantOfApprenticeship?: string;
+}
+
+export interface CharacterEquipment {
+	armor: ArmorItemEntry[];
+	weapons: WeaponItemEntry[];
+	miscLoad: number;
+	combatModifiers?: string;
+	miscGear?: string;
+}
+
+export interface CharacterStatus {
+	wounds: WoundCounts;
+	fatigueLevel: number;
+	longTermFatigue: number;
+	warpingXp: number;
+	decrepitudeXp: number;
+	agingEffects?: string;
+	warpingEffects?: string;
+	twilightScars?: string;
+	longevityRitualModifier?: number;
+}
+
 export interface CharacterData {
 	name: string;
 	characterType: CharacterType;
@@ -85,37 +123,195 @@ export interface CharacterData {
 	size: number;
 	confidenceScore: number;
 	confidencePoints: number;
-	identity: {
-		bornYear?: number;
-		gender: string;
-		parens: LinkRef;
-		sigil: string;
-	};
+	identity: CharacterIdentity;
 	characteristics: Record<CharacteristicKey, CharacteristicEntry>;
 	virtues: VirtueFlawEntry[];
 	flaws: VirtueFlawEntry[];
 	abilities: AbilityEntry[];
 	arts: Partial<Record<Art, ArtEntry>>;
 	spells: SpellEntry[];
-	equipment: {
-		armor: ArmorItemEntry[];
-		weapons: WeaponItemEntry[];
-		miscLoad: number;
-	};
-	status: {
-		wounds: WoundCounts;
-		fatigueLevel: number;
-		longTermFatigue: number;
-		warpingXp: number;
-		decrepitudeXp: number;
-	};
+	equipment: CharacterEquipment;
+	status: CharacterStatus;
 	personalityTraits: PersonalityTraitEntry[];
 	reputations: ReputationEntry[];
 	advancementLog: AdvancementEntry[];
 }
 
-/** Phase 1 minimal derived stats (expanded in Phase 2 with full rules engine). */
+export interface DerivedVirtueFlaw {
+	index: number;
+	ref: LinkRef;
+	displayName: string;
+	cost: string | null;
+	points: number;
+	types: string[];
+	target?: string;
+	notes?: string;
+	resolved: boolean;
+}
+
+export interface DerivedAbility {
+	index: number;
+	ref: LinkRef;
+	displayName: string;
+	abilityType: string | null;
+	xp: number;
+	baseScore: number;
+	puissantBonus: number;
+	effectiveScore: number;
+	hasAffinity: boolean;
+	xpToNext: number;
+	specialty?: string;
+	suggestedSpecialties: string[];
+	notes?: string;
+	resolved: boolean;
+}
+
+export interface DerivedArt {
+	art: Art;
+	xp: number;
+	baseScore: number;
+	puissantBonus: number;
+	effectiveScore: number;
+	hasAffinity: boolean;
+	xpToNext: number;
+}
+
+export interface DerivedWoundRanges {
+	step: number;
+	light: string;
+	medium: string;
+	heavy: string;
+	incapacitated: string;
+	dead: string;
+}
+
+export interface DerivedWoundSummary {
+	ranges: DerivedWoundRanges;
+	penalty: number;
+	isIncapacitated: boolean;
+}
+
+export interface FatigueLevelInfo {
+	level: number;
+	label: string;
+	penalty: number | null;
+	recovery: string;
+}
+
+export interface DerivedFatigueSummary {
+	level: number;
+	effectiveLevel: number;
+	longTermLevel: number;
+	label: string;
+	penalty: number;
+	isUnconscious: boolean;
+	recovery: string;
+}
+
+export interface DerivedArmorItem {
+	index: number;
+	ref: LinkRef;
+	displayName: string;
+	coverage: 'partial' | 'full';
+	equipped: boolean;
+	protection: number | null;
+	load: number | null;
+	notes?: string;
+	resolved: boolean;
+}
+
+export interface DerivedWeaponItem {
+	index: number;
+	ref: LinkRef;
+	displayName: string;
+	equipped: boolean;
+	weaponKind: WeaponKind | null;
+	abilityName: string;
+	abilityScore: number;
+	init: number | null;
+	atk: number | null;
+	dfn: number | null;
+	dam: number | null;
+	load: number | null;
+	range: number | null;
+	strengthReq: number | null;
+	meetsStrengthReq: boolean;
+	twoHanded: boolean;
+	footnote: string | null;
+	notes?: string;
+	resolved: boolean;
+}
+
+export interface DerivedCombatSummary {
+	soak: number;
+	armorProtection: number;
+	armorLoad: number;
+	weaponLoad: number;
+	miscLoad: number;
+	totalLoad: number;
+	burden: number;
+	encumbrance: number;
+}
+
+export interface DerivedHermeticTotals {
+	finesse: number;
+	awareness: number;
+	concentration: number;
+	parmaMagica: number;
+	magicTheory: number;
+	artesLiberales: number;
+	philosophiae: number;
+	fastCastingSpeed: number;
+	determiningEffect: number;
+	baseTargeting: number;
+	concentrationTotal: number;
+	magicResistance: number;
+	multipleCasting: number;
+	basicLabTotal: number;
+}
+
+export interface DerivedSpell {
+	index: number;
+	ref: LinkRef;
+	displayName: string;
+	technique: string;
+	form: string;
+	arts: string;
+	level: number | null;
+	techniqueRequisites: string[];
+	formRequisites: string[];
+	range: string;
+	duration: string;
+	target: string;
+	ritual: boolean;
+	masteryXp: number;
+	masteryScore: number;
+	masteryXpToNext: number;
+	masteryAbilities: string[];
+	techniqueScore: number | null;
+	formScore: number | null;
+	baseCastingTotal: number | null;
+	notes?: string;
+	resolved: boolean;
+}
+
 export interface DerivedCharacterSummary {
 	warpingScore: number;
+	warpingXpToNext: number;
 	decrepitudeScore: number;
+	decrepitudeXpToNext: number;
+	totalPenalty: number;
+	virtues: DerivedVirtueFlaw[];
+	flaws: DerivedVirtueFlaw[];
+	virtuePoints: number;
+	flawPoints: number;
+	abilities: DerivedAbility[];
+	arts: Record<Art, DerivedArt>;
+	wounds: DerivedWoundSummary;
+	fatigue: DerivedFatigueSummary;
+	armor: DerivedArmorItem[];
+	weapons: DerivedWeaponItem[];
+	combat: DerivedCombatSummary;
+	hermetic: DerivedHermeticTotals;
+	spells: DerivedSpell[];
 }

@@ -79,4 +79,60 @@ describe('Character defaults and serialization', () => {
 		expect(restored.arts.Ignem).toEqual({ xp: 55 });
 		expect(restored.status.warpingXp).toBe(15);
 	});
+
+	it('round-trips optional bio, description, status, equipment, and advancement fields while omitting empty ones', () => {
+		const character = createDefaultCharacter({
+			name: 'Aurelia of Bonisagus',
+			characterType: 'Magus',
+		});
+		character.characteristics.int.description = 'Quick-witted';
+		character.identity.player = 'Peter';
+		character.identity.saga = 'Rhine Tribunal';
+		character.identity.birthName = 'Aurelia';
+		character.identity.origin = 'Bavaria';
+		character.identity.religion = 'Christian';
+		character.identity.title = 'Magus';
+		character.identity.appearance = 'Tall, dark hair';
+		character.identity.domusMagna = 'Durenmar';
+		character.identity.covenantOfApprenticeship = 'Durenmar';
+		character.status.agingEffects = 'Grey temples';
+		character.status.warpingEffects = 'Faint smell of ozone';
+		character.status.twilightScars = 'Silver eyes';
+		character.status.longevityRitualModifier = -7;
+		character.equipment.combatModifiers = '+1 on familiar ground';
+		character.equipment.miscGear = 'Writing kit, 2 pawns Vim vis';
+		character.advancementLog.push({
+			year: 1220,
+			season: 'Spring',
+			activity: 'Studied Ignem summa',
+			sourceQuality: 12,
+		});
+
+		const derived = computeCharacterSummary(character, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const serialized = serializeCharacter(character, derived);
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+
+		expect(restored.characteristics.int.description).toBe('Quick-witted');
+		expect(restored.characteristics.per.description).toBeUndefined();
+		expect(restored.identity.player).toBe('Peter');
+		expect(restored.identity.domusMagna).toBe('Durenmar');
+		expect(restored.status.longevityRitualModifier).toBe(-7);
+		expect(restored.status.twilightScars).toBe('Silver eyes');
+		expect(restored.equipment.combatModifiers).toBe('+1 on familiar ground');
+		expect(restored.equipment.miscGear).toBe('Writing kit, 2 pawns Vim vis');
+		expect(restored.advancementLog).toEqual([
+			{
+				year: 1220,
+				season: 'Spring',
+				activity: 'Studied Ignem summa',
+				sourceQuality: 12,
+				notes: undefined,
+			},
+		]);
+	});
 });

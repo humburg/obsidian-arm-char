@@ -6,7 +6,7 @@ import {
 } from '../domain/character/serialization';
 import { createDefaultCharacter } from '../domain/character/defaults';
 import { CHARACTER_TYPES, type CharacterType } from '../domain/shared/types';
-import { CharacterSheetStub } from '../ui/character/CharacterSheetStub';
+import { CharacterSheet } from '../ui/character/CharacterSheet';
 
 function parseCharacterType(value: unknown): CharacterType {
 	if (
@@ -34,6 +34,6 @@ export function registerEntities(registry: EntityRegistry): void {
 		serialize: serializeCharacter,
 		compute: computeCharacterSummary,
 		defaultBody: () => '## Biography & notes\n',
-		SheetComponent: CharacterSheetStub,
+		SheetComponent: CharacterSheet,
 	});
 }

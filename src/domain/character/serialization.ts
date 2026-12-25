@@ -6,15 +6,15 @@ import type { ReferenceLookup } from '../../vault/reference-types';
 import {
 	CHARACTERISTIC_KEYS,
 	CHARACTER_TYPES,
-	FORMS,
-	TECHNIQUES,
-	type Art,
+	SEASONS,
 	type CharacterType,
+	type Season,
 } from '../shared/types';
-import { scoreFromXp } from '../shared/xp-pyramid';
 import { createDefaultCharacter } from './defaults';
+import { ALL_ARTS, computeCharacterDerived } from './rules';
 import type {
 	AbilityEntry,
+	AdvancementEntry,
 	ArmorItemEntry,
 	CharacterData,
 	DerivedCharacterSummary,
@@ -25,8 +25,6 @@ import type {
 	WeaponItemEntry,
 } from './types';
 
-const ALL_ARTS: readonly Art[] = [...TECHNIQUES, ...FORMS];
-
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -35,8 +33,21 @@ function readStr(value: unknown, fallback = ''): string {
 	return typeof value === 'string' ? value : fallback;
 }
 
+function readOptStr(value: unknown): string | undefined {
+	if (typeof value !== 'string') {
+		return undefined;
+	}
+	return value.length > 0 ? value : undefined;
+}
+
 function readNum(value: unknown, fallback = 0): number {
 	return typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+}
+
+function readOptNum(value: unknown): number | undefined {
+	return typeof value === 'number' && Number.isFinite(value)
+		? value
+		: undefined;
 }
 
 function readCharacterType(value: unknown): CharacterType {
@@ -47,6 +58,16 @@ function readCharacterType(value: unknown): CharacterType {
 		return value as CharacterType;
 	}
 	return 'Magus';
+}
+
+function readSeason(value: unknown): Season {
+	if (
+		typeof value === 'string' &&
+		(SEASONS as readonly string[]).includes(value)
+	) {
+		return value as Season;
+	}
+	return 'Spring';
 }
 
 function readVirtueFlawList(value: unknown): VirtueFlawEntry[] {
@@ -60,9 +81,8 @@ function readVirtueFlawList(value: unknown): VirtueFlawEntry[] {
 		} else if (isRecord(item) && typeof item['ref'] === 'string') {
 			list.push({
 				ref: item['ref'],
-				target:
-					typeof item['target'] === 'string' ? item['target'] : undefined,
-				notes: typeof item['notes'] === 'string' ? item['notes'] : undefined,
+				target: readOptStr(item['target']),
+				notes: readOptStr(item['notes']),
 			});
 		}
 	}
@@ -79,9 +99,8 @@ function readAbilityList(value: unknown): AbilityEntry[] {
 			list.push({
 				ref: item['ref'],
 				xp: readNum(item['xp'], 0),
-				specialty:
-					typeof item['specialty'] === 'string' ? item['specialty'] : undefined,
-				notes: typeof item['notes'] === 'string' ? item['notes'] : undefined,
+				specialty: readOptStr(item['specialty']),
+				notes: readOptStr(item['notes']),
 			});
 		}
 	}
@@ -104,7 +123,7 @@ function readSpellList(value: unknown): SpellEntry[] {
 				ref: item['ref'],
 				masteryXp: readNum(item['mastery_xp'], 0),
 				masteryAbilities: abilities,
-				notes: typeof item['notes'] === 'string' ? item['notes'] : undefined,
+				notes: readOptStr(item['notes']),
 			});
 		}
 	}
@@ -122,7 +141,7 @@ function readArmorList(value: unknown): ArmorItemEntry[] {
 				ref: item['ref'],
 				coverage: item['coverage'] === 'full' ? 'full' : 'partial',
 				equipped: item['equipped'] === true,
-				notes: typeof item['notes'] === 'string' ? item['notes'] : undefined,
+				notes: readOptStr(item['notes']),
 			});
 		}
 	}
@@ -139,7 +158,7 @@ function readWeaponList(value: unknown): WeaponItemEntry[] {
 			list.push({
 				ref: item['ref'],
 				equipped: item['equipped'] === true,
-				notes: typeof item['notes'] === 'string' ? item['notes'] : undefined,
+				notes: readOptStr(item['notes']),
 			});
 		}
 	}
@@ -179,6 +198,25 @@ function readReputations(value: unknown): ReputationEntry[] {
 	return list;
 }
 
+function readAdvancementLog(value: unknown): AdvancementEntry[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	const list: AdvancementEntry[] = [];
+	for (const item of value) {
+		if (isRecord(item) && typeof item['activity'] === 'string') {
+			list.push({
+				year: readNum(item['year'], 1220),
+				season: readSeason(item['season']),
+				activity: item['activity'],
+				sourceQuality: readOptNum(item['source_quality']),
+				notes: readOptStr(item['notes']),
+			});
+		}
+	}
+	return list;
+}
+
 export function deserializeCharacter(
 	frontmatter: Record<string, unknown>,
 	data: Record<string, unknown>,
@@ -206,13 +244,19 @@ export function deserializeCharacter(
 
 	const identity = isRecord(data['identity']) ? data['identity'] : {};
 	base.identity = {
-		bornYear:
-			typeof identity['born_year'] === 'number'
-				? identity['born_year']
-				: undefined,
+		bornYear: readOptNum(identity['born_year']),
 		gender: readStr(identity['gender'], ''),
 		parens: readStr(identity['parens'], ''),
 		sigil: readStr(identity['sigil'], ''),
+		player: readOptStr(identity['player']),
+		saga: readOptStr(identity['saga']),
+		birthName: readOptStr(identity['birth_name']),
+		origin: readOptStr(identity['origin']),
+		religion: readOptStr(identity['religion']),
+		title: readOptStr(identity['title']),
+		appearance: readOptStr(identity['appearance']),
+		domusMagna: readOptStr(identity['domus_magna']),
+		covenantOfApprenticeship: readOptStr(identity['covenant_of_apprenticeship']),
 	};
 
 	const rawChars = isRecord(data['characteristics'])
@@ -221,9 +265,11 @@ export function deserializeCharacter(
 	for (const key of CHARACTERISTIC_KEYS) {
 		const rawEntry = rawChars[key];
 		if (isRecord(rawEntry)) {
+			const description = readOptStr(rawEntry['description']);
 			base.characteristics[key] = {
 				score: readNum(rawEntry['score'], 0),
 				agingPoints: readNum(rawEntry['aging_points'], 0),
+				...(description ? { description } : {}),
 			};
 		} else if (typeof rawEntry === 'number') {
 			base.characteristics[key] = { score: rawEntry, agingPoints: 0 };
@@ -252,6 +298,8 @@ export function deserializeCharacter(
 		armor: readArmorList(rawEquip['armor']),
 		weapons: readWeaponList(rawEquip['weapons']),
 		miscLoad: readNum(rawEquip['misc_load'], 0),
+		combatModifiers: readOptStr(rawEquip['combat_modifiers']),
+		miscGear: readOptStr(rawEquip['misc_gear']),
 	};
 
 	const rawStatus = isRecord(data['status']) ? data['status'] : {};
@@ -267,25 +315,42 @@ export function deserializeCharacter(
 		longTermFatigue: readNum(rawStatus['long_term_fatigue'], 0),
 		warpingXp: readNum(rawStatus['warping_xp'], 0),
 		decrepitudeXp: readNum(rawStatus['decrepitude_xp'], 0),
+		agingEffects: readOptStr(rawStatus['aging_effects']),
+		warpingEffects: readOptStr(rawStatus['warping_effects']),
+		twilightScars: readOptStr(rawStatus['twilight_scars']),
+		longevityRitualModifier: readOptNum(rawStatus['longevity_ritual_modifier']),
 	};
 
 	base.personalityTraits = readPersonalityTraits(data['personality_traits']);
 	base.reputations = readReputations(data['reputations']);
+	base.advancementLog = readAdvancementLog(data['advancement_log']);
 
 	return base;
+}
+
+function setOptionalString(
+	target: Record<string, unknown>,
+	key: string,
+	value: string | undefined,
+): void {
+	if (value && value.trim().length > 0) {
+		target[key] = value;
+	}
 }
 
 export function serializeCharacter(
 	state: CharacterData,
 	derived: DerivedCharacterSummary,
 ): SerializedEntityParts {
-	const characteristics: Record<string, Record<string, number>> = {};
+	const characteristics: Record<string, Record<string, unknown>> = {};
 	for (const key of CHARACTERISTIC_KEYS) {
 		const entry = state.characteristics[key];
-		characteristics[key] = {
+		const serializedEntry: Record<string, unknown> = {
 			score: entry.score,
 			aging_points: entry.agingPoints,
 		};
+		setOptionalString(serializedEntry, 'description', entry.description);
+		characteristics[key] = serializedEntry;
 	}
 
 	const arts: Record<string, { xp: number }> = {};
@@ -303,6 +368,54 @@ export function serializeCharacter(
 	};
 	if (state.identity.bornYear !== undefined) {
 		identity['born_year'] = state.identity.bornYear;
+	}
+	setOptionalString(identity, 'player', state.identity.player);
+	setOptionalString(identity, 'saga', state.identity.saga);
+	setOptionalString(identity, 'birth_name', state.identity.birthName);
+	setOptionalString(identity, 'origin', state.identity.origin);
+	setOptionalString(identity, 'religion', state.identity.religion);
+	setOptionalString(identity, 'title', state.identity.title);
+	setOptionalString(identity, 'appearance', state.identity.appearance);
+	setOptionalString(identity, 'domus_magna', state.identity.domusMagna);
+	setOptionalString(
+		identity,
+		'covenant_of_apprenticeship',
+		state.identity.covenantOfApprenticeship,
+	);
+
+	const equipment: Record<string, unknown> = {
+		armor: state.equipment.armor.map((a) => ({
+			ref: a.ref,
+			coverage: a.coverage,
+			equipped: a.equipped,
+			...(a.notes ? { notes: a.notes } : {}),
+		})),
+		weapons: state.equipment.weapons.map((w) => ({
+			ref: w.ref,
+			equipped: w.equipped,
+			...(w.notes ? { notes: w.notes } : {}),
+		})),
+		misc_load: state.equipment.miscLoad,
+	};
+	setOptionalString(
+		equipment,
+		'combat_modifiers',
+		state.equipment.combatModifiers,
+	);
+	setOptionalString(equipment, 'misc_gear', state.equipment.miscGear);
+
+	const status: Record<string, unknown> = {
+		wounds: { ...state.status.wounds },
+		fatigue_level: state.status.fatigueLevel,
+		long_term_fatigue: state.status.longTermFatigue,
+		warping_xp: state.status.warpingXp,
+		decrepitude_xp: state.status.decrepitudeXp,
+	};
+	setOptionalString(status, 'aging_effects', state.status.agingEffects);
+	setOptionalString(status, 'warping_effects', state.status.warpingEffects);
+	setOptionalString(status, 'twilight_scars', state.status.twilightScars);
+	if (state.status.longevityRitualModifier !== undefined) {
+		status['longevity_ritual_modifier'] = state.status.longevityRitualModifier;
 	}
 
 	return {
@@ -349,41 +462,27 @@ export function serializeCharacter(
 				mastery_abilities: s.masteryAbilities,
 				...(s.notes ? { notes: s.notes } : {}),
 			})),
-			equipment: {
-				armor: state.equipment.armor.map((a) => ({
-					ref: a.ref,
-					coverage: a.coverage,
-					equipped: a.equipped,
-					...(a.notes ? { notes: a.notes } : {}),
-				})),
-				weapons: state.equipment.weapons.map((w) => ({
-					ref: w.ref,
-					equipped: w.equipped,
-					...(w.notes ? { notes: w.notes } : {}),
-				})),
-				misc_load: state.equipment.miscLoad,
-			},
-			status: {
-				wounds: { ...state.status.wounds },
-				fatigue_level: state.status.fatigueLevel,
-				long_term_fatigue: state.status.longTermFatigue,
-				warping_xp: state.status.warpingXp,
-				decrepitude_xp: state.status.decrepitudeXp,
-			},
+			equipment,
+			status,
 			personality_traits: state.personalityTraits,
 			reputations: state.reputations,
-			advancement_log: state.advancementLog,
+			advancement_log: state.advancementLog.map((entry) => ({
+				year: entry.year,
+				season: entry.season,
+				activity: entry.activity,
+				...(entry.sourceQuality !== undefined
+					? { source_quality: entry.sourceQuality }
+					: {}),
+				...(entry.notes ? { notes: entry.notes } : {}),
+			})),
 		},
 	};
 }
 
 export function computeCharacterSummary(
 	state: CharacterData,
-	_refs: ReferenceLookup,
-	_linked: CrossEntityContext,
+	refs: ReferenceLookup,
+	linked: CrossEntityContext,
 ): DerivedCharacterSummary {
-	return {
-		warpingScore: scoreFromXp(state.status.warpingXp, 5),
-		decrepitudeScore: scoreFromXp(state.status.decrepitudeXp, 5),
-	};
+	return computeCharacterDerived(state, refs, linked);
 }
