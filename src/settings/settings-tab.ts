@@ -1,5 +1,11 @@
-import { App, PluginSettingTab, Setting } from 'obsidian';
+import {
+	App,
+	PluginSettingTab,
+	Setting,
+	type SettingDefinitionItem,
+} from 'obsidian';
 import type ArmCharPlugin from '../main';
+import { DEFAULT_SETTINGS, type ArmCharSettings } from './types';
 
 /** Settings tab for the Ars Magica Character Sheet plugin. */
 export class ArmCharSettingTab extends PluginSettingTab {
@@ -10,6 +16,75 @@ export class ArmCharSettingTab extends PluginSettingTab {
 		this.plugin = plugin;
 	}
 
+	getSettingDefinitions(): SettingDefinitionItem<keyof ArmCharSettings>[] {
+		return [
+			{
+				name: 'Reference notes folder',
+				desc: 'Optional vault folder containing reference notes. Leave blank to discover notes anywhere in the vault by frontmatter category.',
+				control: {
+					type: 'folder',
+					key: 'referenceRootFolder',
+					placeholder: 'Example: Reference notes',
+					defaultValue: DEFAULT_SETTINGS.referenceRootFolder,
+				},
+			},
+			{
+				name: 'Automatically open sheet view',
+				desc: 'Open notes marked with an arm_sheet frontmatter property directly in the interactive sheet view.',
+				control: {
+					type: 'toggle',
+					key: 'autoOpenSheetView',
+					defaultValue: DEFAULT_SETTINGS.autoOpenSheetView,
+				},
+			},
+			{
+				name: 'Default sheet mode',
+				desc: 'Choose whether sheets open in edit mode or play mode by default.',
+				control: {
+					type: 'dropdown',
+					key: 'defaultSheetMode',
+					options: {
+						edit: 'Edit mode',
+						play: 'Play mode',
+					},
+					defaultValue: DEFAULT_SETTINGS.defaultSheetMode,
+				},
+			},
+			{
+				name: 'Update sheet links on rename',
+				desc: 'Automatically update wikilinks inside arm-data blocks when referenced vault notes are renamed.',
+				control: {
+					type: 'toggle',
+					key: 'syncLinksOnRename',
+					defaultValue: DEFAULT_SETTINGS.syncLinksOnRename,
+				},
+			},
+		];
+	}
+
+	async setControlValue(key: string, value: unknown): Promise<void> {
+		switch (key) {
+			case 'referenceRootFolder':
+				this.plugin.settings.referenceRootFolder =
+					typeof value === 'string' ? value.trim() : '';
+				break;
+			case 'autoOpenSheetView':
+				this.plugin.settings.autoOpenSheetView = Boolean(value);
+				break;
+			case 'defaultSheetMode':
+				this.plugin.settings.defaultSheetMode =
+					value === 'play' ? 'play' : 'edit';
+				break;
+			case 'syncLinksOnRename':
+				this.plugin.settings.syncLinksOnRename = Boolean(value);
+				break;
+			default:
+				return;
+		}
+		await this.plugin.saveSettings();
+	}
+
+	/** Legacy fallback renderer for Obsidian versions prior to 1.13.0. */
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
