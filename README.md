@@ -66,9 +66,22 @@ If no GitHub release is published yet, or if you want the latest development bui
 Open **Settings → Ars Magica Character Sheet** (under **Community plugins**) to configure how the plugin interacts with your vault:
 
 - **Reference notes folder**: Optional path to the vault folder containing your Ars Magica reference notes (such as abilities, virtues, flaws, spells, guidelines, armor, and weapons). Leave this blank to discover reference notes anywhere in your vault using their frontmatter category.
+- **Compendium notes**: Select **Download compendium** to download the latest Ars Magica compendium release into your vault.
 - **Automatically open sheet view**: When enabled (default), notes with an `arm_sheet` frontmatter property open directly in the interactive sheet view.
 - **Default sheet mode**: Choose whether sheets open in **Edit mode** (default) or **Play mode**.
 - **Update sheet links on rename**: When enabled (default), automatically updates wikilinks inside `arm-data` blocks when referenced vault notes are renamed.
+
+### Downloading compendium notes
+
+You can download the Open License Ars Magica compendium notes directly into your vault:
+
+1. Open the Command Palette (`Ctrl+P` / `Cmd+P`) and select **Ars Magica Character Sheet: Download compendium notes** — or select **Download compendium** in **Settings → Ars Magica Character Sheet**.
+2. Choose a **Target folder** (pre-filled with your configured **Reference notes folder**, or `Ars Magica Compendium` if blank).
+3. Choose how to handle **Existing files** (**Skip existing files**, **Overwrite existing files**, or **Ask for each conflict**).
+4. Select **Download**.
+
+> [!NOTE]
+> Network access is only used when you explicitly run the compendium download. The plugin sends read-only `GET` requests to GitHub (`https://github.com/humburg/obsidian-ars-magica`) to fetch the latest release archive (`obsidian-ars-magica-notes.zip`); no vault data is sent.
 
 ### Using character sheets
 

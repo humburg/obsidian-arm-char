@@ -16,6 +16,7 @@ import { RenameLinkSync } from './storage/rename-link-sync';
 import { ReferenceIndex } from './vault/reference-index';
 import { ArmSheetView } from './views/arm-sheet-view';
 import { CreateCharacterModal } from './views/create-entity-modal';
+import { DownloadCompendiumModal } from './views/download-compendium-modal';
 
 /**
  * Main entry point for the Ars Magica Character Sheet plugin.
@@ -64,7 +65,19 @@ export default class ArmCharPlugin extends Plugin {
 			},
 		});
 
+		this.addCommand({
+			id: 'download-compendium-notes',
+			name: 'Download compendium notes',
+			callback: () => {
+				this.openDownloadCompendiumModal();
+			},
+		});
+
 		this.addSettingTab(new ArmCharSettingTab(this.app, this));
+	}
+
+	openDownloadCompendiumModal(onComplete?: () => void): void {
+		new DownloadCompendiumModal(this.app, this, onComplete).open();
 	}
 
 	onunload(): void {

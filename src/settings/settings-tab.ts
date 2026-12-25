@@ -29,6 +29,22 @@ export class ArmCharSettingTab extends PluginSettingTab {
 				},
 			},
 			{
+				name: 'Compendium notes',
+				desc: 'Download the latest Ars Magica compendium notes from GitHub into your reference notes folder.',
+				render: (setting) => {
+					setting.addButton((btn) =>
+						btn
+							.setButtonText('Download compendium')
+							.setCta()
+							.onClick(() => {
+								this.plugin.openDownloadCompendiumModal(() => {
+									this.update();
+								});
+							}),
+					);
+				},
+			},
+			{
 				name: 'Automatically open sheet view',
 				desc: 'Open notes marked with an arm_sheet frontmatter property directly in the interactive sheet view.',
 				control: {
@@ -63,10 +79,12 @@ export class ArmCharSettingTab extends PluginSettingTab {
 	}
 
 	async setControlValue(key: string, value: unknown): Promise<void> {
+		let rebuildIndex = false;
 		switch (key) {
 			case 'referenceRootFolder':
 				this.plugin.settings.referenceRootFolder =
 					typeof value === 'string' ? value.trim() : '';
+				rebuildIndex = true;
 				break;
 			case 'autoOpenSheetView':
 				this.plugin.settings.autoOpenSheetView = Boolean(value);
@@ -82,6 +100,9 @@ export class ArmCharSettingTab extends PluginSettingTab {
 				return;
 		}
 		await this.plugin.saveSettings();
+		if (rebuildIndex) {
+			this.plugin.referenceIndex.rebuild();
+		}
 	}
 
 	/** Legacy fallback renderer for Obsidian versions prior to 1.13.0. */
@@ -102,6 +123,22 @@ export class ArmCharSettingTab extends PluginSettingTab {
 						this.plugin.settings.referenceRootFolder = value.trim();
 						await this.plugin.saveSettings();
 						this.plugin.referenceIndex.rebuild();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName('Compendium notes')
+			.setDesc(
+				'Download the latest Ars Magica compendium notes from GitHub into your reference notes folder.',
+			)
+			.addButton((btn) =>
+				btn
+					.setButtonText('Download compendium')
+					.setCta()
+					.onClick(() => {
+						this.plugin.openDownloadCompendiumModal(() => {
+							this.display();
+						});
 					}),
 			);
 
