@@ -122,6 +122,14 @@ export function MagicTab({
 												+{info.puissantBonus}
 											</span>
 										)}
+										{info.isDeficient && (
+											<span
+												class="arm-tag-mini arm-tag-warn"
+												title="Deficient art (casting and lab totals halved)"
+											>
+												Def
+											</span>
+										)}
 									</div>
 								</td>
 								<td class="arm-num-col">
@@ -199,10 +207,10 @@ export function MagicTab({
 		isEdit || Boolean(state.status.twilightScars?.trim());
 	const showLongevitySection = showLongevityMod || showTwilightScars;
 
-	const sta = state.characteristics.sta.score;
-	const qik = state.characteristics.qik.score;
-	const per = state.characteristics.per.score;
-	const int = state.characteristics.int.score;
+	const sta = derived.characteristics.sta.effectiveScore;
+	const qik = derived.characteristics.qik.effectiveScore;
+	const per = derived.characteristics.per.effectiveScore;
+	const int = derived.characteristics.int.effectiveScore;
 	const h = derived.hermetic;
 
 	return (

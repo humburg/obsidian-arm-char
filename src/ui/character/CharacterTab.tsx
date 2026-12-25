@@ -8,14 +8,13 @@ import type {
 	CharacterData,
 	CharacterIdentity,
 	DerivedCharacterSummary,
-	DerivedVirtueFlaw,
-	VirtueFlawEntry,
 } from '../../domain/character/types';
 import type { CharacteristicKey } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
+import { VirtuesFlawsSection } from './VirtuesFlawsSection';
 
 export interface CharacterTabProps {
 	state: CharacterData;
@@ -125,34 +124,6 @@ export function CharacterTab({
 		}).open();
 	};
 
-	const updateVirtueFlaw = (
-		kind: 'virtues' | 'flaws',
-		index: number,
-		patch: Partial<VirtueFlawEntry>,
-	) => {
-		const next = state[kind].map((entry, idx) =>
-			idx === index ? { ...entry, ...patch } : entry,
-		);
-		onChange({ ...state, [kind]: next });
-	};
-
-	const removeVirtueFlaw = (kind: 'virtues' | 'flaws', index: number) => {
-		onChange({
-			...state,
-			[kind]: state[kind].filter((_, idx) => idx !== index),
-		});
-	};
-
-	const openAddVirtueFlaw = (kind: 'virtue' | 'flaw') => {
-		new ReferencePickerModal(app, referenceIndex, kind, (item) => {
-			const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
-			onChange({
-				...state,
-				[listKey]: [...state[listKey], { ref: item.ref }],
-			});
-		}).open();
-	};
-
 	const updateStatus = (patch: Partial<CharacterData['status']>) => {
 		onChange({
 			...state,
@@ -187,88 +158,6 @@ export function CharacterTab({
 		return typeof val === 'string' && val.trim().length > 0;
 	});
 
-	const renderVirtueFlawList = (
-		kind: 'virtues' | 'flaws',
-		items: DerivedVirtueFlaw[],
-	) => {
-		if (items.length === 0) {
-			return (
-				<p class="arm-empty-hint">
-					No {kind} added yet{isEdit ? '.' : '—switch to edit mode to add.'}
-				</p>
-			);
-		}
-		return (
-			<ul class="arm-vf-list">
-				{items.map((item) => (
-					<li key={`${kind}-${item.index}`} class="arm-vf-item">
-						<div class="arm-vf-main">
-							<VaultLink
-								linkRef={item.ref}
-								sourcePath={sourcePath}
-								displayLabel={item.displayName}
-							/>
-							{item.cost && (
-								<span
-									class={`arm-pill arm-pill-${item.cost.toLowerCase()}`}
-								>
-									{item.cost}
-								</span>
-							)}
-							{item.types.map((t) => (
-								<span key={t} class="arm-pill arm-pill-subtle">
-									{t}
-								</span>
-							))}
-							{!isEdit && item.target && (
-								<span class="arm-vf-target">({item.target})</span>
-							)}
-							{isEdit && (
-								<button
-									type="button"
-									class="arm-icon-btn arm-remove-btn"
-									aria-label={`Remove ${item.displayName}`}
-									onClick={() => removeVirtueFlaw(kind, item.index)}
-								>
-									×
-								</button>
-							)}
-						</div>
-						{isEdit ? (
-							<div class="arm-vf-edit-row">
-								<input
-									type="text"
-									class="arm-inline-input"
-									value={item.target ?? ''}
-									placeholder="Target (e.g. Ignem, Finesse)"
-									onInput={(e) =>
-										updateVirtueFlaw(kind, item.index, {
-											target:
-												(e.target as HTMLInputElement).value || undefined,
-										})
-									}
-								/>
-								<input
-									type="text"
-									class="arm-inline-input"
-									value={item.notes ?? ''}
-									placeholder="Notes"
-									onInput={(e) =>
-										updateVirtueFlaw(kind, item.index, {
-											notes: (e.target as HTMLInputElement).value || undefined,
-										})
-									}
-								/>
-							</div>
-						) : (
-							item.notes && <p class="arm-item-note">{item.notes}</p>
-						)}
-					</li>
-				))}
-			</ul>
-		);
-	};
-
 	const showAgingEffects = isEdit || Boolean(state.status.agingEffects?.trim());
 	const showWarpingEffects =
 		isEdit || Boolean(state.status.warpingEffects?.trim());
@@ -294,10 +183,26 @@ export function CharacterTab({
 						<tbody>
 							{CHARACTERISTIC_META.map((meta) => {
 								const entry = state.characteristics[meta.key];
+								const derivedChar = derived.characteristics[meta.key];
+								const modTitle =
+									derivedChar.virtueFlawBonus !== 0
+										? `${formatSigned(derivedChar.baseScore)} base ${
+												derivedChar.virtueFlawBonus > 0
+													? `+ ${derivedChar.virtueFlawBonus} Great Characteristic`
+													: `− ${Math.abs(derivedChar.virtueFlawBonus)} Poor Characteristic`
+											}`
+										: undefined;
 								return (
 									<tr key={meta.key}>
 										<td class="arm-char-name">
-											<span>{meta.label}</span>
+											<span class="arm-char-label-wrap">
+												<span>{meta.label}</span>
+												{derivedChar.virtueFlawBonus !== 0 && (
+													<span class="arm-tag-mini" title={modTitle}>
+														{formatSigned(derivedChar.virtueFlawBonus)}
+													</span>
+												)}
+											</span>
 											<span class="arm-char-abbr">{meta.abbr}</span>
 										</td>
 										{(isEdit || hasAnyDescription) && (
@@ -340,8 +245,8 @@ export function CharacterTab({
 													}
 												/>
 											) : (
-												<span class="arm-score-cell">
-													{formatSigned(entry.score)}
+												<span class="arm-score-cell" title={modTitle}>
+													{formatSigned(derivedChar.effectiveScore)}
 												</span>
 											)}
 										</td>
@@ -379,46 +284,13 @@ export function CharacterTab({
 					</table>
 				</section>
 
-				<section class="arm-card">
-					<div class="arm-section-header">
-						<h2 class="arm-section-title">Virtues &amp; flaws</h2>
-						<span class="arm-section-meta">
-							Virtues {derived.virtuePoints} · Flaws {derived.flawPoints}
-						</span>
-					</div>
-
-					<div class="arm-subsection">
-						<div class="arm-subsection-header">
-							<h3 class="arm-subsection-title">Virtues</h3>
-							{isEdit && (
-								<button
-									type="button"
-									class="arm-small-btn"
-									onClick={() => openAddVirtueFlaw('virtue')}
-								>
-									+ Add virtue
-								</button>
-							)}
-						</div>
-						{renderVirtueFlawList('virtues', derived.virtues)}
-					</div>
-
-					<div class="arm-subsection">
-						<div class="arm-subsection-header">
-							<h3 class="arm-subsection-title">Flaws</h3>
-							{isEdit && (
-								<button
-									type="button"
-									class="arm-small-btn"
-									onClick={() => openAddVirtueFlaw('flaw')}
-								>
-									+ Add flaw
-								</button>
-							)}
-						</div>
-						{renderVirtueFlawList('flaws', derived.flaws)}
-					</div>
-				</section>
+				<VirtuesFlawsSection
+					state={state}
+					derived={derived}
+					mode={mode}
+					sourcePath={sourcePath}
+					onChange={onChange}
+				/>
 
 				<section class="arm-card">
 					<h2 class="arm-section-title">Decrepitude &amp; warping</h2>

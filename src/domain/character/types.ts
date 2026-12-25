@@ -5,7 +5,10 @@ import type {
 	LinkRef,
 	Season,
 } from '../shared/types';
-import type { WeaponKind } from '../../vault/reference-types';
+import type {
+	VirtueFlawTargetKind,
+	WeaponKind,
+} from '../../vault/reference-types';
 
 export interface CharacteristicEntry {
 	score: number;
@@ -137,6 +140,15 @@ export interface CharacterData {
 	advancementLog: AdvancementEntry[];
 }
 
+export interface DerivedCharacteristic {
+	key: CharacteristicKey;
+	baseScore: number;
+	virtueFlawBonus: number;
+	effectiveScore: number;
+	agingPoints: number;
+	description?: string;
+}
+
 export interface DerivedVirtueFlaw {
 	index: number;
 	ref: LinkRef;
@@ -145,6 +157,12 @@ export interface DerivedVirtueFlaw {
 	points: number;
 	types: string[];
 	target?: string;
+	targetKind: VirtueFlawTargetKind;
+	requiresTarget: boolean;
+	isTargetMissing: boolean;
+	prerequisiteWarning?: string;
+	targetDisplayLabel?: string;
+	targetLinkRef?: LinkRef;
 	notes?: string;
 	resolved: boolean;
 }
@@ -173,6 +191,7 @@ export interface DerivedArt {
 	puissantBonus: number;
 	effectiveScore: number;
 	hasAffinity: boolean;
+	isDeficient: boolean;
 	xpToNext: number;
 }
 
@@ -290,6 +309,9 @@ export interface DerivedSpell {
 	masteryAbilities: string[];
 	techniqueScore: number | null;
 	formScore: number | null;
+	isDeficient: boolean;
+	deficientArts: Art[];
+	unhalvedBaseCastingTotal: number | null;
 	baseCastingTotal: number | null;
 	notes?: string;
 	resolved: boolean;
@@ -301,6 +323,7 @@ export interface DerivedCharacterSummary {
 	decrepitudeScore: number;
 	decrepitudeXpToNext: number;
 	totalPenalty: number;
+	characteristics: Record<CharacteristicKey, DerivedCharacteristic>;
 	virtues: DerivedVirtueFlaw[];
 	flaws: DerivedVirtueFlaw[];
 	virtuePoints: number;

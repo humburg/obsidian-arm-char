@@ -51,6 +51,72 @@ describe('obsidian-ars-magica frontmatter parsers', () => {
 		if (result?.category === 'flaw') {
 			expect(result.cost).toBe('Major');
 			expect(result.types).toEqual(['Hermetic']);
+			expect(result.targetType).toBeUndefined();
+		}
+	});
+
+	it('parses optional targetType metadata from Virtue and Flaw frontmatter', () => {
+		const byField = parseReferenceFrontmatter(
+			{ path: 'virtues/Custom-Art-Gift.md', basename: 'Custom-Art-Gift' },
+			{
+				name: 'Custom Art Gift',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['Hermetic'],
+				target_type: 'Art',
+			},
+		);
+		expect(byField?.category).toBe('virtue');
+		if (byField?.category === 'virtue') {
+			expect(byField.targetType).toBe('art');
+		}
+
+		const byChoiceType = parseReferenceFrontmatter(
+			{ path: 'virtues/Focused-Talent.md', basename: 'Focused-Talent' },
+			{
+				name: 'Focused Talent',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['General'],
+				choice_type: 'ability',
+			},
+		);
+		expect(byChoiceType?.category).toBe('virtue');
+		if (byChoiceType?.category === 'virtue') {
+			expect(byChoiceType.targetType).toBe('ability');
+		}
+
+		const byPropertyColon = parseReferenceFrontmatter(
+			{ path: 'flaws/Weak-Form.md', basename: 'Weak-Form' },
+			{
+				name: 'Weak Form',
+				category: 'Flaw',
+				cost: 'Minor',
+				type: ['Hermetic'],
+				properties: ['Multiple', 'target:form'],
+			},
+		);
+		expect(byPropertyColon?.category).toBe('flaw');
+		if (byPropertyColon?.category === 'flaw') {
+			expect(byPropertyColon.targetType).toBe('form');
+		}
+
+		const byPropertyPhrase = parseReferenceFrontmatter(
+			{
+				path: 'virtues/Blessed-Trait.md',
+				basename: 'Blessed-Trait',
+			},
+			{
+				name: 'Blessed Trait',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['General'],
+				properties: ['Choose a characteristic'],
+			},
+		);
+		expect(byPropertyPhrase?.category).toBe('virtue');
+		if (byPropertyPhrase?.category === 'virtue') {
+			expect(byPropertyPhrase.targetType).toBe('characteristic');
 		}
 	});
 

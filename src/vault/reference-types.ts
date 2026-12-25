@@ -28,11 +28,20 @@ export interface AbilityRef extends BaseReferenceNote {
 /** Typically `'Minor'`, `'Major'`, or `'Free'`, while allowing custom homebrew values. */
 export type VirtueFlawCost = string;
 
+export type VirtueFlawTargetKind =
+	| 'art'
+	| 'technique'
+	| 'form'
+	| 'ability'
+	| 'characteristic'
+	| 'text';
+
 export interface VirtueRef extends BaseReferenceNote {
 	category: 'virtue';
 	cost: VirtueFlawCost;
 	types: string[];
 	properties: string[];
+	targetType?: VirtueFlawTargetKind;
 }
 
 export interface FlawRef extends BaseReferenceNote {
@@ -40,6 +49,7 @@ export interface FlawRef extends BaseReferenceNote {
 	cost: VirtueFlawCost;
 	types: string[];
 	properties: string[];
+	targetType?: VirtueFlawTargetKind;
 }
 
 export interface SpellRef extends BaseReferenceNote {

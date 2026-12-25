@@ -372,8 +372,8 @@ export function CombatSocialTab({
 							{formatSigned(derived.combat.soak)}
 						</span>
 						<span class="arm-tiny arm-muted">
-							Sta {formatSigned(state.characteristics.sta.score)} + Armor{' '}
-							{derived.combat.armorProtection}
+							Sta {formatSigned(derived.characteristics.sta.effectiveScore)} +
+							Armor {derived.combat.armorProtection}
 						</span>
 					</div>
 					<div class="arm-stat-tile">

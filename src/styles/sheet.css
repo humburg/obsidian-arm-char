@@ -347,10 +347,16 @@
 
 .arm-char-name {
 	display: flex;
-	align-items: baseline;
+	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
 	white-space: nowrap;
+}
+
+.arm-char-label-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 }
 
 .arm-char-abbr {
@@ -462,6 +468,11 @@
 	font-weight: var(--font-medium, 500);
 }
 
+.arm-tag-warn {
+	border-color: color-mix(in srgb, var(--text-warning, #e0ac00) 50%, transparent);
+	color: var(--text-warning, #b58300);
+}
+
 /* Virtues & Flaws */
 .arm-vf-list {
 	list-style: none;
@@ -480,6 +491,11 @@
 	border-radius: var(--radius-s, 4px);
 	background-color: var(--background-primary);
 	border: 1px solid color-mix(in srgb, var(--background-modifier-border) 70%, transparent);
+}
+
+.arm-vf-item.is-warning {
+	border-color: color-mix(in srgb, var(--text-warning, #e0ac00) 60%, transparent);
+	background-color: color-mix(in srgb, var(--text-warning, #e0ac00) 8%, var(--background-primary));
 }
 
 .arm-vf-main {
@@ -888,10 +904,15 @@
 
 .arm-table-input,
 .arm-inline-input,
+.arm-inline-select,
 .arm-full-input {
 	width: 100%;
 	padding: 2px 6px;
 	height: 26px;
+}
+
+.arm-select-warn {
+	border-color: color-mix(in srgb, var(--text-warning, #e0ac00) 65%, transparent);
 }
 
 .arm-compact-input,

@@ -4,6 +4,7 @@ import {
 	computeBurden,
 	computeCharacterDerived,
 	computeEncumbrance,
+	computeSpellCastingTotal,
 	computeWoundRanges,
 } from '../../src/domain/character/rules';
 import type {
@@ -419,5 +420,329 @@ describe('Ars Magica derived character rules', () => {
 		// 5 + Vi(10) + Sta(2) + Mastery(0) + AL(1) + Phil(2) = 20
 		expect(derived.spells[1]?.techniqueScore).toBe(5);
 		expect(derived.spells[1]?.baseCastingTotal).toBe(20);
+	});
+
+	it('supports wikilinked Ability targets, missing-target flags, and Deficient Technique/Form halving', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Affinity-with-Ability.md',
+					basename: 'Affinity-with-Ability',
+					name: 'Affinity with Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Deft-Form.md',
+					basename: 'Deft-Form',
+					name: 'Deft Form',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Deficient-Technique.md',
+					basename: 'Deficient-Technique',
+					name: 'Deficient Technique',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Deficient-Form.md',
+					basename: 'Deficient-Form',
+					name: 'Deficient Form',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Blatant-Gift.md',
+					basename: 'Blatant-Gift',
+					name: 'Blatant Gift',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['long sword'],
+					untrained: false,
+				},
+			],
+			spells: [
+				{
+					path: 'spells/Obliteration-of-Flames.md',
+					basename: 'Obliteration-of-Flames',
+					name: 'Obliteration of Flames',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Perdo',
+					form: 'Ignem',
+					arts: 'PeIg',
+					level: 20,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: 10,
+					rangeMagnitude: 2,
+					durationMagnitude: 0,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 2,
+					guideline: null,
+				},
+				{
+					path: 'spells/Ward-Against-Flames.md',
+					basename: 'Ward-Against-Flames',
+					name: 'Ward Against Flames',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Rego',
+					form: 'Vim',
+					arts: 'ReVi',
+					level: 15,
+					techniqueRequisites: [],
+					formRequisites: ['Ignem'],
+					range: 'Touch',
+					duration: 'Sun',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: 5,
+					rangeMagnitude: 1,
+					durationMagnitude: 2,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 3,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Lucius' });
+		ch.characteristics.sta.score = 2;
+		ch.virtues = [
+			{
+				ref: '[[Affinity-with-Ability]]',
+				target: '[[Single-Weapon|Single Weapon]]',
+			},
+			{ ref: '[[Puissant-Ability]]', target: '[[Single-Weapon]]' },
+			{ ref: '[[Deft-Form]]' }, // Unselected Form
+		];
+		ch.flaws = [
+			{ ref: '[[Deficient-Technique]]', target: 'Perdo' },
+			{ ref: '[[Deficient-Form]]', target: 'Ignem' },
+			{ ref: '[[Blatant-Gift]]' },
+		];
+		ch.abilities = [{ ref: '[[Single-Weapon]]', xp: 20 }]; // 20 * 1.5 = 30 -> Base 3 + Puissant 2 = 5
+		ch.arts.Perdo = { xp: 55 }; // Score 10 (unhalved)
+		ch.arts.Rego = { xp: 55 }; // Score 10
+		ch.arts.Ignem = { xp: 55 }; // Score 10 (unhalved)
+		ch.arts.Vim = { xp: 55 }; // Score 10
+		ch.spells = [
+			{
+				ref: '[[Obliteration-of-Flames]]',
+				masteryXp: 5, // Mastery 1
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Ward-Against-Flames]]',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Ability wikilink targets apply Affinity + Puissant and expose clickable link metadata
+		expect(derived.abilities[0]?.hasAffinity).toBe(true);
+		expect(derived.abilities[0]?.baseScore).toBe(3);
+		expect(derived.abilities[0]?.puissantBonus).toBe(2);
+		expect(derived.abilities[0]?.effectiveScore).toBe(5);
+		expect(derived.virtues[0]?.targetKind).toBe('ability');
+		expect(derived.virtues[0]?.targetDisplayLabel).toBe('Single Weapon');
+		expect(derived.virtues[0]?.targetLinkRef).toBe(
+			'[[Single-Weapon|Single Weapon]]',
+		);
+		expect(derived.virtues[0]?.isTargetMissing).toBe(false);
+
+		// Unselected Deft Form is flagged; non-parameterized Blatant Gift is not
+		expect(derived.virtues[2]?.targetKind).toBe('form');
+		expect(derived.virtues[2]?.isTargetMissing).toBe(true);
+		expect(derived.flaws[2]?.targetKind).toBe('text');
+		expect(derived.flaws[2]?.isTargetMissing).toBe(false);
+
+		// Deficient Arts are flagged while scores remain unhalved
+		expect(derived.arts.Perdo.isDeficient).toBe(true);
+		expect(derived.arts.Perdo.effectiveScore).toBe(10);
+		expect(derived.arts.Ignem.isDeficient).toBe(true);
+		expect(derived.arts.Ignem.effectiveScore).toBe(10);
+		expect(derived.arts.Rego.isDeficient).toBe(false);
+
+		// PeIg hits both Deficient Perdo and Deficient Ignem -> halved ONCE (not quartered)
+		// Unhalved: Pe(10) + Ig(10) + Sta(2) + Mastery(1) = 23 -> floor(23 / 2) = 11
+		expect(derived.spells[0]?.isDeficient).toBe(true);
+		expect(derived.spells[0]?.deficientArts).toEqual(['Perdo', 'Ignem']);
+		expect(derived.spells[0]?.unhalvedBaseCastingTotal).toBe(23);
+		expect(derived.spells[0]?.baseCastingTotal).toBe(11);
+		// With Aura +4: floor((23 + 4) / 2) = 13
+		expect(computeSpellCastingTotal(derived.spells[0]!, 4)).toBe(13);
+
+		// ReVi with Ignem requisite -> also deficient due to requisite
+		// Unhalved: Re(10) + min(Vi 10, Ig 10) + Sta(2) = 22 -> floor(22 / 2) = 11
+		expect(derived.spells[1]?.isDeficient).toBe(true);
+		expect(derived.spells[1]?.deficientArts).toEqual(['Ignem']);
+		expect(derived.spells[1]?.baseCastingTotal).toBe(11);
+	});
+
+	it('applies Great and Poor Characteristic modifiers, enforces prerequisites and 2-stack cap, and propagates to totals', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Great-Characteristic.md',
+					basename: 'Great-Characteristic',
+					name: 'Great Characteristic',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Poor-Characteristic.md',
+					basename: 'Poor-Characteristic',
+					name: 'Poor Characteristic',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Poor-Student.md',
+					basename: 'Poor-Student',
+					name: 'Poor Student',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Aurelia' });
+		ch.characteristics.int.score = 3; // Qualifies for Great Characteristic (up to 2x -> +5)
+		ch.characteristics.sta.score = 2; // Does NOT qualify for Great Characteristic (< +3)
+		ch.characteristics.str.score = -3; // Qualifies for Poor Characteristic (1x -> -4)
+		ch.characteristics.pre.score = -2; // Does NOT qualify for Poor Characteristic (> -3)
+
+		ch.virtues = [
+			{ ref: '[[Great-Characteristic]]', target: 'Intelligence' },
+			{ ref: '[[Great-Characteristic]]', target: 'Intelligence' },
+			{ ref: '[[Great-Characteristic]]', target: 'Intelligence' }, // 3rd exceeds max 2
+			{ ref: '[[Great-Characteristic]]', target: 'Stamina' }, // Unmet prerequisite (+2 < +3)
+		];
+		ch.flaws = [
+			{ ref: '[[Poor-Characteristic]]', target: 'Strength' },
+			{ ref: '[[Poor-Characteristic]]', target: 'Presence' }, // Unmet prerequisite (-2 > -3)
+			{ ref: '[[Poor-Student]]' }, // Unrelated "Poor" flaw
+		];
+		ch.equipment.miscLoad = 1; // Burden 1 -> Encumbrance = max(0, 1 - (-4)) = 5
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Intelligence: base +3 + 2 (capped at 2 stacks) = +5
+		expect(derived.characteristics.int).toMatchObject({
+			baseScore: 3,
+			virtueFlawBonus: 2,
+			effectiveScore: 5,
+		});
+		expect(derived.virtues[0]?.prerequisiteWarning).toBeUndefined();
+		expect(derived.virtues[1]?.prerequisiteWarning).toBeUndefined();
+		expect(derived.virtues[2]?.prerequisiteWarning).toBe(
+			'Maximum 2 per characteristic',
+		);
+
+		// Stamina: prerequisite unmet -> stays +2 with warning
+		expect(derived.characteristics.sta).toMatchObject({
+			baseScore: 2,
+			virtueFlawBonus: 0,
+			effectiveScore: 2,
+		});
+		expect(derived.virtues[3]?.prerequisiteWarning).toBe(
+			'Requires +3 or higher',
+		);
+
+		// Strength: base -3 - 1 = -4
+		expect(derived.characteristics.str).toMatchObject({
+			baseScore: -3,
+			virtueFlawBonus: -1,
+			effectiveScore: -4,
+		});
+		expect(derived.flaws[0]?.prerequisiteWarning).toBeUndefined();
+
+		// Presence: prerequisite unmet -> stays -2 with warning
+		expect(derived.characteristics.pre).toMatchObject({
+			baseScore: -2,
+			virtueFlawBonus: 0,
+			effectiveScore: -2,
+		});
+		expect(derived.flaws[1]?.prerequisiteWarning).toBe('Requires -3 or lower');
+
+		// Poor Student is unaffected
+		expect(derived.flaws[2]?.prerequisiteWarning).toBeUndefined();
+
+		// Effective scores propagate to derived totals
+		expect(derived.hermetic.basicLabTotal).toBe(5); // Int 5 + Magic Theory 0
+		expect(derived.combat.soak).toBe(2); // Sta 2 + Armor 0
+		expect(derived.combat.encumbrance).toBe(5); // Burden 1 - Str(-4) = 5
 	});
 });

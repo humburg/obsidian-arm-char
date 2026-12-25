@@ -1,6 +1,9 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
-import { formatSigned } from '../../domain/character/rules';
+import {
+	computeSpellCastingTotal,
+	formatSigned,
+} from '../../domain/character/rules';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
@@ -180,10 +183,7 @@ export function SpellsTab({
 				) : (
 					<div class="arm-spells-grid">
 						{filteredSpells.map((spell) => {
-							const castingTotal =
-								spell.baseCastingTotal !== null
-									? spell.baseCastingTotal + aura
-									: null;
+							const castingTotal = computeSpellCastingTotal(spell, aura);
 							const autoCast =
 								castingTotal !== null &&
 								spell.level !== null &&
@@ -199,9 +199,9 @@ export function SpellsTab({
 								.filter(Boolean)
 								.join(' / ');
 
-							const castingBreakdown =
+							const rawBreakdown =
 								spell.techniqueScore !== null && spell.formScore !== null
-									? `Te ${spell.techniqueScore} + Fo ${spell.formScore} + Sta ${formatSigned(state.characteristics.sta.score)}${
+									? `Te ${spell.techniqueScore} + Fo ${spell.formScore} + Sta ${formatSigned(derived.characteristics.sta.effectiveScore)}${
 											spell.masteryScore > 0
 												? ` + Mastery ${spell.masteryScore}`
 												: ''
@@ -211,6 +211,12 @@ export function SpellsTab({
 												: ''
 										}${aura !== 0 ? ` + Aura ${formatSigned(aura)}` : ''}`
 									: 'Unresolved spell note';
+							const castingBreakdown =
+								spell.isDeficient &&
+								spell.techniqueScore !== null &&
+								spell.formScore !== null
+									? `(${rawBreakdown}) ÷ 2 (Deficient: ${spell.deficientArts.join(', ')})`
+									: rawBreakdown;
 
 							return (
 								<article key={`spell-${spell.index}`} class="arm-spell-card">
@@ -224,6 +230,14 @@ export function SpellsTab({
 											/>
 											{spell.ritual && (
 												<span class="arm-pill arm-pill-major">Ritual</span>
+											)}
+											{spell.isDeficient && (
+												<span
+													class="arm-pill arm-pill-warn"
+													title={`Deficient ${spell.deficientArts.join(', ')}: casting total halved`}
+												>
+													Def (½)
+												</span>
 											)}
 										</div>
 										<div class="arm-spell-head-right">

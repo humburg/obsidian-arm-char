@@ -1,7 +1,8 @@
 import type { CrossEntityContext } from '../../core/entity-types';
 import type { ReferenceLookup } from '../../vault/reference-types';
-import { wikilinkDisplayLabel } from '../../vault/wikilink';
+import { lookupKeysForRef, wikilinkDisplayLabel } from '../../vault/wikilink';
 import {
+	CHARACTERISTIC_KEYS,
 	FORMS,
 	TECHNIQUES,
 	type Art,
@@ -10,12 +11,19 @@ import {
 	type Technique,
 } from '../shared/types';
 import { scoreFromXp, xpToNextScore } from '../shared/xp-pyramid';
+import {
+	matchCanonicalArt,
+	matchCanonicalCharacteristicKey,
+	resolveTargetPresentation,
+	resolveVirtueFlawTargetSpec,
+} from './virtue-flaw-targets';
 import type {
 	CharacterData,
 	DerivedAbility,
 	DerivedArmorItem,
 	DerivedArt,
 	DerivedCharacterSummary,
+	DerivedCharacteristic,
 	DerivedCombatSummary,
 	DerivedFatigueSummary,
 	DerivedHermeticTotals,
@@ -59,10 +67,24 @@ export const FATIGUE_LEVELS: readonly FatigueLevelInfo[] = [
 const GENERIC_TARGETS = new Set([
 	'ability',
 	'art',
+	'technique',
+	'form',
+	'characteristic',
 	'[ability]',
 	'[art]',
+	'[technique]',
+	'[form]',
+	'[characteristic]',
+	'(ability)',
+	'(art)',
+	'(technique)',
+	'(form)',
+	'(characteristic)',
 	'an ability',
 	'an art',
+	'a technique',
+	'a form',
+	'a characteristic',
 ]);
 
 function normalizeNameKey(value: string): string {
@@ -89,7 +111,7 @@ function extractVirtueTarget(
 	prefix: string,
 ): string | null {
 	if (entry.target && entry.target.trim().length > 0) {
-		return normalizeNameKey(entry.target);
+		return entry.target.trim();
 	}
 	const lower = resolvedName.trim().toLowerCase();
 	if (!lower.startsWith(prefix)) {
@@ -102,9 +124,32 @@ function extractVirtueTarget(
 	return rest;
 }
 
+function addTargetMatchKeys(
+	targetSet: Set<string>,
+	rawTarget: string,
+	refs: ReferenceLookup,
+): void {
+	const normalized = normalizeNameKey(rawTarget);
+	if (normalized) {
+		targetSet.add(normalized);
+	}
+	for (const key of lookupKeysForRef(rawTarget)) {
+		targetSet.add(key);
+	}
+	const abilityRef = refs.getAbility(rawTarget);
+	if (abilityRef) {
+		targetSet.add(abilityRef.name.trim().toLowerCase());
+		targetSet.add(abilityRef.basename.toLowerCase());
+		for (const alias of abilityRef.aliases) {
+			targetSet.add(alias.trim().toLowerCase());
+		}
+	}
+}
+
 function collectVirtueModifiers(
 	virtues: readonly DerivedVirtueFlaw[],
 	entries: readonly VirtueFlawEntry[],
+	refs: ReferenceLookup,
 ): { affinities: Set<string>; puissants: Set<string> } {
 	const affinities = new Set<string>();
 	const puissants = new Set<string>();
@@ -123,17 +168,182 @@ function collectVirtueModifiers(
 				'affinity with',
 			);
 			if (target) {
-				affinities.add(target);
+				addTargetMatchKeys(affinities, target, refs);
 			}
 		} else if (lower.startsWith('puissant')) {
 			const target = extractVirtueTarget(raw, derived.displayName, 'puissant');
 			if (target) {
-				puissants.add(target);
+				addTargetMatchKeys(puissants, target, refs);
 			}
 		}
 	}
 
 	return { affinities, puissants };
+}
+
+function collectDeficientArts(
+	flaws: readonly DerivedVirtueFlaw[],
+	entries: readonly VirtueFlawEntry[],
+): Set<Art> {
+	const deficient = new Set<Art>();
+
+	for (let i = 0; i < flaws.length; i++) {
+		const derived = flaws[i];
+		const raw = entries[i];
+		if (!derived || !raw) {
+			continue;
+		}
+		const lower = derived.displayName.trim().toLowerCase();
+		if (!lower.includes('deficient')) {
+			continue;
+		}
+
+		if (derived.targetKind === 'technique' || lower.startsWith('deficient technique')) {
+			const rawTarget = raw.target?.trim();
+			if (rawTarget) {
+				const tech = matchTechnique(wikilinkDisplayLabel(rawTarget));
+				if (tech) {
+					deficient.add(tech);
+				}
+			}
+			continue;
+		}
+
+		if (derived.targetKind === 'form' || lower.startsWith('deficient form')) {
+			const rawTarget = raw.target?.trim();
+			if (rawTarget) {
+				const form = matchForm(wikilinkDisplayLabel(rawTarget));
+				if (form) {
+					deficient.add(form);
+				}
+			}
+			continue;
+		}
+
+		const target = extractVirtueTarget(raw, derived.displayName, 'deficient');
+		if (target) {
+			const art = matchCanonicalArt(target);
+			if (art) {
+				deficient.add(art);
+			}
+		}
+	}
+
+	return deficient;
+}
+
+const MAX_CHARACTERISTIC_VF_STACKS = 2;
+
+function resolveCharacteristicModifierTarget(
+	derived: DerivedVirtueFlaw,
+	raw: VirtueFlawEntry,
+	prefix: 'great' | 'poor',
+): CharacteristicKey | null {
+	const lower = derived.displayName.trim().toLowerCase();
+	if (!lower.startsWith(prefix)) {
+		return null;
+	}
+	if (derived.targetKind === 'characteristic') {
+		return raw.target ? matchCanonicalCharacteristicKey(raw.target) : null;
+	}
+	const rest = extractVirtueTarget(raw, derived.displayName, prefix);
+	return rest ? matchCanonicalCharacteristicKey(rest) : null;
+}
+
+/**
+ * Applies Great Characteristic (+1, requires base +3 or higher, max 2 per characteristic)
+ * and Poor Characteristic (-1, requires base -3 or lower, max 2 per characteristic),
+ * attaching prerequisite warnings to entries whose requirements are not met.
+ */
+function applyCharacteristicVirtueFlaws(
+	state: CharacterData,
+	virtues: DerivedVirtueFlaw[],
+	flaws: DerivedVirtueFlaw[],
+): Record<CharacteristicKey, DerivedCharacteristic> {
+	const bonusByKey = {} as Record<CharacteristicKey, number>;
+	const greatCounts = {} as Record<CharacteristicKey, number>;
+	const poorCounts = {} as Record<CharacteristicKey, number>;
+	for (const key of CHARACTERISTIC_KEYS) {
+		bonusByKey[key] = 0;
+		greatCounts[key] = 0;
+		poorCounts[key] = 0;
+	}
+
+	for (let i = 0; i < virtues.length; i++) {
+		const derived = virtues[i];
+		const raw = state.virtues[i];
+		if (!derived || !raw) {
+			continue;
+		}
+		const charKey = resolveCharacteristicModifierTarget(derived, raw, 'great');
+		if (!charKey) {
+			continue;
+		}
+		const baseScore = state.characteristics[charKey].score;
+		if (baseScore < 3) {
+			derived.prerequisiteWarning = 'Requires +3 or higher';
+		} else if (greatCounts[charKey] >= MAX_CHARACTERISTIC_VF_STACKS) {
+			derived.prerequisiteWarning = 'Maximum 2 per characteristic';
+		} else {
+			greatCounts[charKey] += 1;
+			bonusByKey[charKey] += 1;
+		}
+	}
+
+	for (let i = 0; i < flaws.length; i++) {
+		const derived = flaws[i];
+		const raw = state.flaws[i];
+		if (!derived || !raw) {
+			continue;
+		}
+		const charKey = resolveCharacteristicModifierTarget(derived, raw, 'poor');
+		if (!charKey) {
+			continue;
+		}
+		const baseScore = state.characteristics[charKey].score;
+		if (baseScore > -3) {
+			derived.prerequisiteWarning = 'Requires -3 or lower';
+		} else if (poorCounts[charKey] >= MAX_CHARACTERISTIC_VF_STACKS) {
+			derived.prerequisiteWarning = 'Maximum 2 per characteristic';
+		} else {
+			poorCounts[charKey] += 1;
+			bonusByKey[charKey] -= 1;
+		}
+	}
+
+	const characteristics = {} as Record<
+		CharacteristicKey,
+		DerivedCharacteristic
+	>;
+	for (const key of CHARACTERISTIC_KEYS) {
+		const entry = state.characteristics[key];
+		const virtueFlawBonus = bonusByKey[key];
+		characteristics[key] = {
+			key,
+			baseScore: entry.score,
+			virtueFlawBonus,
+			effectiveScore: entry.score + virtueFlawBonus,
+			agingPoints: entry.agingPoints,
+			description: entry.description,
+		};
+	}
+
+	return characteristics;
+}
+
+/**
+ * Computes a spell's Casting Total for a given session Aura, applying Deficient Art halving
+ * (halved once, rounded down) after summing Arts, Stamina, Mastery, Ritual bonuses, and Aura.
+ */
+export function computeSpellCastingTotal(
+	spell: Pick<DerivedSpell, 'unhalvedBaseCastingTotal' | 'isDeficient'>,
+	aura: number,
+): number | null {
+	if (spell.unhalvedBaseCastingTotal === null) {
+		return null;
+	}
+	const total = spell.unhalvedBaseCastingTotal + aura;
+	return spell.isDeficient ? Math.floor(total / 2) : total;
 }
 
 /** Computes Size-dependent ArM5 wound ranges (Size 0 -> 1-5, 6-10, 11-15, 16-20, 21+). */
@@ -202,14 +412,30 @@ export function computeCharacterDerived(
 	const virtues: DerivedVirtueFlaw[] = state.virtues.map((entry, index) => {
 		const refNote = refs.getVirtue(entry.ref);
 		const cost = refNote?.cost ?? null;
+		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+		const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
+			displayName,
+			refNote,
+		);
+		const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
+		const presentation = resolveTargetPresentation(
+			entry.target,
+			targetKind,
+			refs,
+		);
 		return {
 			index,
 			ref: entry.ref,
-			displayName: refNote?.name ?? wikilinkDisplayLabel(entry.ref),
+			displayName,
 			cost,
 			points: virtueFlawPoints(cost),
 			types: refNote?.types ?? [],
 			target: entry.target,
+			targetKind,
+			requiresTarget,
+			isTargetMissing: requiresTarget && !hasTarget,
+			targetDisplayLabel: presentation.displayLabel,
+			targetLinkRef: presentation.linkRef,
 			notes: entry.notes,
 			resolved: Boolean(refNote),
 		};
@@ -218,14 +444,30 @@ export function computeCharacterDerived(
 	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) => {
 		const refNote = refs.getFlaw(entry.ref);
 		const cost = refNote?.cost ?? null;
+		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+		const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
+			displayName,
+			refNote,
+		);
+		const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
+		const presentation = resolveTargetPresentation(
+			entry.target,
+			targetKind,
+			refs,
+		);
 		return {
 			index,
 			ref: entry.ref,
-			displayName: refNote?.name ?? wikilinkDisplayLabel(entry.ref),
+			displayName,
 			cost,
 			points: virtueFlawPoints(cost),
 			types: refNote?.types ?? [],
 			target: entry.target,
+			targetKind,
+			requiresTarget,
+			isTargetMissing: requiresTarget && !hasTarget,
+			targetDisplayLabel: presentation.displayLabel,
+			targetLinkRef: presentation.linkRef,
 			notes: entry.notes,
 			resolved: Boolean(refNote),
 		};
@@ -234,10 +476,18 @@ export function computeCharacterDerived(
 	const virtuePoints = virtues.reduce((sum, v) => sum + v.points, 0);
 	const flawPoints = flaws.reduce((sum, f) => sum + f.points, 0);
 
+	const characteristics = applyCharacteristicVirtueFlaws(
+		state,
+		virtues,
+		flaws,
+	);
+
 	const { affinities, puissants } = collectVirtueModifiers(
 		virtues,
 		state.virtues,
+		refs,
 	);
+	const deficientArtsSet = collectDeficientArts(flaws, state.flaws);
 
 	// Abilities
 	const abilityScoreByName = new Map<string, number>();
@@ -246,20 +496,36 @@ export function computeCharacterDerived(
 		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
 		const nameKey = displayName.trim().toLowerCase();
 		const refKey = normalizeNameKey(entry.ref);
-		const hasAffinity = affinities.has(nameKey) || affinities.has(refKey);
-		const hasPuissant = puissants.has(nameKey) || puissants.has(refKey);
+		const candidateKeys = new Set<string>([
+			nameKey,
+			refKey,
+			...lookupKeysForRef(entry.ref),
+		]);
+		if (refNote) {
+			candidateKeys.add(refNote.basename.toLowerCase());
+			for (const alias of refNote.aliases) {
+				candidateKeys.add(alias.trim().toLowerCase());
+			}
+		}
+
+		let hasAffinity = false;
+		let hasPuissant = false;
+		for (const key of candidateKeys) {
+			if (affinities.has(key)) {
+				hasAffinity = true;
+			}
+			if (puissants.has(key)) {
+				hasPuissant = true;
+			}
+		}
+
 		const baseScore = scoreFromXp(entry.xp, 5, hasAffinity);
 		const puissantBonus = hasPuissant ? 2 : 0;
 		const effectiveScore = baseScore + puissantBonus;
 		const xpToNext = xpToNextScore(entry.xp, 5, hasAffinity);
 
-		abilityScoreByName.set(nameKey, effectiveScore);
-		abilityScoreByName.set(refKey, effectiveScore);
-		if (refNote) {
-			abilityScoreByName.set(refNote.basename.toLowerCase(), effectiveScore);
-			for (const alias of refNote.aliases) {
-				abilityScoreByName.set(alias.toLowerCase(), effectiveScore);
-			}
+		for (const key of candidateKeys) {
+			abilityScoreByName.set(key, effectiveScore);
 		}
 
 		return {
@@ -304,6 +570,7 @@ export function computeCharacterDerived(
 			puissantBonus,
 			effectiveScore: baseScore + puissantBonus,
 			hasAffinity,
+			isDeficient: deficientArtsSet.has(art),
 			xpToNext: xpToNextScore(xp, 1, hasAffinity),
 		};
 	}
@@ -394,12 +661,12 @@ export function computeCharacterDerived(
 	const miscLoad = Math.max(0, state.equipment.miscLoad);
 	const totalLoad = armorLoad + weaponLoad + miscLoad;
 	const burden = computeBurden(totalLoad);
-	const str = state.characteristics.str.score;
-	const sta = state.characteristics.sta.score;
-	const dex = state.characteristics.dex.score;
-	const qik = state.characteristics.qik.score;
-	const per = state.characteristics.per.score;
-	const int = state.characteristics.int.score;
+	const str = characteristics.str.effectiveScore;
+	const sta = characteristics.sta.effectiveScore;
+	const dex = characteristics.dex.effectiveScore;
+	const qik = characteristics.qik.effectiveScore;
+	const per = characteristics.per.effectiveScore;
+	const int = characteristics.int.effectiveScore;
 	const encumbrance = computeEncumbrance(burden, str);
 
 	const combat: DerivedCombatSummary = {
@@ -507,6 +774,9 @@ export function computeCharacterDerived(
 				masteryAbilities: entry.masteryAbilities,
 				techniqueScore: null,
 				formScore: null,
+				isDeficient: false,
+				deficientArts: [],
+				unhalvedBaseCastingTotal: null,
 				baseCastingTotal: null,
 				notes: entry.notes,
 				resolved: false,
@@ -514,25 +784,38 @@ export function computeCharacterDerived(
 		}
 
 		const techNames = [refNote.technique, ...refNote.techniqueRequisites];
-		const techScores = techNames
+		const matchedTechs = techNames
 			.map(matchTechnique)
-			.filter((t): t is Technique => t !== null)
-			.map((t) => arts[t].effectiveScore);
+			.filter((t): t is Technique => t !== null);
+		const techScores = matchedTechs.map((t) => arts[t].effectiveScore);
 		const techniqueScore =
 			techScores.length > 0 ? Math.min(...techScores) : null;
 
 		const formNames = [refNote.form, ...refNote.formRequisites];
-		const formScores = formNames
+		const matchedForms = formNames
 			.map(matchForm)
-			.filter((f): f is Form => f !== null)
-			.map((f) => arts[f].effectiveScore);
+			.filter((f): f is Form => f !== null);
+		const formScores = matchedForms.map((f) => arts[f].effectiveScore);
 		const formScore = formScores.length > 0 ? Math.min(...formScores) : null;
 
+		const deficientArts = Array.from(
+			new Set<Art>(
+				[...matchedTechs, ...matchedForms].filter((art) =>
+					deficientArtsSet.has(art),
+				),
+			),
+		);
+		const isDeficient = deficientArts.length > 0;
+
 		const ritualBonus = refNote.ritual ? artesLiberales + philosophiae : 0;
-		const baseCastingTotal =
+		const unhalvedBaseCastingTotal =
 			techniqueScore !== null && formScore !== null
 				? techniqueScore + formScore + sta + masteryScore + ritualBonus
 				: null;
+		const baseCastingTotal = computeSpellCastingTotal(
+			{ unhalvedBaseCastingTotal, isDeficient },
+			0,
+		);
 
 		return {
 			index,
@@ -554,6 +837,9 @@ export function computeCharacterDerived(
 			masteryAbilities: entry.masteryAbilities,
 			techniqueScore,
 			formScore,
+			isDeficient,
+			deficientArts,
+			unhalvedBaseCastingTotal,
 			baseCastingTotal,
 			notes: entry.notes,
 			resolved: true,
@@ -566,6 +852,7 @@ export function computeCharacterDerived(
 		decrepitudeScore: scoreFromXp(state.status.decrepitudeXp, 5),
 		decrepitudeXpToNext: xpToNextScore(state.status.decrepitudeXp, 5),
 		totalPenalty,
+		characteristics,
 		virtues,
 		flaws,
 		virtuePoints,

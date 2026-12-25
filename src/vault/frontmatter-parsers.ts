@@ -6,6 +6,7 @@ import type {
 	GuidelineRef,
 	ReferenceCategory,
 	SpellRef,
+	VirtueFlawTargetKind,
 	VirtueRef,
 	WeaponKind,
 	WeaponRef,
@@ -137,16 +138,89 @@ function parseAbility(
 	};
 }
 
+function normalizeTargetKindToken(
+	raw: string,
+): VirtueFlawTargetKind | undefined {
+	const cleaned = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+	switch (cleaned) {
+		case 'art':
+		case 'arts':
+		case 'magical art':
+		case 'hermetic art':
+			return 'art';
+		case 'technique':
+		case 'techniques':
+			return 'technique';
+		case 'form':
+		case 'forms':
+			return 'form';
+		case 'ability':
+		case 'abilities':
+			return 'ability';
+		case 'characteristic':
+		case 'characteristics':
+			return 'characteristic';
+		case 'text':
+		case 'free':
+		case 'free-text':
+		case 'custom':
+		case 'string':
+			return 'text';
+		default:
+			return undefined;
+	}
+}
+
+function parseVirtueFlawTargetType(
+	fm: Record<string, unknown>,
+	properties: string[],
+): VirtueFlawTargetKind | undefined {
+	const direct = asString(
+		fm['target_type'] ?? fm['choice_type'] ?? fm['target_kind'],
+	);
+	if (direct) {
+		const parsed = normalizeTargetKindToken(direct);
+		if (parsed) {
+			return parsed;
+		}
+	}
+
+	for (const prop of properties) {
+		const colonMatch = /^(?:target|choice|select)\s*:\s*(.+)$/i.exec(prop);
+		if (colonMatch?.[1]) {
+			const parsed = normalizeTargetKindToken(colonMatch[1]);
+			if (parsed) {
+				return parsed;
+			}
+		}
+
+		const verbMatch = /^(?:choose|select|requires?)\s+(?:an?\s+)?(.+)$/i.exec(
+			prop,
+		);
+		if (verbMatch?.[1]) {
+			const parsed = normalizeTargetKindToken(verbMatch[1]);
+			if (parsed) {
+				return parsed;
+			}
+		}
+	}
+
+	return undefined;
+}
+
 function parseVirtue(
 	note: NoteIdentity,
 	fm: Record<string, unknown>,
 ): VirtueRef {
+	const properties = asStringArray(fm['properties']);
+	const targetType = parseVirtueFlawTargetType(fm, properties);
 	return {
 		...parseBase(note, fm, 'virtue'),
 		category: 'virtue',
 		cost: asString(fm['cost']) ?? 'Minor',
 		types: asStringArray(fm['type']),
-		properties: asStringArray(fm['properties']),
+		properties,
+		...(targetType ? { targetType } : {}),
 	};
 }
 
@@ -154,12 +228,15 @@ function parseFlaw(
 	note: NoteIdentity,
 	fm: Record<string, unknown>,
 ): FlawRef {
+	const properties = asStringArray(fm['properties']);
+	const targetType = parseVirtueFlawTargetType(fm, properties);
 	return {
 		...parseBase(note, fm, 'flaw'),
 		category: 'flaw',
 		cost: asString(fm['cost']) ?? 'Minor',
 		types: asStringArray(fm['type']),
-		properties: asStringArray(fm['properties']),
+		properties,
+		...(targetType ? { targetType } : {}),
 	};
 }
 

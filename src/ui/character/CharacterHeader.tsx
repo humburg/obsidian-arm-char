@@ -336,7 +336,7 @@ export function CharacterHeader({
 					<span class="arm-vital-label">Soak</span>
 					<span
 						class="arm-vital-value"
-						title={`Stamina ${formatSigned(state.characteristics.sta.score)} + Armor ${derived.combat.armorProtection}`}
+						title={`Stamina ${formatSigned(derived.characteristics.sta.effectiveScore)} + Armor ${derived.combat.armorProtection}`}
 					>
 						{formatSigned(derived.combat.soak)}
 					</span>
