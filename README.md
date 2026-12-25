@@ -3,7 +3,7 @@
 An interactive Ars Magica character sheet plugin for [Obsidian](https://obsidian.md), supporting both desktop and mobile (Obsidian 1.0.0+).
 
 > [!NOTE]
-> This plugin is currently in early development (`v0.1.0`). The plugin scaffolding and settings are in place, while the interactive character, laboratory, and covenant sheet views are under active development.
+> This plugin is currently in early development (`v0.1.0`). Interactive character sheets for Magi, Companions, and Grogs are available now, while laboratory and covenant sheet views are under active development.
 
 ## Installation from GitHub
 
@@ -72,7 +72,28 @@ Open **Settings → Ars Magica Character Sheet** (under **Community plugins**) t
 
 ### Using character sheets
 
-Interactive sheet views for `character`, `laboratory`, and `covenant` notes (driven by `arm_sheet` frontmatter and `arm-data` blocks) are currently under development. Once implemented, opening a note marked with `arm_sheet` will display the interactive sheet in your chosen default mode (**Edit mode** or **Play mode**).
+1. Open the Command Palette (`Ctrl+P` / `Cmd+P`) and select **Ars Magica Character Sheet: Create new character sheet**.
+2. Enter a character name, choose **Magus**, **Companion**, or **Grog**, and optionally specify a target folder.
+3. Select **Create character** to create a hybrid Markdown note (with `arm_sheet: character` frontmatter and a structured `arm-data` YAML block) and open it directly in the interactive sheet view.
+
+You can switch between the interactive sheet view and the underlying Markdown note at any time using the **Open as Markdown** / **Open as Ars Magica sheet** view header button or the **Toggle Ars Magica sheet view** command. Freeform prose outside the `arm-data` block is preserved byte-for-byte when saving changes from the sheet.
+
+#### Sheet layout & calculations
+
+The character sheet uses a persistent header (name, type, House, Covenant/Laboratory links, Age, Size, Confidence, Soak, Warping, Decrepitude, and active wound/fatigue penalties) paired with tabbed sections modeled on the official Ars Magica 5th Edition sheet:
+
+- **Character**: Characteristics (with optional descriptions and aging points), Abilities (scores computed from the 5× XP pyramid with specialty suggestions), Virtues & flaws (with point totals and automatic **Affinity** and **Puissant** bonuses), Decrepitude & warping, and optional Identity & background details.
+- **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.
+- **Magic** *(Magus only)*: Hermetic background, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
+- **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire displaying Arts & Level, R/D/T, Requisites, Mastery score & abilities, and live Casting Totals (including a transient session **Aura** control shared with the **Magic** tab).
+
+#### Play mode vs. edit mode
+
+- **Play mode**: Streamlined for use at the table. Empty optional fields (such as characteristic descriptions, bio details, aging/warping effects, longevity notes, and equipment notes) are hidden automatically. Wounds, Fatigue levels, Confidence points, Warping/Decrepitude points, equipped armor/weapons, and the session Aura remain directly interactive, and all referenced Abilities, Virtues, Flaws, Spells, Armor, and Weapons support native Obsidian wikilink navigation and hover previews.
+- **Edit mode**: Unlocks all character fields, inline stat/XP editing, and searchable vault reference pickers (with custom entry support for homebrew or unlinked items).
+
+> [!TIP]
+> Interactive sheet views for `laboratory` and `covenant` notes are planned for upcoming releases.
 
 ## Local development
 
