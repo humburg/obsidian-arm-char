@@ -15,6 +15,8 @@ export default defineConfig(
 		'package.json',
 		'package-lock.json',
 		'tsconfig.json',
+		'release-please-config.json',
+		'.release-please-manifest.json',
 	]),
 	{
 		languageOptions: {
