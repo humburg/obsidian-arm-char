@@ -35,7 +35,7 @@ Choose one of the methods below to install the plugin in your Obsidian vault.
 
 ### Option 3: Build and install from source
 
-If no GitHub release is published yet, or if you want the latest development build, you can build the plugin locally (requires [Node.js](https://nodejs.org/) 18 or newer).
+If no GitHub release is published yet, or if you want the latest development build, you can build the plugin locally (requires [Node.js](https://nodejs.org/) 22.12 or newer).
 
 1. Clone the repository and install dependencies:
    ```bash
