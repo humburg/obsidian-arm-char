@@ -19,6 +19,27 @@ function createDefaultCharacteristics(): Record<
 export interface CreateCharacterOptions {
 	name?: string;
 	characterType?: CharacterType;
+	house?: string;
+}
+
+/**
+ * Formats the generated note title for a new character.
+ * Magus notes are named "[Name] of [House]" when a house is provided.
+ */
+export function formatCharacterNoteName(
+	name: string,
+	characterType: CharacterType,
+	house?: string,
+): string {
+	const trimmedName = name.trim();
+	if (!trimmedName) {
+		return '';
+	}
+	const trimmedHouse = house?.trim() ?? '';
+	if (characterType === 'Magus' && trimmedHouse) {
+		return `${trimmedName} of ${trimmedHouse}`;
+	}
+	return trimmedName;
 }
 
 /** Creates a blank default character state for a Magus, Companion, or Grog. */
@@ -28,11 +49,13 @@ export function createDefaultCharacter(
 	const characterType: CharacterType = options?.characterType ?? 'Magus';
 	const defaultConfidenceScore = characterType === 'Grog' ? 0 : 1;
 	const defaultConfidencePoints = characterType === 'Grog' ? 0 : 3;
+	const house =
+		characterType === 'Magus' ? (options?.house?.trim() ?? '') : '';
 
 	return {
 		name: options?.name?.trim() || 'Unnamed Character',
 		characterType,
-		house: '',
+		house,
 		covenant: '',
 		laboratory: '',
 		age: 25,

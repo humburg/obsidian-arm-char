@@ -73,7 +73,7 @@ Open **Settings → Ars Magica Character Sheet** (under **Community plugins**) t
 ### Using character sheets
 
 1. Open the Command Palette (`Ctrl+P` / `Cmd+P`) and select **Ars Magica Character Sheet: Create new character sheet**.
-2. Enter a character name, choose **Magus**, **Companion**, or **Grog**, and optionally specify a target folder.
+2. Enter a character name, choose **Magus** (and select or enter a House), **Companion**, or **Grog**, and optionally specify a target folder.
 3. Select **Create character** to create a hybrid Markdown note (with `arm_sheet: character` frontmatter and a structured `arm-data` YAML block) and open it directly in the interactive sheet view.
 
 You can switch between the interactive sheet view and the underlying Markdown note at any time using the **Open as Markdown** / **Open as Ars Magica sheet** view header button or the **Toggle Ars Magica sheet view** command. Freeform prose outside the `arm-data` block is preserved byte-for-byte when saving changes from the sheet.

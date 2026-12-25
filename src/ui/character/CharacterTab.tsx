@@ -65,7 +65,8 @@ const BIO_FIELDS: readonly BioFieldSpec[] = [
 
 /**
  * Tab 1 (mirrors Page 1 of the official sheet):
- * Characteristics, Abilities, Virtues & Flaws, Decrepitude & Warping, and optional Identity/Bio.
+ * Column 1: Characteristics, Virtues & Flaws, Decrepitude & Warping.
+ * Column 2: Optional Identity & background, and Abilities.
  */
 export function CharacterTab({
 	state,
@@ -566,6 +567,63 @@ export function CharacterTab({
 			</div>
 
 			<div class="arm-col-stack">
+				{visibleBioFields.length > 0 && (
+					<section class="arm-card">
+						<h2 class="arm-section-title">Identity &amp; background</h2>
+						<div class="arm-bio-grid">
+							{visibleBioFields.map((spec) => {
+								const rawVal = state.identity[spec.key];
+								const strVal =
+									typeof rawVal === 'number' ? String(rawVal) : (rawVal ?? '');
+								return (
+									<div key={spec.key} class="arm-field">
+										<span class="arm-label">{spec.label}</span>
+										{isEdit ? (
+											spec.isNumber ? (
+												<input
+													type="number"
+													value={rawVal ?? ''}
+													placeholder={spec.placeholder}
+													onInput={(e) => {
+														const text = (
+															e.target as HTMLInputElement
+														).value.trim();
+														updateIdentity({
+															[spec.key]:
+																text === '' ? undefined : Number(text),
+														});
+													}}
+												/>
+											) : (
+												<input
+													type="text"
+													value={strVal}
+													placeholder={spec.placeholder}
+													onInput={(e) => {
+														const val = (e.target as HTMLInputElement).value;
+														updateIdentity({
+															[spec.key]:
+																spec.key === 'gender' ||
+																spec.key === 'parens' ||
+																spec.key === 'sigil'
+																	? val
+																	: val || undefined,
+														});
+													}}
+												/>
+											)
+										) : spec.isLink && strVal ? (
+											<VaultLink linkRef={strVal} sourcePath={sourcePath} />
+										) : (
+											<span class="arm-field-value">{strVal}</span>
+										)}
+									</div>
+								);
+							})}
+						</div>
+					</section>
+				)}
+
 				<section class="arm-card">
 					<div class="arm-section-header">
 						<h2 class="arm-section-title">Abilities</h2>
@@ -728,63 +786,6 @@ export function CharacterTab({
 						</div>
 					)}
 				</section>
-
-				{visibleBioFields.length > 0 && (
-					<section class="arm-card">
-						<h2 class="arm-section-title">Identity &amp; background</h2>
-						<div class="arm-bio-grid">
-							{visibleBioFields.map((spec) => {
-								const rawVal = state.identity[spec.key];
-								const strVal =
-									typeof rawVal === 'number' ? String(rawVal) : (rawVal ?? '');
-								return (
-									<div key={spec.key} class="arm-field">
-										<span class="arm-label">{spec.label}</span>
-										{isEdit ? (
-											spec.isNumber ? (
-												<input
-													type="number"
-													value={rawVal ?? ''}
-													placeholder={spec.placeholder}
-													onInput={(e) => {
-														const text = (
-															e.target as HTMLInputElement
-														).value.trim();
-														updateIdentity({
-															[spec.key]:
-																text === '' ? undefined : Number(text),
-														});
-													}}
-												/>
-											) : (
-												<input
-													type="text"
-													value={strVal}
-													placeholder={spec.placeholder}
-													onInput={(e) => {
-														const val = (e.target as HTMLInputElement).value;
-														updateIdentity({
-															[spec.key]:
-																spec.key === 'gender' ||
-																spec.key === 'parens' ||
-																spec.key === 'sigil'
-																	? val
-																	: val || undefined,
-														});
-													}}
-												/>
-											)
-										) : spec.isLink && strVal ? (
-											<VaultLink linkRef={strVal} sourcePath={sourcePath} />
-										) : (
-											<span class="arm-field-value">{strVal}</span>
-										)}
-									</div>
-								);
-							})}
-						</div>
-					</section>
-				)}
 			</div>
 		</div>
 	);

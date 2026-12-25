@@ -42,6 +42,23 @@ export const CHARACTER_TYPES = ['Magus', 'Companion', 'Grog'] as const;
 
 export type CharacterType = (typeof CHARACTER_TYPES)[number];
 
+export const HERMETIC_HOUSES = [
+	'Bjornaer',
+	'Bonisagus',
+	'Criamon',
+	'Ex Miscellanea',
+	'Flambeau',
+	'Guernicus',
+	'Jerbiton',
+	'Mercere',
+	'Merinita',
+	'Tremere',
+	'Tytalus',
+	'Verditius',
+] as const;
+
+export type HermeticHouse = (typeof HERMETIC_HOUSES)[number];
+
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 
 export type Season = (typeof SEASONS)[number];

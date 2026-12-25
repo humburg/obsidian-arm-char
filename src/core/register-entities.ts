@@ -29,6 +29,8 @@ export function registerEntities(registry: EntityRegistry): void {
 				name:
 					typeof options?.['name'] === 'string' ? options['name'] : undefined,
 				characterType: parseCharacterType(options?.['characterType']),
+				house:
+					typeof options?.['house'] === 'string' ? options['house'] : undefined,
 			}),
 		deserialize: deserializeCharacter,
 		serialize: serializeCharacter,

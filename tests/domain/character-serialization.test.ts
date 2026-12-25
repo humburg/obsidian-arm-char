@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultCharacter } from '../../src/domain/character/defaults';
+import {
+	createDefaultCharacter,
+	formatCharacterNoteName,
+} from '../../src/domain/character/defaults';
 import {
 	computeCharacterSummary,
 	deserializeCharacter,
 	serializeCharacter,
 } from '../../src/domain/character/serialization';
+import { HERMETIC_HOUSES } from '../../src/domain/shared/types';
 import type { ReferenceLookup } from '../../src/vault/reference-types';
 
 const EMPTY_REFS: ReferenceLookup = {
@@ -38,6 +42,54 @@ describe('Character defaults and serialization', () => {
 		});
 		expect(grog.confidenceScore).toBe(0);
 		expect(grog.confidencePoints).toBe(0);
+	});
+
+	it('includes all 12 official Hermetic Houses', () => {
+		expect(HERMETIC_HOUSES).toEqual([
+			'Bjornaer',
+			'Bonisagus',
+			'Criamon',
+			'Ex Miscellanea',
+			'Flambeau',
+			'Guernicus',
+			'Jerbiton',
+			'Mercere',
+			'Merinita',
+			'Tremere',
+			'Tytalus',
+			'Verditius',
+		]);
+	});
+
+	it('assigns house only for Magus defaults and formats note names appropriately', () => {
+		const magus = createDefaultCharacter({
+			name: 'Marius',
+			characterType: 'Magus',
+			house: ' Tremere ',
+		});
+		expect(magus.name).toBe('Marius');
+		expect(magus.house).toBe('Tremere');
+
+		const companion = createDefaultCharacter({
+			name: 'Elena',
+			characterType: 'Companion',
+			house: 'Tremere',
+		});
+		expect(companion.house).toBe('');
+
+		expect(formatCharacterNoteName('Marius', 'Magus', 'Tremere')).toBe(
+			'Marius of Tremere',
+		);
+		expect(formatCharacterNoteName('Marius', 'Magus', 'Diedne')).toBe(
+			'Marius of Diedne',
+		);
+		expect(formatCharacterNoteName('Marius', 'Magus', '')).toBe('Marius');
+		expect(formatCharacterNoteName('Elena', 'Companion', 'Tremere')).toBe(
+			'Elena',
+		);
+		expect(formatCharacterNoteName('Martin', 'Grog', 'Flambeau')).toBe(
+			'Martin',
+		);
 	});
 
 	it('round-trips character data and syncs derived scores into frontmatter', () => {

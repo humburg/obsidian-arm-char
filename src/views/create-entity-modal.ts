@@ -1,8 +1,15 @@
 import { App, Modal, Notice, Setting, normalizePath } from 'obsidian';
 import type ArmCharPlugin from '../main';
-import { CHARACTER_TYPES, type CharacterType } from '../domain/shared/types';
+import { formatCharacterNoteName } from '../domain/character/defaults';
+import {
+	CHARACTER_TYPES,
+	HERMETIC_HOUSES,
+	type CharacterType,
+} from '../domain/shared/types';
 import { createHybridMarkdown } from '../storage/markdown-codec';
 import { obsidianYamlCodec } from '../storage/obsidian-yaml';
+
+const CUSTOM_HOUSE_OPTION = '__custom__';
 
 function sanitizeFileName(name: string): string {
 	return name
@@ -18,7 +25,12 @@ export class CreateCharacterModal extends Modal {
 	private readonly plugin: ArmCharPlugin;
 	private characterName = '';
 	private characterType: CharacterType = 'Magus';
+	private houseSelection = '';
+	private customHouse = '';
 	private folderPath = '';
+	private houseSettingEl: HTMLElement | null = null;
+	private customHouseSettingEl: HTMLElement | null = null;
+	private customHouseInputEl: HTMLInputElement | null = null;
 
 	constructor(app: App, plugin: ArmCharPlugin) {
 		super(app);
@@ -38,7 +50,7 @@ export class CreateCharacterModal extends Modal {
 
 		new Setting(contentEl).setName('Character name').addText((text) =>
 			text
-				.setPlaceholder('Example: Marius of Tremere')
+				.setPlaceholder('Example: Marius')
 				.setValue(this.characterName)
 				.onChange((value) => {
 					this.characterName = value;
@@ -51,8 +63,42 @@ export class CreateCharacterModal extends Modal {
 			}
 			dropdown.setValue(this.characterType).onChange((value) => {
 				this.characterType = value as CharacterType;
+				this.updateHouseVisibility();
 			});
 		});
+
+		const houseSetting = new Setting(contentEl)
+			.setName('House')
+			.addDropdown((dropdown) => {
+				dropdown.addOption('', 'Select a house');
+				for (const house of HERMETIC_HOUSES) {
+					dropdown.addOption(house, house);
+				}
+				dropdown.addOption(CUSTOM_HOUSE_OPTION, 'Other (write in)');
+				dropdown.setValue(this.houseSelection).onChange((value) => {
+					this.houseSelection = value;
+					this.updateHouseVisibility();
+					if (value === CUSTOM_HOUSE_OPTION) {
+						this.customHouseInputEl?.focus();
+					}
+				});
+			});
+		this.houseSettingEl = houseSetting.settingEl;
+
+		const customHouseSetting = new Setting(contentEl)
+			.setName('Custom house')
+			.addText((text) => {
+				this.customHouseInputEl = text.inputEl;
+				text
+					.setPlaceholder('Example: Diedne')
+					.setValue(this.customHouse)
+					.onChange((value) => {
+						this.customHouse = value;
+					});
+			});
+		this.customHouseSettingEl = customHouseSetting.settingEl;
+
+		this.updateHouseVisibility();
 
 		new Setting(contentEl)
 			.setName('Folder')
@@ -77,13 +123,40 @@ export class CreateCharacterModal extends Modal {
 	}
 
 	onClose(): void {
+		this.houseSettingEl = null;
+		this.customHouseSettingEl = null;
+		this.customHouseInputEl = null;
 		this.contentEl.empty();
 	}
 
+	private getResolvedHouse(): string {
+		if (this.characterType !== 'Magus') {
+			return '';
+		}
+		if (this.houseSelection === CUSTOM_HOUSE_OPTION) {
+			return this.customHouse.trim();
+		}
+		return this.houseSelection.trim();
+	}
+
+	private updateHouseVisibility(): void {
+		const isMagus = this.characterType === 'Magus';
+		const isCustom = isMagus && this.houseSelection === CUSTOM_HOUSE_OPTION;
+		this.houseSettingEl?.classList.toggle('arm-hidden', !isMagus);
+		this.customHouseSettingEl?.classList.toggle('arm-hidden', !isCustom);
+	}
+
 	private async handleCreate(): Promise<void> {
-		const cleanName = sanitizeFileName(this.characterName);
+		const trimmedName = this.characterName.trim();
+		const cleanName = sanitizeFileName(trimmedName);
 		if (!cleanName) {
 			new Notice('Please enter a character name.');
+			return;
+		}
+
+		const resolvedHouse = this.getResolvedHouse();
+		if (this.characterType === 'Magus' && !sanitizeFileName(resolvedHouse)) {
+			new Notice('Please select or enter a house.');
 			return;
 		}
 
@@ -98,8 +171,11 @@ export class CreateCharacterModal extends Modal {
 			await this.app.vault.createFolder(folder);
 		}
 
+		const noteBaseName = sanitizeFileName(
+			formatCharacterNoteName(trimmedName, this.characterType, resolvedHouse),
+		);
 		const filePath = normalizePath(
-			folder ? `${folder}/${cleanName}.md` : `${cleanName}.md`,
+			folder ? `${folder}/${noteBaseName}.md` : `${noteBaseName}.md`,
 		);
 
 		if (this.app.vault.getAbstractFileByPath(filePath)) {
@@ -108,8 +184,9 @@ export class CreateCharacterModal extends Modal {
 		}
 
 		const initialState = def.createDefault({
-			name: this.characterName.trim(),
+			name: trimmedName,
 			characterType: this.characterType,
+			house: resolvedHouse,
 		});
 		const derived = def.compute(initialState, this.plugin.referenceIndex, {
 			linkedData: {},
