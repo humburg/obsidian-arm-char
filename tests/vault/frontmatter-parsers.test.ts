@@ -1,0 +1,190 @@
+import { describe, expect, it } from 'vitest';
+import { parseReferenceFrontmatter } from '../../src/vault/frontmatter-parsers';
+import {
+	formatWikilink,
+	lookupKeysForRef,
+	parseWikilink,
+	wikilinkDisplayLabel,
+} from '../../src/vault/wikilink';
+
+describe('obsidian-ars-magica frontmatter parsers', () => {
+	it('parses Ability frontmatter (Chirurgy fixture)', () => {
+		const result = parseReferenceFrontmatter(
+			{ path: 'abilities/Chirurgy.md', basename: 'Chirurgy' },
+			{
+				name: 'Chirurgy',
+				category: 'Ability',
+				type: 'General',
+				specialties: ['cauterization', 'diagnosis', 'binding wounds'],
+				untrained: false,
+				aliases: ['Chirurgy', 'Chirurgy (kie-RUHR-gee)'],
+				tags: ['ability', 'general'],
+			},
+		);
+
+		expect(result?.category).toBe('ability');
+		if (result?.category === 'ability') {
+			expect(result.name).toBe('Chirurgy');
+			expect(result.abilityType).toBe('General');
+			expect(result.specialties).toEqual([
+				'cauterization',
+				'diagnosis',
+				'binding wounds',
+			]);
+			expect(result.untrained).toBe(false);
+		}
+	});
+
+	it('parses Flaw frontmatter (Blatant Gift fixture)', () => {
+		const result = parseReferenceFrontmatter(
+			{ path: 'flaws/Blatant-Gift.md', basename: 'Blatant-Gift' },
+			{
+				name: 'Blatant Gift',
+				category: 'Flaw',
+				cost: 'Major',
+				type: ['Hermetic'],
+				properties: [],
+			},
+		);
+
+		expect(result?.category).toBe('flaw');
+		if (result?.category === 'flaw') {
+			expect(result.cost).toBe('Major');
+			expect(result.types).toEqual(['Hermetic']);
+		}
+	});
+
+	it('parses Spell frontmatter (Ball of Abysmal Flame fixture)', () => {
+		const result = parseReferenceFrontmatter(
+			{
+				path: 'spells/Ball-of-Abysmal-Flame.md',
+				basename: 'Ball-of-Abysmal-Flame',
+			},
+			{
+				name: 'Ball of Abysmal Flame',
+				category: 'Spell',
+				technique: 'Creo',
+				form: 'Ignem',
+				arts: 'CrIg',
+				level: 35,
+				technique_requisites: [],
+				form_requisites: [],
+				range: 'Voice',
+				duration: 'Momentary',
+				target: 'Individual',
+				ritual: false,
+				base_level: 25,
+				range_magnitude: 2,
+				duration_magnitude: 0,
+				target_magnitude: 0,
+				additional_magnitudes: 0,
+				total_magnitudes: 2,
+				guideline: '[[Creo-Ignem-Guidelines#Level 25]]',
+			},
+		);
+
+		expect(result?.category).toBe('spell');
+		if (result?.category === 'spell') {
+			expect(result.level).toBe(35);
+			expect(result.technique).toBe('Creo');
+			expect(result.form).toBe('Ignem');
+			expect(result.guideline).toBe('[[Creo-Ignem-Guidelines#Level 25]]');
+		}
+	});
+
+	it('parses Armor and Weapon frontmatter fixtures accurately', () => {
+		const armor = parseReferenceFrontmatter(
+			{ path: 'equipment/armor/Chain-Mail.md', basename: 'Chain-Mail' },
+			{
+				name: 'Chain Mail',
+				category: 'Armor',
+				partial_prot: 6,
+				partial_load: 4,
+				full_prot: 9,
+				full_load: 6,
+				cost: 'Expensive',
+			},
+		);
+		expect(armor?.category).toBe('armor');
+		if (armor?.category === 'armor') {
+			expect(armor.partialProt).toBe(6);
+			expect(armor.fullLoad).toBe(6);
+		}
+
+		const bow = parseReferenceFrontmatter(
+			{
+				path: 'equipment/missile-weapons/Short-Bow.md',
+				basename: 'Short-Bow',
+			},
+			{
+				name: 'Short Bow',
+				category: 'Missile Weapon',
+				ability: 'Bows',
+				init: -1,
+				atk: 3,
+				dfn: 0,
+				dam: 6,
+				range: 15,
+				strength: -1,
+				load: 2,
+				cost: 'Standard',
+				two_handed: true,
+				footnote: 'Requires two free hands to load and fire.',
+			},
+		);
+		expect(bow?.category).toBe('missile-weapon');
+		if (bow?.category === 'missile-weapon') {
+			expect(bow.weaponKind).toBe('missile');
+			expect(bow.ability).toBe('Bows');
+			expect(bow.strength).toBe(-1);
+			expect(bow.range).toBe(15);
+			expect(bow.twoHanded).toBe(true);
+		}
+
+		const teeth = parseReferenceFrontmatter(
+			{ path: 'equipment/natural-weapons/Teeth.md', basename: 'Teeth' },
+			{
+				name: 'Teeth',
+				category: 'Natural Weapon',
+				ability: '[[Brawl]]',
+				init: 0,
+				atk: 3,
+				dfn: 1,
+				dam: 1,
+			},
+		);
+		expect(teeth?.category).toBe('natural-weapon');
+		if (teeth?.category === 'natural-weapon') {
+			expect(teeth.ability).toBe('Brawl');
+			expect(teeth.strength).toBeNull();
+			expect(teeth.load).toBeNull();
+		}
+	});
+});
+
+describe('wikilink helpers', () => {
+	it('parses target, subpath, and alias', () => {
+		expect(
+			parseWikilink('[[Creo-Ignem-Guidelines#Level 25|Creo Ignem Base 25]]'),
+		).toEqual({
+			raw: '[[Creo-Ignem-Guidelines#Level 25|Creo Ignem Base 25]]',
+			target: 'Creo-Ignem-Guidelines',
+			subpath: 'Level 25',
+			alias: 'Creo Ignem Base 25',
+		});
+	});
+
+	it('formats wikilinks and derives display labels and lookup keys', () => {
+		expect(formatWikilink('Ball-of-Abysmal-Flame.md')).toBe(
+			'[[Ball-of-Abysmal-Flame]]',
+		);
+		expect(wikilinkDisplayLabel('[[Ball-of-Abysmal-Flame]]')).toBe(
+			'Ball of Abysmal Flame',
+		);
+		expect(lookupKeysForRef('[[spells/Ball-of-Abysmal-Flame]]')).toEqual([
+			'spells/ball-of-abysmal-flame',
+			'ball-of-abysmal-flame',
+			'ball of abysmal flame',
+		]);
+	});
+});

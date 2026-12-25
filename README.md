@@ -86,7 +86,13 @@ npm run test     # Run unit tests
 npm run lint     # Check code style and Obsidian plugin rules
 ```
 
-For convenient local testing, you can clone the repository directly into `<Vault>/.obsidian/plugins/arm-char/` and run `npm run dev`.
+For convenient local testing with Hot Reload, create a gitignored `.env` file in the repository root pointing to your test vault's plugin directory:
+
+```dotenv
+OBSIDIAN_PLUGIN_DIR=/path/to/your/vault/.obsidian/plugins/arm-char
+```
+
+When `OBSIDIAN_PLUGIN_DIR` is set (via `.env` or your shell environment), `npm run dev` and `npm run build` automatically copy `main.js`, `manifest.json`, `styles.css`, and a `.hotreload` marker file into that folder on every build.
 
 ## Support
 

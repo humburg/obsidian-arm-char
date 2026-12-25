@@ -1,11 +1,21 @@
 import { Plugin } from 'obsidian';
 import { EntityRegistry } from './core/entity-registry';
+import { registerEntities } from './core/register-entities';
+import {
+	ARM_SHEET_VIEW_TYPE,
+	SheetViewModeController,
+} from './core/view-mode-controller';
 import { ArmCharSettingTab } from './settings/settings-tab';
 import {
 	ArmCharSettings,
 	DEFAULT_FOLDER_OVERRIDES,
 	DEFAULT_SETTINGS,
 } from './settings/types';
+import { SchemaMigrationRegistry } from './storage/migrations';
+import { RenameLinkSync } from './storage/rename-link-sync';
+import { ReferenceIndex } from './vault/reference-index';
+import { ArmSheetView } from './views/arm-sheet-view';
+import { CreateCharacterModal } from './views/create-entity-modal';
 
 /**
  * Main entry point for the Ars Magica Character Sheet plugin.
@@ -14,10 +24,39 @@ import {
 export default class ArmCharPlugin extends Plugin {
 	settings!: ArmCharSettings;
 	registry!: EntityRegistry;
+	migrations!: SchemaMigrationRegistry;
+	referenceIndex!: ReferenceIndex;
+	viewModeController!: SheetViewModeController;
+	renameLinkSync!: RenameLinkSync;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
+
 		this.registry = new EntityRegistry();
+		registerEntities(this.registry);
+
+		this.migrations = new SchemaMigrationRegistry();
+		this.referenceIndex = new ReferenceIndex(this);
+		this.viewModeController = new SheetViewModeController(this);
+		this.renameLinkSync = new RenameLinkSync(this);
+
+		this.registerView(
+			ARM_SHEET_VIEW_TYPE,
+			(leaf) => new ArmSheetView(leaf, this),
+		);
+
+		this.referenceIndex.register();
+		this.viewModeController.register();
+		this.renameLinkSync.register();
+
+		this.addCommand({
+			id: 'create-character-sheet',
+			name: 'Create new character sheet',
+			callback: () => {
+				new CreateCharacterModal(this.app, this).open();
+			},
+		});
+
 		this.addSettingTab(new ArmCharSettingTab(this.app, this));
 	}
 

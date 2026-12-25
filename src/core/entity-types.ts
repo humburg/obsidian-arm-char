@@ -1,5 +1,6 @@
 import type { ComponentType } from 'preact';
 import type { SheetMode } from '../settings/types';
+import type { ReferenceLookup } from '../vault/reference-types';
 
 /** Registered interactive sheet entity types. */
 export type EntityTypeId = 'character' | 'laboratory' | 'covenant';
@@ -14,6 +15,7 @@ export interface EntitySheetProps<TState, TDerived> {
 	state: TState;
 	derived: TDerived;
 	mode: SheetMode;
+	sourcePath: string;
 	onChange: (nextState: TState) => void;
 	onToggleMode: (nextMode: SheetMode) => void;
 }
@@ -25,17 +27,28 @@ export interface EntityEmbedProps<TState, TDerived> {
 	sections?: string[];
 }
 
+export interface SerializedEntityParts {
+	frontmatterPatch: Record<string, unknown>;
+	data: Record<string, unknown>;
+}
+
 /** Contract implemented by every sheet entity (character, laboratory, covenant). */
 export interface EntityDefinition<TState = unknown, TDerived = unknown> {
 	readonly typeId: EntityTypeId;
 	readonly displayName: string;
 	readonly schemaVersion: number;
 	createDefault(options?: Record<string, unknown>): TState;
-	extractFrontmatterSummary(
+	deserialize(
+		frontmatter: Record<string, unknown>,
+		data: Record<string, unknown>,
+	): TState;
+	serialize(state: TState, derived: TDerived): SerializedEntityParts;
+	compute(
 		state: TState,
-		derived: TDerived,
-	): Record<string, unknown>;
-	compute(state: TState, linked: CrossEntityContext): TDerived;
+		refs: ReferenceLookup,
+		linked: CrossEntityContext,
+	): TDerived;
+	defaultBody?(state: TState): string;
 	SheetComponent: ComponentType<EntitySheetProps<TState, TDerived>>;
 	EmbedComponent?: ComponentType<EntityEmbedProps<TState, TDerived>>;
 }

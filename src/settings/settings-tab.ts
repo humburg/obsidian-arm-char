@@ -101,6 +101,7 @@ export class ArmCharSettingTab extends PluginSettingTab {
 					.onChange(async (value) => {
 						this.plugin.settings.referenceRootFolder = value.trim();
 						await this.plugin.saveSettings();
+						this.plugin.referenceIndex.rebuild();
 					}),
 			);
 
