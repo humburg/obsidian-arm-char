@@ -2,7 +2,6 @@ import type { JSX } from 'preact';
 import { formatSigned } from '../../domain/character/rules';
 import type {
 	CharacterData,
-	CharacterIdentity,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
 import { FORMS, TECHNIQUES, type Art } from '../../domain/shared/types';
@@ -25,7 +24,7 @@ const FORMS_COL_2 = FORMS.slice(5, 10);
 
 /**
  * Tab 3 (mirrors Page 3 of the official sheet, shown for Magi):
- * Hermetic identity, Magic Resistance, 3-column Magical Arts, Base Casting & Hermetic Totals, Lab & Longevity.
+ * Magic Resistance, 3-column Magical Arts, Base Casting & Hermetic Totals, Lab & Longevity.
  */
 export function MagicTab({
 	state,
@@ -44,16 +43,6 @@ export function MagicTab({
 			arts: {
 				...state.arts,
 				[art]: { xp: Math.max(0, xp) },
-			},
-		});
-	};
-
-	const updateIdentity = (patch: Partial<CharacterIdentity>) => {
-		onChange({
-			...state,
-			identity: {
-				...state.identity,
-				...patch,
 			},
 		});
 	};
@@ -164,50 +153,6 @@ export function MagicTab({
 		</div>
 	);
 
-	const hermeticItems: {
-		key: string;
-		label: string;
-		value: string;
-		isLink?: boolean;
-		onEdit: (val: string) => void;
-		placeholder?: string;
-	}[] = [
-		{
-			key: 'sigil',
-			label: "Wizard's sigil",
-			value: state.identity.sigil,
-			placeholder: 'Signature sensory effect',
-			onEdit: (val) => updateIdentity({ sigil: val }),
-		},
-		{
-			key: 'parens',
-			label: 'Parens',
-			value: state.identity.parens,
-			isLink: true,
-			placeholder: '[[Parens]]',
-			onEdit: (val) => updateIdentity({ parens: val }),
-		},
-		{
-			key: 'domusMagna',
-			label: 'Domus Magna',
-			value: state.identity.domusMagna ?? '',
-			placeholder: 'Optional',
-			onEdit: (val) => updateIdentity({ domusMagna: val || undefined }),
-		},
-		{
-			key: 'covenantOfApprenticeship',
-			label: 'Covenant of apprenticeship',
-			value: state.identity.covenantOfApprenticeship ?? '',
-			placeholder: 'Optional',
-			onEdit: (val) =>
-				updateIdentity({ covenantOfApprenticeship: val || undefined }),
-		},
-	];
-
-	const visibleHermeticItems = isEdit
-		? hermeticItems
-		: hermeticItems.filter((item) => item.value.trim().length > 0);
-
 	const showLongevityMod =
 		isEdit || state.status.longevityRitualModifier !== undefined;
 	const showTwilightScars =
@@ -222,33 +167,6 @@ export function MagicTab({
 
 	return (
 		<div class="arm-tab-stack">
-			{visibleHermeticItems.length > 0 && (
-				<section class="arm-card">
-					<h2 class="arm-section-title">Hermetic background</h2>
-					<div class="arm-bio-grid">
-						{visibleHermeticItems.map((item) => (
-							<div key={item.key} class="arm-field">
-								<span class="arm-label">{item.label}</span>
-								{isEdit ? (
-									<input
-										type="text"
-										value={item.value}
-										placeholder={item.placeholder}
-										onInput={(e) =>
-											item.onEdit((e.target as HTMLInputElement).value)
-										}
-									/>
-								) : item.isLink ? (
-									<VaultLink linkRef={item.value} sourcePath={sourcePath} />
-								) : (
-									<span class="arm-field-value">{item.value}</span>
-								)}
-							</div>
-						))}
-					</div>
-				</section>
-			)}
-
 			<MagicResistanceSection magicResistance={derived.magicResistance} />
 
 			<section class="arm-card">

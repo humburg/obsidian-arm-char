@@ -97,7 +97,7 @@ The character sheet uses a persistent header (name, type, House, Covenant/Labora
 
 - **Character**: Characteristics (with optional descriptions and aging points), Abilities (scores computed from the 5× XP pyramid with specialty suggestions), Virtues & flaws (with point totals and automatic **Affinity** and **Puissant** bonuses), Decrepitude & warping, and optional Identity & background details.
 - **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.
-- **Magic** *(Magus only)*: Hermetic background, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
+- **Magic** *(Magus only)*: Magic resistance breakdown, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
 - **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire displaying Arts & Level, R/D/T, Requisites, Mastery score & abilities, and live Casting Totals (including a transient session **Aura** control shared with the **Magic** tab).
 
 #### Play mode vs. edit mode

@@ -93,7 +93,7 @@ export interface CharacterIdentity {
 	title?: string;
 	appearance?: string;
 	domusMagna?: string;
-	covenantOfApprenticeship?: string;
+	covenantOfApprenticeship?: LinkRef;
 }
 
 export interface CharacterEquipment {
