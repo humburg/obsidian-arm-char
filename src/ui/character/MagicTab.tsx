@@ -4,9 +4,15 @@ import type {
 	CharacterData,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
-import { FORMS, TECHNIQUES, type Art } from '../../domain/shared/types';
+import {
+	FORMS,
+	TECHNIQUES,
+	type Art,
+	type Realm,
+} from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { VaultLink } from '../components/VaultLink';
+import { AuraControl } from './AuraControl';
 import { MagicResistanceSection } from './MagicResistanceSection';
 
 export interface MagicTabProps {
@@ -14,8 +20,11 @@ export interface MagicTabProps {
 	derived: DerivedCharacterSummary;
 	mode: SheetMode;
 	sourcePath: string;
-	aura: number;
-	onAuraChange: (nextAura: number) => void;
+	auraRating: number;
+	auraType: Realm;
+	auraModifier: number;
+	onAuraRatingChange: (nextRating: number) => void;
+	onAuraTypeChange: (nextType: Realm) => void;
 	onChange: (nextState: CharacterData) => void;
 }
 
@@ -31,8 +40,11 @@ export function MagicTab({
 	derived,
 	mode,
 	sourcePath,
-	aura,
-	onAuraChange,
+	auraRating,
+	auraType,
+	auraModifier,
+	onAuraRatingChange,
+	onAuraTypeChange,
 	onChange,
 }: MagicTabProps): JSX.Element {
 	const isEdit = mode === 'edit';
@@ -182,39 +194,25 @@ export function MagicTab({
 				<section class="arm-card">
 					<div class="arm-section-header">
 						<h2 class="arm-section-title">Base casting totals</h2>
-						<div class="arm-aura-control" title="Session Magic Aura (not saved)">
-							<span class="arm-label">Aura</span>
-							<button
-								type="button"
-								class="arm-icon-btn"
-								aria-label="Decrease session aura"
-								onClick={() => onAuraChange(Math.max(-10, aura - 1))}
-							>
-								−
-							</button>
-							<span class="arm-tabular arm-aura-val">
-								{formatSigned(aura)}
-							</span>
-							<button
-								type="button"
-								class="arm-icon-btn"
-								aria-label="Increase session aura"
-								onClick={() => onAuraChange(Math.min(10, aura + 1))}
-							>
-								+
-							</button>
-						</div>
+						<AuraControl
+							auraRating={auraRating}
+							auraType={auraType}
+							realmAlignment={state.identity.realmAlignment}
+							auraModifier={auraModifier}
+							onAuraRatingChange={onAuraRatingChange}
+							onAuraTypeChange={onAuraTypeChange}
+						/>
 					</div>
 
 					<ul class="arm-formula-list">
 						<li>
 							<strong>Formulaic:</strong> Te + Fo + Sta ({formatSigned(sta)}) +
-							Aura ({formatSigned(aura)}) + die
+							Aura ({formatSigned(auraModifier)}) + die
 						</li>
 						<li>
 							<strong>Ritual:</strong> Te + Fo + Sta ({formatSigned(sta)}) +
-							Aura ({formatSigned(aura)}) + AL ({h.artesLiberales}) + Phil (
-							{h.philosophiae}) + die
+							Aura ({formatSigned(auraModifier)}) + AL ({h.artesLiberales}) +
+							Phil ({h.philosophiae}) + die
 						</li>
 						<li>
 							<strong>Spontaneous (fatigue):</strong> (Te + Fo + Sta + Aura +
@@ -300,11 +298,11 @@ export function MagicTab({
 								<div class="arm-total-name">Basic lab total</div>
 								<div class="arm-tiny arm-muted">
 									Int ({formatSigned(int)}) + Magic Theory ({h.magicTheory}) +
-									Aura ({formatSigned(aura)}) + Te + Fo
+									Aura ({formatSigned(auraModifier)}) + Te + Fo
 								</div>
 							</div>
 							<span class="arm-score-badge">
-								{formatSigned(h.basicLabTotal + aura)}
+								{formatSigned(h.basicLabTotal + auraModifier)}
 							</span>
 						</div>
 						{state.laboratory.trim() && (

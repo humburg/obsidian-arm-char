@@ -9,7 +9,10 @@ import type {
 	CharacterIdentity,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
-import type { CharacteristicKey } from '../../domain/shared/types';
+import {
+	REALM_ALIGNMENTS,
+	type CharacteristicKey,
+} from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
@@ -30,6 +33,7 @@ interface BioFieldSpec {
 	placeholder?: string;
 	isLink?: boolean;
 	isNumber?: boolean;
+	options?: readonly string[];
 	magusOnly?: boolean;
 }
 
@@ -39,6 +43,11 @@ const BIO_FIELDS: readonly BioFieldSpec[] = [
 	{ key: 'gender', label: 'Gender' },
 	{ key: 'origin', label: 'Origin / nationality', placeholder: 'e.g. Normandy' },
 	{ key: 'religion', label: 'Religion', placeholder: 'e.g. Christian' },
+	{
+		key: 'realmAlignment',
+		label: 'Realm alignment',
+		options: REALM_ALIGNMENTS,
+	},
 	{ key: 'title', label: 'Title / profession' },
 	{
 		key: 'appearance',
@@ -458,7 +467,25 @@ export function CharacterTab({
 									<div key={spec.key} class="arm-field">
 										<span class="arm-label">{spec.label}</span>
 										{isEdit ? (
-											spec.isNumber ? (
+											spec.options ? (
+												<select
+													class="arm-inline-select"
+													aria-label={spec.label}
+													value={strVal}
+													onChange={(e) => {
+														const val = (e.target as HTMLSelectElement).value;
+														updateIdentity({
+															[spec.key]: val,
+														});
+													}}
+												>
+													{spec.options.map((opt) => (
+														<option key={opt} value={opt}>
+															{opt}
+														</option>
+													))}
+												</select>
+											) : spec.isNumber ? (
 												<input
 													type="number"
 													value={rawVal ?? ''}

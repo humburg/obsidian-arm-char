@@ -188,4 +188,59 @@ describe('Character defaults and serialization', () => {
 			},
 		]);
 	});
+
+	it('defaults realm alignment by character type, round-trips it, and falls back gracefully for legacy notes', () => {
+		const magus = createDefaultCharacter({
+			name: 'Marius',
+			characterType: 'Magus',
+		});
+		const companion = createDefaultCharacter({
+			name: 'Elena',
+			characterType: 'Companion',
+		});
+		const grog = createDefaultCharacter({
+			name: 'Martin',
+			characterType: 'Grog',
+		});
+
+		expect(magus.identity.realmAlignment).toBe('Magic');
+		expect(companion.identity.realmAlignment).toBe('Mundane');
+		expect(grog.identity.realmAlignment).toBe('Mundane');
+
+		magus.identity.realmAlignment = 'Faerie';
+		const derived = computeCharacterSummary(magus, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const serialized = serializeCharacter(magus, derived);
+		expect(
+			(serialized.data['identity'] as Record<string, unknown>)[
+				'realm_alignment'
+			],
+		).toBe('Faerie');
+
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.identity.realmAlignment).toBe('Faerie');
+
+		// Case-insensitive YAML value
+		const lowerCaseRestored = deserializeCharacter(
+			{ name: 'Holy Magus', character_type: 'Magus' },
+			{ identity: { realm_alignment: 'divine' } },
+		);
+		expect(lowerCaseRestored.identity.realmAlignment).toBe('Divine');
+
+		// Legacy note without realm_alignment defaults based on characterType
+		const legacyMagus = deserializeCharacter(
+			{ name: 'Legacy Magus', character_type: 'Magus' },
+			{ identity: { gender: 'Female' } },
+		);
+		const legacyCompanion = deserializeCharacter(
+			{ name: 'Legacy Companion', character_type: 'Companion' },
+			{ identity: { gender: 'Male' } },
+		);
+		expect(legacyMagus.identity.realmAlignment).toBe('Magic');
+		expect(legacyCompanion.identity.realmAlignment).toBe('Mundane');
+	});
 });

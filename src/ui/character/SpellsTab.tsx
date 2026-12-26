@@ -9,19 +9,23 @@ import type {
 	DerivedCharacterSummary,
 	SpellEntry,
 } from '../../domain/character/types';
-import { FORMS, TECHNIQUES } from '../../domain/shared/types';
+import { FORMS, TECHNIQUES, type Realm } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
+import { AuraControl } from './AuraControl';
 
 export interface SpellsTabProps {
 	state: CharacterData;
 	derived: DerivedCharacterSummary;
 	mode: SheetMode;
 	sourcePath: string;
-	aura: number;
-	onAuraChange: (nextAura: number) => void;
+	auraRating: number;
+	auraType: Realm;
+	auraModifier: number;
+	onAuraRatingChange: (nextRating: number) => void;
+	onAuraTypeChange: (nextType: Realm) => void;
 	onChange: (nextState: CharacterData) => void;
 }
 
@@ -34,8 +38,11 @@ export function SpellsTab({
 	derived,
 	mode,
 	sourcePath,
-	aura,
-	onAuraChange,
+	auraRating,
+	auraType,
+	auraModifier,
+	onAuraRatingChange,
+	onAuraTypeChange,
 	onChange,
 }: SpellsTabProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
@@ -145,26 +152,14 @@ export function SpellsTab({
 						))}
 					</select>
 
-					<div class="arm-aura-control" title="Session Magic Aura (not saved)">
-						<span class="arm-label">Aura</span>
-						<button
-							type="button"
-							class="arm-icon-btn"
-							aria-label="Decrease session aura"
-							onClick={() => onAuraChange(Math.max(-10, aura - 1))}
-						>
-							−
-						</button>
-						<span class="arm-tabular arm-aura-val">{formatSigned(aura)}</span>
-						<button
-							type="button"
-							class="arm-icon-btn"
-							aria-label="Increase session aura"
-							onClick={() => onAuraChange(Math.min(10, aura + 1))}
-						>
-							+
-						</button>
-					</div>
+					<AuraControl
+						auraRating={auraRating}
+						auraType={auraType}
+						realmAlignment={state.identity.realmAlignment}
+						auraModifier={auraModifier}
+						onAuraRatingChange={onAuraRatingChange}
+						onAuraTypeChange={onAuraTypeChange}
+					/>
 
 					{isEdit && (
 						<button type="button" class="arm-small-btn" onClick={openAddSpell}>
@@ -183,7 +178,10 @@ export function SpellsTab({
 				) : (
 					<div class="arm-spells-grid">
 						{filteredSpells.map((spell) => {
-							const castingTotal = computeSpellCastingTotal(spell, aura);
+							const castingTotal = computeSpellCastingTotal(
+								spell,
+								auraModifier,
+							);
 							const autoCast =
 								castingTotal !== null &&
 								spell.level !== null &&
@@ -209,7 +207,11 @@ export function SpellsTab({
 											spell.ritual
 												? ` + AL ${derived.hermetic.artesLiberales} + Phil ${derived.hermetic.philosophiae}`
 												: ''
-										}${aura !== 0 ? ` + Aura ${formatSigned(aura)}` : ''}`
+										}${
+											auraRating > 0
+												? ` + Aura ${formatSigned(auraModifier)} (${auraType} ${auraRating})`
+												: ''
+										}`
 									: 'Unresolved spell note';
 							const castingBreakdown =
 								spell.isDeficient &&

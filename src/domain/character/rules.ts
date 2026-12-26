@@ -8,6 +8,8 @@ import {
 	type Art,
 	type CharacteristicKey,
 	type Form,
+	type Realm,
+	type RealmAlignment,
 	type Technique,
 } from '../shared/types';
 import { scoreFromXp, xpToNextScore } from '../shared/xp-pyramid';
@@ -333,18 +335,46 @@ function applyCharacteristicVirtueFlaws(
 	return characteristics;
 }
 
+const REALM_INTERACTION_MULTIPLIERS: Record<Realm, Record<Realm, number>> = {
+	Magic: { Magic: 1, Faerie: 0.5, Divine: -3, Infernal: -1 },
+	Faerie: { Magic: 0.5, Faerie: 1, Divine: -4, Infernal: -2 },
+	Divine: { Magic: 0, Faerie: 0, Divine: 1, Infernal: 0 },
+	Infernal: { Magic: -1, Faerie: -2, Divine: -5, Infernal: 1 },
+};
+
 /**
- * Computes a spell's Casting Total for a given session Aura, applying Deficient Art halving
- * (halved once, rounded down) after summing Arts, Stamina, Mastery, Ritual bonuses, and Aura.
+ * Computes the effective ArM5 Realm Interaction Table (p. 183) modifier for an aura rating (0–10),
+ * aura realm type, and character realm alignment. Half-aura bonuses round down.
+ */
+export function computeAuraModifier(
+	auraRating: number,
+	auraType: Realm,
+	realmAlignment: RealmAlignment,
+): number {
+	if (!Number.isFinite(auraRating)) {
+		return 0;
+	}
+	const rating = Math.max(0, Math.trunc(auraRating));
+	if (rating === 0 || realmAlignment === 'Mundane') {
+		return 0;
+	}
+	const multiplier = REALM_INTERACTION_MULTIPLIERS[realmAlignment][auraType];
+	const result = Math.floor(rating * multiplier);
+	return result === 0 ? 0 : result;
+}
+
+/**
+ * Computes a spell's Casting Total for a given effective Aura modifier, applying Deficient Art halving
+ * (halved once, rounded down) after summing Arts, Stamina, Mastery, Ritual bonuses, and the Aura modifier.
  */
 export function computeSpellCastingTotal(
 	spell: Pick<DerivedSpell, 'unhalvedBaseCastingTotal' | 'isDeficient'>,
-	aura: number,
+	auraModifier: number,
 ): number | null {
 	if (spell.unhalvedBaseCastingTotal === null) {
 		return null;
 	}
-	const total = spell.unhalvedBaseCastingTotal + aura;
+	const total = spell.unhalvedBaseCastingTotal + auraModifier;
 	return spell.isDeficient ? Math.floor(total / 2) : total;
 }
 

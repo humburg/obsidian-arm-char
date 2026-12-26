@@ -67,6 +67,7 @@ export function createDefaultCharacter(
 			gender: '',
 			parens: '',
 			sigil: '',
+			realmAlignment: characterType === 'Magus' ? 'Magic' : 'Mundane',
 		},
 		characteristics: createDefaultCharacteristics(),
 		virtues: [],

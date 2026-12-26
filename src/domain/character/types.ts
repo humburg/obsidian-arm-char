@@ -4,6 +4,7 @@ import type {
 	CharacteristicKey,
 	Form,
 	LinkRef,
+	RealmAlignment,
 	Season,
 } from '../shared/types';
 import type {
@@ -90,6 +91,7 @@ export interface CharacterIdentity {
 	birthName?: string;
 	origin?: string;
 	religion?: string;
+	realmAlignment: RealmAlignment;
 	title?: string;
 	appearance?: string;
 	domusMagna?: string;

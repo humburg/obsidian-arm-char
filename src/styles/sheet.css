@@ -773,12 +773,41 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 5px;
+	flex-wrap: wrap;
 }
 
 .arm-aura-val {
-	min-width: 24px;
+	min-width: 20px;
 	text-align: center;
 	font-weight: var(--font-semibold, 600);
+}
+
+.arm-aura-select {
+	height: 24px;
+	padding: 0 6px;
+	font-size: var(--font-ui-smaller, 0.84em);
+}
+
+.arm-aura-mod {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: var(--radius-s, 4px);
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	font-size: var(--font-ui-smaller, 0.82em);
+	font-weight: var(--font-semibold, 600);
+	color: var(--text-muted);
+}
+
+.arm-aura-mod.is-bonus {
+	border-color: var(--interactive-accent);
+	color: var(--interactive-accent);
+}
+
+.arm-aura-mod.is-penalty {
+	border-color: color-mix(in srgb, var(--text-error) 50%, transparent);
+	color: var(--text-error);
 }
 
 .arm-formula-list {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultCharacter } from '../../src/domain/character/defaults';
 import {
+	computeAuraModifier,
 	computeBurden,
 	computeCharacterDerived,
 	computeEncumbrance,
@@ -920,5 +921,53 @@ describe('Ars Magica derived character rules', () => {
 			specialtyBonus: 0,
 			total: 5,
 		});
+	});
+
+	it('computes ArM5 Realm Interaction Table aura modifiers accurately across all alignments and aura types', () => {
+		// Magic alignment
+		expect(computeAuraModifier(4, 'Magic', 'Magic')).toBe(4);
+		expect(computeAuraModifier(4, 'Faerie', 'Magic')).toBe(2);
+		expect(computeAuraModifier(3, 'Faerie', 'Magic')).toBe(1); // floor(3/2)
+		expect(computeAuraModifier(1, 'Faerie', 'Magic')).toBe(0); // floor(1/2)
+		expect(computeAuraModifier(3, 'Divine', 'Magic')).toBe(-9);
+		expect(computeAuraModifier(3, 'Infernal', 'Magic')).toBe(-3);
+
+		// Faerie alignment
+		expect(computeAuraModifier(4, 'Magic', 'Faerie')).toBe(2);
+		expect(computeAuraModifier(3, 'Magic', 'Faerie')).toBe(1); // floor(3/2)
+		expect(computeAuraModifier(4, 'Faerie', 'Faerie')).toBe(4);
+		expect(computeAuraModifier(3, 'Divine', 'Faerie')).toBe(-12);
+		expect(computeAuraModifier(3, 'Infernal', 'Faerie')).toBe(-6);
+
+		// Divine alignment
+		expect(computeAuraModifier(4, 'Magic', 'Divine')).toBe(0);
+		expect(computeAuraModifier(4, 'Faerie', 'Divine')).toBe(0);
+		expect(computeAuraModifier(4, 'Divine', 'Divine')).toBe(4);
+		expect(computeAuraModifier(4, 'Infernal', 'Divine')).toBe(0);
+
+		// Infernal alignment
+		expect(computeAuraModifier(3, 'Magic', 'Infernal')).toBe(-3);
+		expect(computeAuraModifier(3, 'Faerie', 'Infernal')).toBe(-6);
+		expect(computeAuraModifier(3, 'Divine', 'Infernal')).toBe(-15);
+		expect(computeAuraModifier(3, 'Infernal', 'Infernal')).toBe(3);
+
+		// Mundane alignment always yields 0
+		expect(computeAuraModifier(5, 'Magic', 'Mundane')).toBe(0);
+		expect(computeAuraModifier(5, 'Faerie', 'Mundane')).toBe(0);
+		expect(computeAuraModifier(5, 'Divine', 'Mundane')).toBe(0);
+		expect(computeAuraModifier(5, 'Infernal', 'Mundane')).toBe(0);
+
+		// Zero, negative, fractional, and non-finite inputs produce +0 (never -0)
+		expect(Object.is(computeAuraModifier(0, 'Divine', 'Magic'), 0)).toBe(true);
+		expect(Object.is(computeAuraModifier(-3, 'Divine', 'Magic'), 0)).toBe(true);
+		expect(computeAuraModifier(Number.NaN, 'Magic', 'Magic')).toBe(0);
+		expect(computeAuraModifier(3.9, 'Infernal', 'Magic')).toBe(-3);
+
+		// Integration with computeSpellCastingTotal (including negative modifiers and Deficient Art halving)
+		const normalSpell = { unhalvedBaseCastingTotal: 20, isDeficient: false };
+		const deficientSpell = { unhalvedBaseCastingTotal: 20, isDeficient: true };
+		const divinePenalty = computeAuraModifier(3, 'Divine', 'Magic'); // -9
+		expect(computeSpellCastingTotal(normalSpell, divinePenalty)).toBe(11);
+		expect(computeSpellCastingTotal(deficientSpell, divinePenalty)).toBe(5); // floor((20 - 9) / 2)
 	});
 });
