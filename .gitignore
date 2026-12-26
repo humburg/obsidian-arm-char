@@ -8,15 +8,21 @@
 # npm
 node_modules
 
-# Don't include the compiled main.js file in the repo.
+# Don't include compiled build artifacts in the repo.
 # They should be uploaded to GitHub releases instead.
 main.js
+styles.css
 
 # Exclude sourcemaps
 *.map
 
 # obsidian
 data.json
+.hotreload
+
+# Local environment overrides (e.g. OBSIDIAN_PLUGIN_DIR)
+.env
+.env.local
 
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store

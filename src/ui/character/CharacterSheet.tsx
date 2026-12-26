@@ -1,0 +1,136 @@
+import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import type { EntitySheetProps } from '../../core/entity-types';
+import type {
+	CharacterData,
+	DerivedCharacterSummary,
+} from '../../domain/character/types';
+import { CharacterHeader } from './CharacterHeader';
+import { CharacterTab } from './CharacterTab';
+import { CombatSocialTab } from './CombatSocialTab';
+import { MagicTab } from './MagicTab';
+import { SpellsTab } from './SpellsTab';
+
+type CharacterSheetTabId = 'character' | 'combat' | 'magic' | 'spells';
+
+interface TabSpec {
+	id: CharacterSheetTabId;
+	label: string;
+	magusOnly?: boolean;
+}
+
+const SHEET_TABS: readonly TabSpec[] = [
+	{ id: 'character', label: 'Character' },
+	{ id: 'combat', label: 'Combat & social' },
+	{ id: 'magic', label: 'Magic', magusOnly: true },
+	{ id: 'spells', label: 'Spells', magusOnly: true },
+];
+
+/**
+ * Full interactive Ars Magica 5th Edition character sheet with persistent header and tabbed sections.
+ */
+export function CharacterSheet({
+	state,
+	derived,
+	mode,
+	sourcePath,
+	onChange,
+	onToggleMode,
+}: EntitySheetProps<CharacterData, DerivedCharacterSummary>): JSX.Element {
+	const [activeTab, setActiveTab] = useState<CharacterSheetTabId>('character');
+	const [sessionAura, setSessionAura] = useState<number>(0);
+
+	const isMagus = state.characterType === 'Magus';
+
+	useEffect(() => {
+		if (!isMagus && (activeTab === 'magic' || activeTab === 'spells')) {
+			setActiveTab('character');
+		}
+	}, [isMagus, activeTab]);
+
+	const visibleTabs = SHEET_TABS.filter((tab) => !tab.magusOnly || isMagus);
+	const resolvedTab: CharacterSheetTabId = visibleTabs.some(
+		(t) => t.id === activeTab,
+	)
+		? activeTab
+		: 'character';
+
+	return (
+		<div class={`arm-sheet ${mode === 'edit' ? 'is-edit' : 'is-play'}`}>
+			<CharacterHeader
+				state={state}
+				derived={derived}
+				mode={mode}
+				sourcePath={sourcePath}
+				onChange={onChange}
+				onToggleMode={onToggleMode}
+			/>
+
+			<nav class="arm-tab-bar" role="tablist" aria-label="Character sheet tabs">
+				{visibleTabs.map((tab) => {
+					const selected = resolvedTab === tab.id;
+					const countSuffix =
+						tab.id === 'spells' && derived.spells.length > 0
+							? ` (${derived.spells.length})`
+							: '';
+					return (
+						<button
+							key={tab.id}
+							type="button"
+							role="tab"
+							aria-selected={selected}
+							class={`arm-tab-btn ${selected ? 'is-active' : ''}`}
+							onClick={() => setActiveTab(tab.id)}
+						>
+							{tab.label}
+							{countSuffix}
+						</button>
+					);
+				})}
+			</nav>
+
+			<div class="arm-tab-panel" role="tabpanel">
+				{resolvedTab === 'character' && (
+					<CharacterTab
+						state={state}
+						derived={derived}
+						mode={mode}
+						sourcePath={sourcePath}
+						onChange={onChange}
+					/>
+				)}
+				{resolvedTab === 'combat' && (
+					<CombatSocialTab
+						state={state}
+						derived={derived}
+						mode={mode}
+						sourcePath={sourcePath}
+						onChange={onChange}
+					/>
+				)}
+				{resolvedTab === 'magic' && isMagus && (
+					<MagicTab
+						state={state}
+						derived={derived}
+						mode={mode}
+						sourcePath={sourcePath}
+						aura={sessionAura}
+						onAuraChange={setSessionAura}
+						onChange={onChange}
+					/>
+				)}
+				{resolvedTab === 'spells' && isMagus && (
+					<SpellsTab
+						state={state}
+						derived={derived}
+						mode={mode}
+						sourcePath={sourcePath}
+						aura={sessionAura}
+						onAuraChange={setSessionAura}
+						onChange={onChange}
+					/>
+				)}
+			</div>
+		</div>
+	);
+}

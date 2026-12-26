@@ -1,118 +1,133 @@
-# Obsidian Sample Plugin
+# Ars Magica Character Sheet
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+An interactive Ars Magica character sheet plugin for [Obsidian](https://obsidian.md), supporting both desktop and mobile (Obsidian 1.0.0+).
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+> [!NOTE]
+> This plugin is currently in early development (`v0.1.0`). Interactive character sheets for Magi, Companions, and Grogs are available now, while laboratory and covenant sheet views are under active development.
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
+## Installation from GitHub
 
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and outputs a Notice on click.
-- Registers a global interval which logs 'setInterval' to the console.
+Choose one of the methods below to install the plugin in your Obsidian vault.
 
-## First time developing plugins?
+### Option 1: Install with BRAT (recommended for beta updates)
 
-Quick starting guide for new plugin devs:
+[BRAT (Beta Reviewers Auto-update Tester)](https://github.com/TfTHacker/obsidian42-brat) lets you install plugins directly from GitHub releases and keep them up to date automatically.
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `src/main.ts` to `main.js`.
-- Make changes to `src/main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+1. In Obsidian, open **Settings → Community plugins**, select **Browse**, and install and enable **BRAT**.
+2. Open the Command Palette (`Ctrl+P` / `Cmd+P`) and run **BRAT: Add a beta plugin for testing**.
+3. Enter the repository URL:
+   ```text
+   https://github.com/humburg/obsidian-arm-char
+   ```
+4. Select **Add plugin**.
+5. Open **Settings → Community plugins** and enable **Ars Magica Character Sheet**.
 
-## Releasing new releases
+### Option 2: Manual installation from a GitHub release
 
-This template includes a GitHub Actions workflow, [`.github/workflows/release.yml`](.github/workflows/release.yml), that builds your plugin and drafts a release whenever you push a tag.
+1. Go to the [Releases page](https://github.com/humburg/obsidian-arm-char/releases) and download `main.js`, `manifest.json`, and `styles.css` from the latest release.
+2. In your vault folder, create the plugin directory:
+   ```text
+   <Vault>/.obsidian/plugins/arm-char/
+   ```
+3. Copy `main.js`, `manifest.json`, and `styles.css` into that folder.
+4. Restart or reload Obsidian.
+5. Open **Settings → Community plugins** and enable **Ars Magica Character Sheet**.
 
-- If your new release needs a newer version of Obsidian, update `minAppVersion` in `manifest.json` first.
-- Run `npm version patch`, `npm version minor` or `npm version major`. This bumps the version in `package.json` and `manifest.json`, and adds the new version to `versions.json` so older versions of Obsidian can download a compatible older version of your plugin.
-- `npm version` also commits these changes and tags the commit with the new version, such as `1.0.1`, so you don't need to create the tag yourself. The tag has no `v` prefix, because `.npmrc` sets `tag-version-prefix=""`.
-- Push the commit and the tag, for example `git push` and then `git push origin 1.0.1`.
-- The workflow then builds `main.js`, creates a [build provenance attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) for `main.js` and `styles.css` (if present), and creates a draft GitHub release with `manifest.json`, `main.js` and `styles.css` attached.
-- Open the draft on your repo's Releases page, add release notes, and publish it.
+### Option 3: Build and install from source
 
-Users can check that a release file was built by your workflow from your repository with `gh attestation verify main.js --repo <owner>/<repo>`. Artifact attestations are available for public repositories.
+If no GitHub release is published yet, or if you want the latest development build, you can build the plugin locally (requires [Node.js](https://nodejs.org/) 22.12 or newer).
 
-If you do not use GitHub Actions, you can release by hand instead:
+1. Clone the repository and install dependencies:
+   ```bash
+   git clone https://github.com/humburg/obsidian-arm-char.git
+   cd obsidian-arm-char
+   npm install
+   ```
+2. Build the production bundle:
+   ```bash
+   npm run build
+   ```
+3. Copy the generated `main.js` and `styles.css` files along with `manifest.json` into your vault's plugin folder:
+   ```text
+   <Vault>/.obsidian/plugins/arm-char/
+   ```
+4. Restart or reload Obsidian, then enable **Ars Magica Character Sheet** in **Settings → Community plugins**.
 
-- Update the version in `manifest.json` and add it to `versions.json` (or run `npm version` as above).
-- Run `npm run build`.
-- Create a new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
+## How to use in Obsidian
 
-## Adding your plugin to the community plugin list
+### Enable the plugin
 
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
+1. Open **Settings → Community plugins**.
+2. If **Restricted mode** is enabled, select **Turn on community plugins**.
+3. Under **Installed plugins**, locate **Ars Magica Character Sheet** and toggle it on.
 
-## How to use
+### Configure settings
 
-- Clone this repo.
-- Make sure your NodeJS is at least v18 (`node --version`).
-- `npm i` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
+Open **Settings → Ars Magica Character Sheet** (under **Community plugins**) to configure how the plugin interacts with your vault:
 
-## Manually installing the plugin
+- **Reference notes folder**: Optional path to the vault folder containing your Ars Magica reference notes (such as abilities, virtues, flaws, spells, guidelines, armor, and weapons). Leave this blank to discover reference notes anywhere in your vault using their frontmatter category.
+- **Compendium notes**: Select **Download compendium** to download the latest Ars Magica compendium release into your vault.
+- **Automatically open sheet view**: When enabled (default), notes with an `arm_sheet` frontmatter property open directly in the interactive sheet view.
+- **Default sheet mode**: Choose whether sheets open in **Edit mode** (default) or **Play mode**.
+- **Update sheet links on rename**: When enabled (default), automatically updates wikilinks inside `arm-data` blocks when referenced vault notes are renamed.
 
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
+### Downloading compendium notes
 
-## Improve code quality with eslint
+You can download the Open License Ars Magica compendium notes directly into your vault:
 
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code.
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
+1. Open the Command Palette (`Ctrl+P` / `Cmd+P`) and select **Ars Magica Character Sheet: Download compendium notes** — or select **Download compendium** in **Settings → Ars Magica Character Sheet**.
+2. Choose a **Target folder** (pre-filled with your configured **Reference notes folder**, or `Ars Magica Compendium` if blank).
+3. Choose how to handle **Existing files** (**Skip existing files**, **Overwrite existing files**, or **Ask for each conflict**).
+4. Select **Download**.
 
-## Document your code with TSDoc
+> [!NOTE]
+> Network access is only used when you explicitly run the compendium download. The plugin sends read-only `GET` requests to GitHub (`https://github.com/humburg/obsidian-ars-magica`) to fetch the latest release archive (`obsidian-ars-magica-notes.zip`); no vault data is sent.
 
-- The sample code documents its classes, functions and settings with [TSDoc](https://tsdoc.org/) comments (`/** ... */`).
-- Your editor shows these comments when you hover over a name or pick it from autocomplete, the same way it shows the documentation in `obsidian.d.ts`.
-- You can document your own code the same way if you like. It is optional, and most helpful where a name alone does not explain what something does.
+### Using character sheets
 
-## Funding URL
+1. Open the Command Palette (`Ctrl+P` / `Cmd+P`) and select **Ars Magica Character Sheet: Create new character sheet**.
+2. Enter a character name, choose **Magus** (and select or enter a House), **Companion**, or **Grog**, and optionally specify a target folder.
+3. Select **Create character** to create a hybrid Markdown note (with `arm_sheet: character` frontmatter and a structured `arm-data` YAML block) and open it directly in the interactive sheet view.
 
-You can include funding URLs where people who use your plugin can financially support it.
+You can switch between the interactive sheet view and the underlying Markdown note at any time using the **Open as Markdown** / **Open as Ars Magica sheet** view header button or the **Toggle Ars Magica sheet view** command. Freeform prose outside the `arm-data` block is preserved byte-for-byte when saving changes from the sheet.
 
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
+#### Sheet layout & calculations
 
-```json
-{
-	"fundingUrl": "https://buymeacoffee.com"
-}
+The character sheet uses a persistent header (name, type, House, Covenant/Laboratory links, Age, Size, Confidence, Soak, Warping, Decrepitude, and active wound/fatigue penalties) paired with tabbed sections modeled on the official Ars Magica 5th Edition sheet:
+
+- **Character**: Characteristics (with optional descriptions and aging points), Abilities (scores computed from the 5× XP pyramid with specialty suggestions), Virtues & flaws (with point totals and automatic **Affinity** and **Puissant** bonuses), Decrepitude & warping, and optional Identity & background details.
+- **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.
+- **Magic** *(Magus only)*: Hermetic background, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
+- **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire displaying Arts & Level, R/D/T, Requisites, Mastery score & abilities, and live Casting Totals (including a transient session **Aura** control shared with the **Magic** tab).
+
+#### Play mode vs. edit mode
+
+- **Play mode**: Streamlined for use at the table. Empty optional fields (such as characteristic descriptions, bio details, aging/warping effects, longevity notes, and equipment notes) are hidden automatically. Wounds, Fatigue levels, Confidence points, Warping/Decrepitude points, equipped armor/weapons, and the session Aura remain directly interactive, and all referenced Abilities, Virtues, Flaws, Spells, Armor, and Weapons support native Obsidian wikilink navigation and hover previews.
+- **Edit mode**: Unlocks all character fields, inline stat/XP editing, and searchable vault reference pickers (with custom entry support for homebrew or unlinked items).
+
+> [!TIP]
+> Interactive sheet views for `laboratory` and `covenant` notes are planned for upcoming releases.
+
+## Local development
+
+For contributors working on the plugin:
+
+```bash
+npm install      # Install dependencies
+npm run dev      # Watch and compile src/ into main.js and styles.css
+npm run build    # Type-check and create a production build
+npm run test     # Run unit tests
+npm run lint     # Check code style and Obsidian plugin rules
 ```
 
-If you have multiple URLs, you can also do:
+For convenient local testing with Hot Reload, create a gitignored `.env` file in the repository root pointing to your test vault's plugin directory:
 
-```json
-{
-	"fundingUrl": {
-		"Buy Me a Coffee": "https://buymeacoffee.com",
-		"GitHub Sponsor": "https://github.com/sponsors",
-		"Patreon": "https://www.patreon.com/"
-	}
-}
+```dotenv
+OBSIDIAN_PLUGIN_DIR=/path/to/your/vault/.obsidian/plugins/arm-char
 ```
 
-## API Documentation
+When `OBSIDIAN_PLUGIN_DIR` is set (via `.env` or your shell environment), `npm run dev` and `npm run build` automatically copy `main.js`, `manifest.json`, `styles.css`, and a `.hotreload` marker file into that folder on every build.
 
-See https://docs.obsidian.md
+## Support
 
-## Contributing to this sample plugin
-
-Only collaborators can open pull requests in this repository. To propose a change:
-
-1. Fork the repository and commit the change on a branch in your fork.
-2. [Open an issue](https://github.com/obsidianmd/obsidian-sample-plugin/issues/new) that explains the change and why it is needed, and links your branch or commit.
-3. A maintainer reviews the proposal and, if it is accepted, lands the change.
-
-If you created your plugin from this template, remove this section from your README.
+If you find this plugin useful, you can support development on [Ko-fi](https://ko-fi.com/darkforesttales).

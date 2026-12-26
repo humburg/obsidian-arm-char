@@ -1,0 +1,748 @@
+import { describe, expect, it } from 'vitest';
+import { createDefaultCharacter } from '../../src/domain/character/defaults';
+import {
+	computeBurden,
+	computeCharacterDerived,
+	computeEncumbrance,
+	computeSpellCastingTotal,
+	computeWoundRanges,
+} from '../../src/domain/character/rules';
+import type {
+	AbilityRef,
+	ArmorRef,
+	FlawRef,
+	ReferenceLookup,
+	SpellRef,
+	VirtueRef,
+	WeaponRef,
+} from '../../src/vault/reference-types';
+import { lookupKeysForRef } from '../../src/vault/wikilink';
+
+function createMockRefs(fixtures: {
+	abilities?: AbilityRef[];
+	virtues?: VirtueRef[];
+	flaws?: FlawRef[];
+	spells?: SpellRef[];
+	armor?: ArmorRef[];
+	weapons?: WeaponRef[];
+}): ReferenceLookup {
+	const findByRef = <T extends { name: string; basename: string }>(
+		items: T[] | undefined,
+		ref: string,
+	): T | undefined => {
+		if (!items) {
+			return undefined;
+		}
+		const keys = new Set(lookupKeysForRef(ref));
+		return items.find(
+			(item) =>
+				keys.has(item.name.toLowerCase()) ||
+				keys.has(item.basename.toLowerCase()),
+		);
+	};
+
+	return {
+		getAbility: (ref) => findByRef(fixtures.abilities, ref),
+		getVirtue: (ref) => findByRef(fixtures.virtues, ref),
+		getFlaw: (ref) => findByRef(fixtures.flaws, ref),
+		getSpell: (ref) => findByRef(fixtures.spells, ref),
+		getGuideline: () => undefined,
+		getArmor: (ref) => findByRef(fixtures.armor, ref),
+		getWeapon: (ref) => findByRef(fixtures.weapons, ref),
+		listAbilities: () => fixtures.abilities ?? [],
+		listVirtues: () => fixtures.virtues ?? [],
+		listFlaws: () => fixtures.flaws ?? [],
+		listSpells: () => fixtures.spells ?? [],
+		listArmor: () => fixtures.armor ?? [],
+		listWeapons: () => fixtures.weapons ?? [],
+	};
+}
+
+describe('Ars Magica derived character rules', () => {
+	it('computes Size-adjusted wound ranges and wound + fatigue penalties', () => {
+		expect(computeWoundRanges(0)).toEqual({
+			step: 5,
+			light: '1–5',
+			medium: '6–10',
+			heavy: '11–15',
+			incapacitated: '16–20',
+			dead: '21+',
+		});
+		expect(computeWoundRanges(1)).toEqual({
+			step: 6,
+			light: '1–6',
+			medium: '7–12',
+			heavy: '13–18',
+			incapacitated: '19–24',
+			dead: '25+',
+		});
+		expect(computeWoundRanges(-2)).toEqual({
+			step: 3,
+			light: '1–3',
+			medium: '4–6',
+			heavy: '7–9',
+			incapacitated: '10–12',
+			dead: '13+',
+		});
+
+		const ch = createDefaultCharacter({ name: 'Test' });
+		ch.status.wounds = { light: 2, medium: 1, heavy: 0, incapacitated: 0 };
+		ch.status.fatigueLevel = 1;
+		ch.status.longTermFatigue = 3; // Tired (-3), overrides short-term level 1
+
+		const derived = computeCharacterDerived(ch, createMockRefs({}), {
+			linkedData: {},
+		});
+		expect(derived.wounds.penalty).toBe(-5);
+		expect(derived.fatigue.effectiveLevel).toBe(3);
+		expect(derived.fatigue.label).toBe('Tired');
+		expect(derived.fatigue.penalty).toBe(-3);
+		expect(derived.totalPenalty).toBe(-8);
+	});
+
+	it('computes Burden and Encumbrance accurately including negative Strength', () => {
+		expect(computeBurden(0)).toBe(0);
+		expect(computeBurden(1)).toBe(1);
+		expect(computeBurden(3)).toBe(2);
+		expect(computeBurden(4)).toBe(3);
+		expect(computeBurden(6)).toBe(3);
+		expect(computeBurden(7)).toBe(4);
+		expect(computeBurden(10)).toBe(4);
+
+		expect(computeEncumbrance(0, -2)).toBe(0);
+		expect(computeEncumbrance(3, 2)).toBe(1);
+		expect(computeEncumbrance(3, 4)).toBe(0);
+		expect(computeEncumbrance(3, -1)).toBe(4);
+	});
+
+	it('applies Affinity and Puissant virtues and tallies virtue/flaw points', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Affinity-with-Art.md',
+					basename: 'Affinity-with-Art',
+					name: 'Affinity with Art',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Puissant-Art.md',
+					basename: 'Puissant-Art',
+					name: 'Puissant Art',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Blatant-Gift.md',
+					basename: 'Blatant-Gift',
+					name: 'Blatant Gift',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			abilities: [
+				{
+					path: 'abilities/Finesse.md',
+					basename: 'Finesse',
+					name: 'Finesse',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Arcane',
+					specialties: ['targeting'],
+					untrained: false,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Ignatius' });
+		ch.virtues = [
+			{ ref: '[[Affinity-with-Art]]', target: 'Ignem' },
+			{ ref: '[[Puissant-Art]]', target: 'Ignem' },
+			{ ref: '[[Puissant-Ability]]', target: 'Finesse' },
+		];
+		ch.flaws = [{ ref: '[[Blatant-Gift]]' }];
+		ch.abilities = [{ ref: '[[Finesse]]', xp: 15 }]; // Base 2 + Puissant 2 = 4
+		ch.arts.Ignem = { xp: 37 }; // 37 * 1.5 = 56 -> Base 10 + Puissant 3 = 13
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(derived.virtuePoints).toBe(3);
+		expect(derived.flawPoints).toBe(3);
+
+		expect(derived.abilities[0]?.baseScore).toBe(2);
+		expect(derived.abilities[0]?.puissantBonus).toBe(2);
+		expect(derived.abilities[0]?.effectiveScore).toBe(4);
+
+		expect(derived.arts.Ignem.hasAffinity).toBe(true);
+		expect(derived.arts.Ignem.baseScore).toBe(10);
+		expect(derived.arts.Ignem.puissantBonus).toBe(3);
+		expect(derived.arts.Ignem.effectiveScore).toBe(13);
+	});
+
+	it('computes Soak, Armor Load, Weapon combat stats, Hermetic totals, and Spell Casting Totals', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['long sword'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Parma-Magica.md',
+					basename: 'Parma-Magica',
+					name: 'Parma Magica',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Arcane',
+					specialties: ['Ignem'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Magic-Theory.md',
+					basename: 'Magic-Theory',
+					name: 'Magic Theory',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Arcane',
+					specialties: ['inventing spells'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Artes-Liberales.md',
+					basename: 'Artes-Liberales',
+					name: 'Artes Liberales',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Academic',
+					specialties: ['ritual magic'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Philosophiae.md',
+					basename: 'Philosophiae',
+					name: 'Philosophiae',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Academic',
+					specialties: ['ritual magic'],
+					untrained: false,
+				},
+			],
+			armor: [
+				{
+					path: 'equipment/armor/Chain-Mail.md',
+					basename: 'Chain-Mail',
+					name: 'Chain Mail',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					partialProt: 6,
+					partialLoad: 4,
+					fullProt: 9,
+					fullLoad: 6,
+					cost: 'Expensive',
+				},
+			],
+			weapons: [
+				{
+					path: 'equipment/melee-weapons/Long-Sword.md',
+					basename: 'Long-Sword',
+					name: 'Long Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 1,
+					dam: 6,
+					range: null,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					footnote: null,
+				},
+			],
+			spells: [
+				{
+					path: 'spells/Ball-of-Abysmal-Flame.md',
+					basename: 'Ball-of-Abysmal-Flame',
+					name: 'Ball of Abysmal Flame',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Creo',
+					form: 'Ignem',
+					arts: 'CrIg',
+					level: 35,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: 25,
+					rangeMagnitude: 2,
+					durationMagnitude: 0,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 2,
+					guideline: null,
+				},
+				{
+					path: 'spells/Aegis-of-the-Hearth.md',
+					basename: 'Aegis-of-the-Hearth',
+					name: 'Aegis of the Hearth',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Rego',
+					form: 'Vim',
+					arts: 'ReVi',
+					level: 20,
+					techniqueRequisites: ['Creo'],
+					formRequisites: [],
+					range: 'Touch',
+					duration: 'Year',
+					target: 'Boundary',
+					ritual: true,
+					baseLevel: 10,
+					rangeMagnitude: 1,
+					durationMagnitude: 4,
+					targetMagnitude: 4,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 9,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Marius' });
+		ch.characteristics.int.score = 3;
+		ch.characteristics.str.score = 1;
+		ch.characteristics.sta.score = 2;
+		ch.characteristics.dex.score = 1;
+		ch.characteristics.qik.score = 1;
+
+		ch.abilities = [
+			{ ref: '[[Single-Weapon]]', xp: 30 }, // Score 3
+			{ ref: '[[Parma-Magica]]', xp: 15 }, // Score 2
+			{ ref: '[[Magic-Theory]]', xp: 50 }, // Score 4
+			{ ref: '[[Artes-Liberales]]', xp: 5 }, // Score 1
+			{ ref: '[[Philosophiae]]', xp: 15 }, // Score 2
+		];
+		ch.arts.Creo = { xp: 55 }; // 10
+		ch.arts.Rego = { xp: 15 }; // 5
+		ch.arts.Ignem = { xp: 120 }; // 15
+		ch.arts.Vim = { xp: 55 }; // 10
+
+		ch.equipment.armor = [
+			{ ref: '[[Chain-Mail]]', coverage: 'partial', equipped: true }, // Prot 6, Load 4
+		];
+		ch.equipment.weapons = [{ ref: '[[Long-Sword]]', equipped: true }]; // Load 1
+		ch.equipment.miscLoad = 0;
+
+		ch.spells = [
+			{
+				ref: '[[Ball-of-Abysmal-Flame]]',
+				masteryXp: 5, // Mastery 1
+				masteryAbilities: ['Fast Casting'],
+			},
+			{
+				ref: '[[Aegis-of-the-Hearth]]',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Load = 4 + 1 = 5 -> Burden 3 -> Encumbrance = 3 - Str(1) = 2
+		expect(derived.combat.armorProtection).toBe(6);
+		expect(derived.combat.soak).toBe(8); // Sta 2 + Prot 6
+		expect(derived.combat.totalLoad).toBe(5);
+		expect(derived.combat.burden).toBe(3);
+		expect(derived.combat.encumbrance).toBe(2);
+
+		// Long Sword: Init = Qik(1) + 2 - Enc(2) = 1; Atk = Dex(1) + 3 + 4 = 8; Dfn = Qik(1) + 3 + 1 = 5; Dam = Str(1) + 6 = 7
+		expect(derived.weapons[0]?.init).toBe(1);
+		expect(derived.weapons[0]?.atk).toBe(8);
+		expect(derived.weapons[0]?.dfn).toBe(5);
+		expect(derived.weapons[0]?.dam).toBe(7);
+		expect(derived.weapons[0]?.meetsStrengthReq).toBe(true);
+
+		// Hermetic totals
+		expect(derived.hermetic.magicResistance).toBe(10); // Parma 2 * 5
+		expect(derived.hermetic.basicLabTotal).toBe(7); // Int 3 + Magic Theory 4
+
+		// Ball of Abysmal Flame: Cr(10) + Ig(15) + Sta(2) + Mastery(1) = 28
+		expect(derived.spells[0]?.masteryScore).toBe(1);
+		expect(derived.spells[0]?.baseCastingTotal).toBe(28);
+
+		// Aegis of the Hearth (Ritual, ReVi with Cr req -> min(Re 5, Cr 10) = 5):
+		// 5 + Vi(10) + Sta(2) + Mastery(0) + AL(1) + Phil(2) = 20
+		expect(derived.spells[1]?.techniqueScore).toBe(5);
+		expect(derived.spells[1]?.baseCastingTotal).toBe(20);
+	});
+
+	it('supports wikilinked Ability targets, missing-target flags, and Deficient Technique/Form halving', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Affinity-with-Ability.md',
+					basename: 'Affinity-with-Ability',
+					name: 'Affinity with Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Deft-Form.md',
+					basename: 'Deft-Form',
+					name: 'Deft Form',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Deficient-Technique.md',
+					basename: 'Deficient-Technique',
+					name: 'Deficient Technique',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Deficient-Form.md',
+					basename: 'Deficient-Form',
+					name: 'Deficient Form',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Blatant-Gift.md',
+					basename: 'Blatant-Gift',
+					name: 'Blatant Gift',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['long sword'],
+					untrained: false,
+				},
+			],
+			spells: [
+				{
+					path: 'spells/Obliteration-of-Flames.md',
+					basename: 'Obliteration-of-Flames',
+					name: 'Obliteration of Flames',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Perdo',
+					form: 'Ignem',
+					arts: 'PeIg',
+					level: 20,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: 10,
+					rangeMagnitude: 2,
+					durationMagnitude: 0,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 2,
+					guideline: null,
+				},
+				{
+					path: 'spells/Ward-Against-Flames.md',
+					basename: 'Ward-Against-Flames',
+					name: 'Ward Against Flames',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Rego',
+					form: 'Vim',
+					arts: 'ReVi',
+					level: 15,
+					techniqueRequisites: [],
+					formRequisites: ['Ignem'],
+					range: 'Touch',
+					duration: 'Sun',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: 5,
+					rangeMagnitude: 1,
+					durationMagnitude: 2,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 3,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Lucius' });
+		ch.characteristics.sta.score = 2;
+		ch.virtues = [
+			{
+				ref: '[[Affinity-with-Ability]]',
+				target: '[[Single-Weapon|Single Weapon]]',
+			},
+			{ ref: '[[Puissant-Ability]]', target: '[[Single-Weapon]]' },
+			{ ref: '[[Deft-Form]]' }, // Unselected Form
+		];
+		ch.flaws = [
+			{ ref: '[[Deficient-Technique]]', target: 'Perdo' },
+			{ ref: '[[Deficient-Form]]', target: 'Ignem' },
+			{ ref: '[[Blatant-Gift]]' },
+		];
+		ch.abilities = [{ ref: '[[Single-Weapon]]', xp: 20 }]; // 20 * 1.5 = 30 -> Base 3 + Puissant 2 = 5
+		ch.arts.Perdo = { xp: 55 }; // Score 10 (unhalved)
+		ch.arts.Rego = { xp: 55 }; // Score 10
+		ch.arts.Ignem = { xp: 55 }; // Score 10 (unhalved)
+		ch.arts.Vim = { xp: 55 }; // Score 10
+		ch.spells = [
+			{
+				ref: '[[Obliteration-of-Flames]]',
+				masteryXp: 5, // Mastery 1
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Ward-Against-Flames]]',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Ability wikilink targets apply Affinity + Puissant and expose clickable link metadata
+		expect(derived.abilities[0]?.hasAffinity).toBe(true);
+		expect(derived.abilities[0]?.baseScore).toBe(3);
+		expect(derived.abilities[0]?.puissantBonus).toBe(2);
+		expect(derived.abilities[0]?.effectiveScore).toBe(5);
+		expect(derived.virtues[0]?.targetKind).toBe('ability');
+		expect(derived.virtues[0]?.targetDisplayLabel).toBe('Single Weapon');
+		expect(derived.virtues[0]?.targetLinkRef).toBe(
+			'[[Single-Weapon|Single Weapon]]',
+		);
+		expect(derived.virtues[0]?.isTargetMissing).toBe(false);
+
+		// Unselected Deft Form is flagged; non-parameterized Blatant Gift is not
+		expect(derived.virtues[2]?.targetKind).toBe('form');
+		expect(derived.virtues[2]?.isTargetMissing).toBe(true);
+		expect(derived.flaws[2]?.targetKind).toBe('text');
+		expect(derived.flaws[2]?.isTargetMissing).toBe(false);
+
+		// Deficient Arts are flagged while scores remain unhalved
+		expect(derived.arts.Perdo.isDeficient).toBe(true);
+		expect(derived.arts.Perdo.effectiveScore).toBe(10);
+		expect(derived.arts.Ignem.isDeficient).toBe(true);
+		expect(derived.arts.Ignem.effectiveScore).toBe(10);
+		expect(derived.arts.Rego.isDeficient).toBe(false);
+
+		// PeIg hits both Deficient Perdo and Deficient Ignem -> halved ONCE (not quartered)
+		// Unhalved: Pe(10) + Ig(10) + Sta(2) + Mastery(1) = 23 -> floor(23 / 2) = 11
+		expect(derived.spells[0]?.isDeficient).toBe(true);
+		expect(derived.spells[0]?.deficientArts).toEqual(['Perdo', 'Ignem']);
+		expect(derived.spells[0]?.unhalvedBaseCastingTotal).toBe(23);
+		expect(derived.spells[0]?.baseCastingTotal).toBe(11);
+		// With Aura +4: floor((23 + 4) / 2) = 13
+		expect(computeSpellCastingTotal(derived.spells[0]!, 4)).toBe(13);
+
+		// ReVi with Ignem requisite -> also deficient due to requisite
+		// Unhalved: Re(10) + min(Vi 10, Ig 10) + Sta(2) = 22 -> floor(22 / 2) = 11
+		expect(derived.spells[1]?.isDeficient).toBe(true);
+		expect(derived.spells[1]?.deficientArts).toEqual(['Ignem']);
+		expect(derived.spells[1]?.baseCastingTotal).toBe(11);
+	});
+
+	it('applies Great and Poor Characteristic modifiers, enforces prerequisites and 2-stack cap, and propagates to totals', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Great-Characteristic.md',
+					basename: 'Great-Characteristic',
+					name: 'Great Characteristic',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Poor-Characteristic.md',
+					basename: 'Poor-Characteristic',
+					name: 'Poor Characteristic',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Poor-Student.md',
+					basename: 'Poor-Student',
+					name: 'Poor Student',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Aurelia' });
+		ch.characteristics.int.score = 3; // Qualifies for Great Characteristic (up to 2x -> +5)
+		ch.characteristics.sta.score = 2; // Does NOT qualify for Great Characteristic (< +3)
+		ch.characteristics.str.score = -3; // Qualifies for Poor Characteristic (1x -> -4)
+		ch.characteristics.pre.score = -2; // Does NOT qualify for Poor Characteristic (> -3)
+
+		ch.virtues = [
+			{ ref: '[[Great-Characteristic]]', target: 'Intelligence' },
+			{ ref: '[[Great-Characteristic]]', target: 'Intelligence' },
+			{ ref: '[[Great-Characteristic]]', target: 'Intelligence' }, // 3rd exceeds max 2
+			{ ref: '[[Great-Characteristic]]', target: 'Stamina' }, // Unmet prerequisite (+2 < +3)
+		];
+		ch.flaws = [
+			{ ref: '[[Poor-Characteristic]]', target: 'Strength' },
+			{ ref: '[[Poor-Characteristic]]', target: 'Presence' }, // Unmet prerequisite (-2 > -3)
+			{ ref: '[[Poor-Student]]' }, // Unrelated "Poor" flaw
+		];
+		ch.equipment.miscLoad = 1; // Burden 1 -> Encumbrance = max(0, 1 - (-4)) = 5
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Intelligence: base +3 + 2 (capped at 2 stacks) = +5
+		expect(derived.characteristics.int).toMatchObject({
+			baseScore: 3,
+			virtueFlawBonus: 2,
+			effectiveScore: 5,
+		});
+		expect(derived.virtues[0]?.prerequisiteWarning).toBeUndefined();
+		expect(derived.virtues[1]?.prerequisiteWarning).toBeUndefined();
+		expect(derived.virtues[2]?.prerequisiteWarning).toBe(
+			'Maximum 2 per characteristic',
+		);
+
+		// Stamina: prerequisite unmet -> stays +2 with warning
+		expect(derived.characteristics.sta).toMatchObject({
+			baseScore: 2,
+			virtueFlawBonus: 0,
+			effectiveScore: 2,
+		});
+		expect(derived.virtues[3]?.prerequisiteWarning).toBe(
+			'Requires +3 or higher',
+		);
+
+		// Strength: base -3 - 1 = -4
+		expect(derived.characteristics.str).toMatchObject({
+			baseScore: -3,
+			virtueFlawBonus: -1,
+			effectiveScore: -4,
+		});
+		expect(derived.flaws[0]?.prerequisiteWarning).toBeUndefined();
+
+		// Presence: prerequisite unmet -> stays -2 with warning
+		expect(derived.characteristics.pre).toMatchObject({
+			baseScore: -2,
+			virtueFlawBonus: 0,
+			effectiveScore: -2,
+		});
+		expect(derived.flaws[1]?.prerequisiteWarning).toBe('Requires -3 or lower');
+
+		// Poor Student is unaffected
+		expect(derived.flaws[2]?.prerequisiteWarning).toBeUndefined();
+
+		// Effective scores propagate to derived totals
+		expect(derived.hermetic.basicLabTotal).toBe(5); // Int 5 + Magic Theory 0
+		expect(derived.combat.soak).toBe(2); // Sta 2 + Armor 0
+		expect(derived.combat.encumbrance).toBe(5); // Burden 1 - Str(-4) = 5
+	});
+});
