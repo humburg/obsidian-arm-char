@@ -91,7 +91,7 @@ You can download the Open License Ars Magica compendium notes directly into your
 
 You can switch between the interactive sheet view and the underlying Markdown note at any time using the **Open as Markdown** / **Open as Ars Magica sheet** view header button or the **Toggle Ars Magica sheet view** command. Freeform prose outside the `arm-data` block is preserved byte-for-byte when saving changes from the sheet.
 
-#### Sheet layout & calculations
+#### Sheet layout & calculations 
 
 The character sheet uses a persistent header (name, type, House, Covenant/Laboratory links, Age, Size, Confidence, Soak, Warping, Decrepitude, and active wound/fatigue penalties) paired with tabbed sections modeled on the official Ars Magica 5th Edition sheet:
 

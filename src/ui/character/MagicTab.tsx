@@ -8,6 +8,7 @@ import type {
 import { FORMS, TECHNIQUES, type Art } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { VaultLink } from '../components/VaultLink';
+import { MagicResistanceSection } from './MagicResistanceSection';
 
 export interface MagicTabProps {
 	state: CharacterData;
@@ -24,7 +25,7 @@ const FORMS_COL_2 = FORMS.slice(5, 10);
 
 /**
  * Tab 3 (mirrors Page 3 of the official sheet, shown for Magi):
- * Hermetic identity, 3-column Magical Arts, Base Casting & Hermetic Totals, Lab & Longevity.
+ * Hermetic identity, Magic Resistance, 3-column Magical Arts, Base Casting & Hermetic Totals, Lab & Longevity.
  */
 export function MagicTab({
 	state,
@@ -248,6 +249,8 @@ export function MagicTab({
 				</section>
 			)}
 
+			<MagicResistanceSection magicResistance={derived.magicResistance} />
+
 			<section class="arm-card">
 				<h2 class="arm-section-title">Magical arts</h2>
 				<div class="arm-arts-grid">
@@ -354,16 +357,6 @@ export function MagicTab({
 							<span class="arm-score-badge">
 								{formatSigned(h.concentrationTotal)}
 							</span>
-						</div>
-
-						<div class="arm-total-row">
-							<div>
-								<div class="arm-total-name">Magic resistance</div>
-								<div class="arm-tiny arm-muted">
-									Parma Magica ({h.parmaMagica}) × 5 (+ Form)
-								</div>
-							</div>
-							<span class="arm-score-badge">{h.magicResistance}</span>
 						</div>
 
 						<div class="arm-total-row">

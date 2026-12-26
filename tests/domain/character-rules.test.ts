@@ -745,4 +745,180 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.combat.soak).toBe(2); // Sta 2 + Armor 0
 		expect(derived.combat.encumbrance).toBe(5); // Burden 1 - Str(-4) = 5
 	});
+
+	it('computes per-Form Magic Resistance from Parma Magica, Puissant bonuses, Form scores, and Deficient Form exclusion', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Parma-Magica.md',
+					basename: 'Parma-Magica',
+					name: 'Parma Magica',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Arcane',
+					specialties: ['Ignem', 'Mentem'],
+					untrained: false,
+				},
+			],
+			virtues: [
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Puissant-Art.md',
+					basename: 'Puissant-Art',
+					name: 'Puissant Art',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Deficient-Form.md',
+					basename: 'Deficient-Form',
+					name: 'Deficient Form',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Verus' });
+		ch.virtues = [
+			{ ref: '[[Puissant-Ability]]', target: '[[Parma-Magica]]' },
+			{ ref: '[[Puissant-Art]]', target: 'Ignem' },
+		];
+		ch.flaws = [{ ref: '[[Deficient-Form]]', target: 'Aquam' }];
+		ch.abilities = [
+			{ ref: '[[Parma-Magica]]', xp: 15, specialty: 'Ignem' }, // Base 2 + Puissant 2 = 4 -> Base MR 20
+		];
+		ch.arts.Ignem = { xp: 55 }; // Base 10 + Puissant 3 = 13
+		ch.arts.Aquam = { xp: 55 }; // Base 10 (Deficient Form does NOT halve Magic Resistance)
+		ch.arts.Vim = { xp: 15 }; // Base 5
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		expect(derived.magicResistance.parmaScore).toBe(4);
+		expect(derived.magicResistance.parmaBase).toBe(20);
+		expect(derived.magicResistance.parmaSpecialty).toBe('Ignem');
+		expect(derived.magicResistance.parmaSpecialtyForm).toBe('Ignem');
+		expect(derived.hermetic.magicResistance).toBe(20);
+
+		// Ignem: Parma (20) + Ignem (13) + Specialty (5) = 38
+		expect(derived.magicResistance.forms.Ignem).toEqual({
+			form: 'Ignem',
+			formScore: 13,
+			parmaResistance: 20,
+			specialtyBonus: 5,
+			total: 38,
+		});
+		// Aquam (Deficient): Parma (20) + unhalved Aquam (10) = 30
+		expect(derived.magicResistance.forms.Aquam).toEqual({
+			form: 'Aquam',
+			formScore: 10,
+			parmaResistance: 20,
+			specialtyBonus: 0,
+			total: 30,
+		});
+		// Vim: Parma (20) + Vim (5) = 25
+		expect(derived.magicResistance.forms.Vim.total).toBe(25);
+		// Animal (0 XP): Parma (20) + 0 = 20
+		expect(derived.magicResistance.forms.Animal.total).toBe(20);
+	});
+
+	it('handles phrased/wikilinked Form specialties, non-Form/ambiguous specialties, and zero Parma Magica', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Parma-Magica.md',
+					basename: 'Parma-Magica',
+					name: 'Parma Magica',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Arcane',
+					specialties: [],
+					untrained: false,
+				},
+			],
+		});
+
+		// Phrased Form specialty ("protection from Mentem")
+		const phrased = createDefaultCharacter({ name: 'Titus' });
+		phrased.abilities = [
+			{ ref: '[[Parma-Magica]]', xp: 5, specialty: 'protection from Mentem' },
+		]; // Score 1 -> Base 5
+		phrased.arts.Mentem = { xp: 21 }; // Score 6
+		const phrasedDerived = computeCharacterDerived(phrased, refs, {
+			linkedData: {},
+		});
+		expect(phrasedDerived.magicResistance.parmaSpecialtyForm).toBe('Mentem');
+		expect(phrasedDerived.magicResistance.forms.Mentem.specialtyBonus).toBe(5);
+		expect(phrasedDerived.magicResistance.forms.Mentem.total).toBe(16); // 5 + 6 + 5
+
+		// Non-Form specialty ("Faerie") -> situational note only, no Form +5
+		const nonForm = createDefaultCharacter({ name: 'Merinita Magus' });
+		nonForm.abilities = [
+			{ ref: '[[Parma-Magica]]', xp: 15, specialty: 'Faerie' },
+		]; // Score 2 -> Base 10
+		nonForm.arts.Imaginem = { xp: 10 }; // Score 4
+		const nonFormDerived = computeCharacterDerived(nonForm, refs, {
+			linkedData: {},
+		});
+		expect(nonFormDerived.magicResistance.parmaSpecialty).toBe('Faerie');
+		expect(nonFormDerived.magicResistance.parmaSpecialtyForm).toBeNull();
+		expect(nonFormDerived.magicResistance.forms.Imaginem.specialtyBonus).toBe(0);
+		expect(nonFormDerived.magicResistance.forms.Imaginem.total).toBe(14);
+
+		// Ambiguous multi-Form specialty ("Ignem and Auram") -> situational note only
+		const multiForm = createDefaultCharacter({ name: 'Dual' });
+		multiForm.abilities = [
+			{ ref: '[[Parma-Magica]]', xp: 15, specialty: 'Ignem and Auram' },
+		];
+		const multiDerived = computeCharacterDerived(multiForm, refs, {
+			linkedData: {},
+		});
+		expect(multiDerived.magicResistance.parmaSpecialty).toBe('Ignem and Auram');
+		expect(multiDerived.magicResistance.parmaSpecialtyForm).toBeNull();
+		expect(multiDerived.magicResistance.forms.Ignem.specialtyBonus).toBe(0);
+		expect(multiDerived.magicResistance.forms.Auram.specialtyBonus).toBe(0);
+
+		// Zero Parma Magica -> Form resistance still applies, specialty ignored
+		const apprentice = createDefaultCharacter({ name: 'Apprentice' });
+		apprentice.abilities = [
+			{ ref: '[[Parma-Magica]]', xp: 0, specialty: 'Ignem' },
+		];
+		apprentice.arts.Ignem = { xp: 15 }; // Score 5
+		const apprenticeDerived = computeCharacterDerived(apprentice, refs, {
+			linkedData: {},
+		});
+		expect(apprenticeDerived.magicResistance.parmaScore).toBe(0);
+		expect(apprenticeDerived.magicResistance.parmaBase).toBe(0);
+		expect(apprenticeDerived.magicResistance.parmaSpecialty).toBeUndefined();
+		expect(apprenticeDerived.magicResistance.parmaSpecialtyForm).toBeNull();
+		expect(apprenticeDerived.magicResistance.forms.Ignem).toEqual({
+			form: 'Ignem',
+			formScore: 5,
+			parmaResistance: 0,
+			specialtyBonus: 0,
+			total: 5,
+		});
+	});
 });
