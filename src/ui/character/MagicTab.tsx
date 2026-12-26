@@ -141,11 +141,17 @@ export function MagicTab({
 												: `${info.xpToNext} XP to next`
 										}
 									>
-										{info.baseScore}
-										{info.puissantBonus > 0 && (
-											<span class="arm-bonus-inline">
-												+{info.puissantBonus}
-											</span>
+										{isEdit ? (
+											<>
+												{info.baseScore}
+												{info.puissantBonus > 0 && (
+													<span class="arm-bonus-inline">
+														+{info.puissantBonus}
+													</span>
+												)}
+											</>
+										) : (
+											info.effectiveScore
 										)}
 									</span>
 								</td>

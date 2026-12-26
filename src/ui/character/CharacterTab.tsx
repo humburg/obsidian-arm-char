@@ -630,11 +630,17 @@ export function CharacterTab({
 																: `${ab.xpToNext} XP to next`
 														}
 													>
-														{ab.baseScore}
-														{ab.puissantBonus > 0 && (
-															<span class="arm-bonus-inline">
-																+{ab.puissantBonus}
-															</span>
+														{isEdit ? (
+															<>
+																{ab.baseScore}
+																{ab.puissantBonus > 0 && (
+																	<span class="arm-bonus-inline">
+																		+{ab.puissantBonus}
+																	</span>
+																)}
+															</>
+														) : (
+															ab.effectiveScore
 														)}
 													</span>
 												</td>
