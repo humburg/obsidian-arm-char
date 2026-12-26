@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-arm-char",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"description": "An interactive Ars Magica character sheet plugin for Obsidian.",
 	"main": "main.js",
 	"type": "module",
