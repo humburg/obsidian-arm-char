@@ -26,7 +26,9 @@ import type {
 	DerivedCharacteristic,
 	DerivedCombatSummary,
 	DerivedFatigueSummary,
+	DerivedFormResistance,
 	DerivedHermeticTotals,
+	DerivedMagicResistance,
 	DerivedSpell,
 	DerivedVirtueFlaw,
 	DerivedWeaponItem,
@@ -396,6 +398,25 @@ function matchForm(name: string): Form | null {
 	return null;
 }
 
+function matchParmaSpecialtyForm(specialty: string | undefined): Form | null {
+	if (!specialty) {
+		return null;
+	}
+	const cleaned = wikilinkDisplayLabel(specialty).trim();
+	if (!cleaned) {
+		return null;
+	}
+	const exact = matchForm(cleaned);
+	if (exact) {
+		return exact;
+	}
+	const lower = cleaned.toLowerCase();
+	const matched = FORMS.filter((form) =>
+		new RegExp(`\\b${form.toLowerCase()}\\b`).test(lower),
+	);
+	return matched.length === 1 ? (matched[0] ?? null) : null;
+}
+
 /** Formats signed numbers cleanly for ArM5 display (+3, 0, -1). */
 export function formatSigned(value: number): string {
 	return value > 0 ? `+${value}` : String(value);
@@ -490,7 +511,7 @@ export function computeCharacterDerived(
 	const deficientArtsSet = collectDeficientArts(flaws, state.flaws);
 
 	// Abilities
-	const abilityScoreByName = new Map<string, number>();
+	const abilityByName = new Map<string, DerivedAbility>();
 	const abilities: DerivedAbility[] = state.abilities.map((entry, index) => {
 		const refNote = refs.getAbility(entry.ref);
 		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
@@ -524,11 +545,7 @@ export function computeCharacterDerived(
 		const effectiveScore = baseScore + puissantBonus;
 		const xpToNext = xpToNextScore(entry.xp, 5, hasAffinity);
 
-		for (const key of candidateKeys) {
-			abilityScoreByName.set(key, effectiveScore);
-		}
-
-		return {
+		const derivedAbility: DerivedAbility = {
 			index,
 			ref: entry.ref,
 			displayName,
@@ -544,15 +561,24 @@ export function computeCharacterDerived(
 			notes: entry.notes,
 			resolved: Boolean(refNote),
 		};
+
+		for (const key of candidateKeys) {
+			abilityByName.set(key, derivedAbility);
+		}
+
+		return derivedAbility;
 	});
 
-	const lookupAbilityScore = (name: string): number => {
+	const lookupAbility = (name: string): DerivedAbility | undefined => {
 		const key = normalizeNameKey(name);
 		if (!key) {
-			return 0;
+			return undefined;
 		}
-		return abilityScoreByName.get(key) ?? 0;
+		return abilityByName.get(key);
 	};
+
+	const lookupAbilityScore = (name: string): number =>
+		lookupAbility(name)?.effectiveScore ?? 0;
 
 	// Magical Arts
 	const arts = {} as Record<Art, DerivedArt>;
@@ -721,14 +747,42 @@ export function computeCharacterDerived(
 		},
 	);
 
-	// Hermetic Totals
+	// Hermetic Totals & Magic Resistance
 	const finesse = lookupAbilityScore('Finesse');
 	const awareness = lookupAbilityScore('Awareness');
 	const concentration = lookupAbilityScore('Concentration');
-	const parmaMagica = lookupAbilityScore('Parma Magica');
+	const parmaAbility = lookupAbility('Parma Magica');
+	const parmaMagica = parmaAbility?.effectiveScore ?? 0;
 	const magicTheory = lookupAbilityScore('Magic Theory');
 	const artesLiberales = lookupAbilityScore('Artes Liberales');
 	const philosophiae = lookupAbilityScore('Philosophiae');
+
+	const parmaBase = parmaMagica * 5;
+	const rawParmaSpecialty = parmaAbility?.specialty?.trim();
+	const activeParmaSpecialty =
+		parmaMagica > 0 && rawParmaSpecialty ? rawParmaSpecialty : undefined;
+	const parmaSpecialtyForm = matchParmaSpecialtyForm(activeParmaSpecialty);
+
+	const formResistances = {} as Record<Form, DerivedFormResistance>;
+	for (const form of FORMS) {
+		const formScore = arts[form].effectiveScore;
+		const specialtyBonus = parmaSpecialtyForm === form ? 5 : 0;
+		formResistances[form] = {
+			form,
+			formScore,
+			parmaResistance: parmaBase,
+			specialtyBonus,
+			total: parmaBase + formScore + specialtyBonus,
+		};
+	}
+
+	const magicResistance: DerivedMagicResistance = {
+		parmaScore: parmaMagica,
+		parmaBase,
+		parmaSpecialty: activeParmaSpecialty,
+		parmaSpecialtyForm,
+		forms: formResistances,
+	};
 
 	const hermetic: DerivedHermeticTotals = {
 		finesse,
@@ -742,7 +796,7 @@ export function computeCharacterDerived(
 		determiningEffect: per + awareness,
 		baseTargeting: per + finesse,
 		concentrationTotal: sta + concentration,
-		magicResistance: parmaMagica * 5,
+		magicResistance: parmaBase,
 		multipleCasting: int + finesse,
 		basicLabTotal: int + magicTheory,
 	};
@@ -865,6 +919,7 @@ export function computeCharacterDerived(
 		weapons,
 		combat,
 		hermetic,
+		magicResistance,
 		spells,
 	};
 }

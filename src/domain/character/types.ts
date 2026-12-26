@@ -2,6 +2,7 @@ import type {
 	Art,
 	CharacterType,
 	CharacteristicKey,
+	Form,
 	LinkRef,
 	Season,
 } from '../shared/types';
@@ -289,6 +290,22 @@ export interface DerivedHermeticTotals {
 	basicLabTotal: number;
 }
 
+export interface DerivedFormResistance {
+	form: Form;
+	formScore: number;
+	parmaResistance: number;
+	specialtyBonus: number;
+	total: number;
+}
+
+export interface DerivedMagicResistance {
+	parmaScore: number;
+	parmaBase: number;
+	parmaSpecialty?: string;
+	parmaSpecialtyForm: Form | null;
+	forms: Record<Form, DerivedFormResistance>;
+}
+
 export interface DerivedSpell {
 	index: number;
 	ref: LinkRef;
@@ -336,5 +353,6 @@ export interface DerivedCharacterSummary {
 	weapons: DerivedWeaponItem[];
 	combat: DerivedCombatSummary;
 	hermetic: DerivedHermeticTotals;
+	magicResistance: DerivedMagicResistance;
 	spells: DerivedSpell[];
 }
