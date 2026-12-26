@@ -414,6 +414,60 @@ describe('downloadCompendiumNotes', () => {
 		);
 	});
 
+	it('rewrites embedded ```base blocks inside imported guideline markdown notes', async () => {
+		const guidelineMd = [
+			'---',
+			'name: "Creo Ignem Guidelines"',
+			'---',
+			'',
+			'```base',
+			'filters:',
+			'  and:',
+			'    - file.inFolder("spells")',
+			'    - \'technique == "Creo"\'',
+			'```',
+			'',
+		].join('\n');
+
+		const zipWithGuideline = makeZipBuffer({
+			'guidelines/Creo-Ignem-Guidelines.md': guidelineMd,
+			'spells/Pilum-of-Fire.md': '# Pilum of Fire\n',
+		});
+
+		const vault = createMemoryVault();
+		const result = await downloadCompendiumNotes({
+			http: createMockHttp({
+				[COMPENDIUM_LATEST_RELEASE_API_URL]: {
+					status: 200,
+					json: {
+						tag_name: 'v1.1.0',
+						assets: [
+							{
+								name: COMPENDIUM_ASSET_NAME,
+								browser_download_url: 'https://example.test/guidelines.zip',
+							},
+						],
+					},
+				},
+				'https://example.test/guidelines.zip': {
+					status: 200,
+					arrayBuffer: zipWithGuideline,
+				},
+			}),
+			vault: vault.adapter,
+			targetFolder: 'Ars Magica Compendium',
+			conflictStrategy: 'overwrite',
+		});
+
+		expect(result.errors).toEqual([]);
+		expect(result.created).toBe(2);
+		expect(
+			vault.files.get(
+				'Ars Magica Compendium/guidelines/Creo-Ignem-Guidelines.md',
+			),
+		).toContain('file.inFolder("Ars Magica Compendium/spells")');
+	});
+
 	it('skips existing files under the skip strategy', async () => {
 		const vault = createMemoryVault({
 			'Compendium/abilities/Chirurgy.md': '# Custom Chirurgy\n',
