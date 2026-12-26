@@ -1,9 +1,6 @@
 import type { JSX } from 'preact';
-import {
-	openNoteLink,
-	resolveLinkFile,
-	triggerHoverPreview,
-} from '../../vault/link-actions';
+import { useEffect, useRef } from 'preact/hooks';
+import { openNoteLink, resolveLinkFile } from '../../vault/link-actions';
 import { parseWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
 import { usePluginContext } from '../context/plugin-context';
 
@@ -15,7 +12,7 @@ export interface VaultLinkProps {
 }
 
 /**
- * Clickable Obsidian wikilink with native Page Preview hover popover support.
+ * Clickable Obsidian wikilink with a custom rendered Markdown hover preview popup.
  */
 export function VaultLink({
 	linkRef,
@@ -23,7 +20,8 @@ export function VaultLink({
 	displayLabel,
 	className,
 }: VaultLinkProps): JSX.Element {
-	const { app } = usePluginContext();
+	const { app, linkPreview } = usePluginContext();
+	const anchorRef = useRef<HTMLAnchorElement | null>(null);
 	const trimmed = linkRef.trim();
 	const label = displayLabel ?? wikilinkDisplayLabel(trimmed);
 	const resolved = trimmed ? resolveLinkFile(app, trimmed, sourcePath) : null;
@@ -31,6 +29,15 @@ export function VaultLink({
 	const dataHref = parsed.subpath
 		? `${parsed.target}#${parsed.subpath}`
 		: parsed.target;
+
+	useEffect(() => {
+		const el = anchorRef.current;
+		return () => {
+			if (el) {
+				linkPreview.handleLinkUnmount(el);
+			}
+		};
+	}, [linkPreview]);
 
 	const classes = [
 		'internal-link',
@@ -43,19 +50,28 @@ export function VaultLink({
 
 	return (
 		<a
+			ref={anchorRef}
 			href={dataHref || '#'}
 			data-href={dataHref}
 			class={classes}
 			onClick={(e) => {
 				e.preventDefault();
+				linkPreview.hide();
 				if (trimmed) {
 					void openNoteLink(app, trimmed, sourcePath, e.ctrlKey || e.metaKey);
 				}
 			}}
-			onMouseEnter={(e) => {
-				if (trimmed) {
-					triggerHoverPreview(app, e, e.currentTarget, trimmed, sourcePath);
+			onPointerEnter={(e) => {
+				if (e.pointerType === 'touch' || !trimmed) {
+					return;
 				}
+				linkPreview.handleLinkEnter(e.currentTarget, trimmed, sourcePath);
+			}}
+			onPointerLeave={(e) => {
+				if (e.pointerType === 'touch') {
+					return;
+				}
+				linkPreview.handleLinkLeave(e.currentTarget);
 			}}
 		>
 			{label}

@@ -9,6 +9,7 @@ import {
 	serializeHybridMarkdown,
 } from '../storage/markdown-codec';
 import { obsidianYamlCodec } from '../storage/obsidian-yaml';
+import { LinkPreviewController } from '../ui/components/LinkPreviewController';
 import { SheetErrorBanner } from '../ui/components/SheetErrorBanner';
 import { PluginContext } from '../ui/context/plugin-context';
 
@@ -22,6 +23,7 @@ interface ViewErrorState {
  */
 export class ArmSheetView extends TextFileView {
 	private readonly plugin: ArmCharPlugin;
+	private readonly linkPreview: LinkPreviewController;
 	private entityDef: EntityDefinition<unknown, unknown> | null = null;
 	private entityState: unknown = null;
 	private errorState: ViewErrorState | null = null;
@@ -32,6 +34,7 @@ export class ArmSheetView extends TextFileView {
 	constructor(leaf: WorkspaceLeaf, plugin: ArmCharPlugin) {
 		super(leaf);
 		this.plugin = plugin;
+		this.linkPreview = new LinkPreviewController(this.app);
 		this.sheetMode = plugin.settings.defaultSheetMode;
 	}
 
@@ -75,6 +78,7 @@ export class ArmSheetView extends TextFileView {
 	}
 
 	async onClose(): Promise<void> {
+		this.linkPreview.dispose();
 		this.unsubscribeIndex?.();
 		this.unsubscribeIndex = null;
 		render(null, this.contentEl);
@@ -92,6 +96,7 @@ export class ArmSheetView extends TextFileView {
 	}
 
 	clear(): void {
+		this.linkPreview.hide();
 		this.entityDef = null;
 		this.entityState = null;
 		this.errorState = null;
@@ -99,6 +104,7 @@ export class ArmSheetView extends TextFileView {
 	}
 
 	private setSheetMode(nextMode: SheetMode): void {
+		this.linkPreview.hide();
 		this.sheetMode = nextMode;
 		if (this.modeActionEl) {
 			this.modeActionEl.setAttribute(
@@ -229,6 +235,7 @@ export class ArmSheetView extends TextFileView {
 						settings: this.plugin.settings,
 						referenceIndex: this.plugin.referenceIndex,
 						indexVersion: this.plugin.referenceIndex.version,
+						linkPreview: this.linkPreview,
 					},
 				},
 				h(this.entityDef.SheetComponent, {
