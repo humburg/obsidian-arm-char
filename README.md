@@ -93,7 +93,7 @@ You can switch between the interactive sheet view and the underlying Markdown no
 
 #### Sheet layout & calculations 
 
-The character sheet uses a persistent header (name, type, House, Covenant/Laboratory links, Age, Size, Confidence, Soak, Warping, Decrepitude, and active wound/fatigue penalties) paired with tabbed sections modeled on the official Ars Magica 5th Edition sheet:
+The character sheet uses a persistent header (name, type, House, Covenant, Laboratory, Saga, Player, Age, Size, Confidence, Soak, Warping, Decrepitude, and active wound/fatigue penalties) paired with tabbed sections modeled on the official Ars Magica 5th Edition sheet:
 
 - **Character**: Characteristics (with optional descriptions and aging points), Abilities (scores computed from the 5× XP pyramid with specialty suggestions), Virtues & flaws (with point totals and automatic **Affinity** and **Puissant** bonuses), Decrepitude & warping, and optional Identity & background details.
 - **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.

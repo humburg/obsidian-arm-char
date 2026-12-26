@@ -80,7 +80,7 @@
 
 .arm-header-links-edit {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 	gap: var(--size-4-2, 8px);
 }
 
@@ -1042,6 +1042,10 @@
 	.arm-spells-grid,
 	.arm-arts-grid {
 		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.arm-header-links-edit {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
 
 	.arm-vitals-strip {

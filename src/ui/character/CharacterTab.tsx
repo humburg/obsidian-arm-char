@@ -54,7 +54,6 @@ const BIO_FIELDS: readonly BioFieldSpec[] = [
 		label: 'Appearance',
 		placeholder: 'Height, weight, hair, eyes, handedness',
 	},
-	{ key: 'player', label: 'Player' },
 	{
 		key: 'sigil',
 		label: "Wizard's sigil",
@@ -68,7 +67,6 @@ const BIO_FIELDS: readonly BioFieldSpec[] = [
 		isLink: true,
 		magusOnly: true,
 	},
-	{ key: 'saga', label: 'Saga' },
 	{
 		key: 'covenantOfApprenticeship',
 		label: 'Covenant of apprenticeship',

@@ -17,6 +17,10 @@ export interface CharacterHeaderProps {
 	onToggleMode: (nextMode: SheetMode) => void;
 }
 
+function isWikilink(value: string): boolean {
+	return /^\[\[[\s\S]+?\]\]$/.test(value);
+}
+
 /**
  * Persistent top banner inspired by Page 1 of the official Ars Magica sheet.
  * Shows core identity, key vital boxes, active wound/fatigue status, and Play/Edit toggle.
@@ -31,12 +35,27 @@ export function CharacterHeader({
 }: CharacterHeaderProps): JSX.Element {
 	const isEdit = mode === 'edit';
 	const isMagus = state.characterType === 'Magus';
+	const sagaValue = state.identity.saga?.trim() ?? '';
+	const playerValue = state.identity.player?.trim() ?? '';
 
 	const updateField = <K extends keyof CharacterData>(
 		key: K,
 		value: CharacterData[K],
 	) => {
 		onChange({ ...state, [key]: value });
+	};
+
+	const updateIdentity = <K extends keyof CharacterData['identity']>(
+		key: K,
+		value: CharacterData['identity'][K],
+	) => {
+		onChange({
+			...state,
+			identity: {
+				...state.identity,
+				[key]: value,
+			},
+		});
 	};
 
 	const adjustConfidencePoints = (delta: number) => {
@@ -103,7 +122,10 @@ export function CharacterHeader({
 									<span class="arm-badge">House {state.house.trim()}</span>
 								)}
 							</div>
-							{(state.covenant.trim() || (isMagus && state.laboratory.trim())) && (
+							{(state.covenant.trim() ||
+								(isMagus && state.laboratory.trim()) ||
+								sagaValue ||
+								playerValue) && (
 								<div class="arm-header-links">
 									{state.covenant.trim() && (
 										<span class="arm-header-link-item">
@@ -121,6 +143,32 @@ export function CharacterHeader({
 												linkRef={state.laboratory}
 												sourcePath={sourcePath}
 											/>
+										</span>
+									)}
+									{sagaValue && (
+										<span class="arm-header-link-item">
+											<span class="arm-muted">Saga:</span>{' '}
+											{isWikilink(sagaValue) ? (
+												<VaultLink
+													linkRef={sagaValue}
+													sourcePath={sourcePath}
+												/>
+											) : (
+												<span>{sagaValue}</span>
+											)}
+										</span>
+									)}
+									{playerValue && (
+										<span class="arm-header-link-item">
+											<span class="arm-muted">Player:</span>{' '}
+											{isWikilink(playerValue) ? (
+												<VaultLink
+													linkRef={playerValue}
+													sourcePath={sourcePath}
+												/>
+											) : (
+												<span>{playerValue}</span>
+											)}
 										</span>
 									)}
 								</div>
@@ -193,6 +241,34 @@ export function CharacterHeader({
 							/>
 						</label>
 					)}
+					<label class="arm-inline-field">
+						<span class="arm-label">Saga</span>
+						<input
+							type="text"
+							value={state.identity.saga ?? ''}
+							placeholder="Saga or [[Saga]]"
+							onInput={(e) =>
+								updateIdentity(
+									'saga',
+									(e.target as HTMLInputElement).value || undefined,
+								)
+							}
+						/>
+					</label>
+					<label class="arm-inline-field">
+						<span class="arm-label">Player</span>
+						<input
+							type="text"
+							value={state.identity.player ?? ''}
+							placeholder="Player name"
+							onInput={(e) =>
+								updateIdentity(
+									'player',
+									(e.target as HTMLInputElement).value || undefined,
+								)
+							}
+						/>
+					</label>
 				</div>
 			)}
 
