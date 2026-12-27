@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import {
 	computeSpellCastingTotal,
+	formatHalvingFraction,
 	formatSigned,
 } from '../../domain/character/rules';
 import type { DerivedSpell, SpellEntry } from '../../domain/character/types';
@@ -10,6 +11,8 @@ import { VaultLink } from '../components/VaultLink';
 export interface SpellCardProps {
 	spell: DerivedSpell;
 	staminaScore: number;
+	encumbrance: number;
+	totalPenalty: number;
 	artesLiberales: number;
 	philosophiae: number;
 	auraRating: number;
@@ -28,6 +31,8 @@ export interface SpellCardProps {
 export function SpellCard({
 	spell,
 	staminaScore,
+	encumbrance,
+	totalPenalty,
 	artesLiberales,
 	philosophiae,
 	auraRating,
@@ -50,9 +55,13 @@ export function SpellCard({
 		.filter(Boolean)
 		.join(' / ');
 
+	const deficientDivisor =
+		spell.deficientArts.length > 0 ? 2 ** spell.deficientArts.length : 1;
 	const rawBreakdown =
 		spell.techniqueScore !== null && spell.formScore !== null
 			? `Te ${spell.techniqueScore} + Fo ${spell.formScore} + Sta ${formatSigned(staminaScore)}${
+					encumbrance > 0 ? ` − Enc ${encumbrance}` : ''
+				}${totalPenalty !== 0 ? ` + Penalties ${formatSigned(totalPenalty)}` : ''}${
 					spell.masteryScore > 0 ? ` + Mastery ${spell.masteryScore}` : ''
 				}${
 					spell.ritual ? ` + AL ${artesLiberales} + Phil ${philosophiae}` : ''
@@ -66,7 +75,7 @@ export function SpellCard({
 		spell.isDeficient &&
 		spell.techniqueScore !== null &&
 		spell.formScore !== null
-			? `(${rawBreakdown}) ÷ 2 (Deficient: ${spell.deficientArts.join(', ')})`
+			? `(${rawBreakdown}) ÷ ${deficientDivisor} (Deficient: ${spell.deficientArts.join(', ')})`
 			: rawBreakdown;
 
 	return (
@@ -85,9 +94,9 @@ export function SpellCard({
 					{spell.isDeficient && (
 						<span
 							class="arm-pill arm-pill-warn"
-							title={`Deficient ${spell.deficientArts.join(', ')}: casting total halved`}
+							title={`Deficient ${spell.deficientArts.join(', ')}: casting total ÷${deficientDivisor}`}
 						>
-							Def (½)
+							Def ({formatHalvingFraction(deficientDivisor)})
 						</span>
 					)}
 				</div>

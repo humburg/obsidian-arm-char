@@ -1,21 +1,44 @@
 import type { JSX } from 'preact';
 import { useMemo, useRef, useState } from 'preact/hooks';
-import { formatSigned } from '../../domain/character/rules';
+import {
+	formatHalvingFraction,
+	formatSigned,
+} from '../../domain/character/rules';
 import {
 	SPONTANEOUS_DURATIONS,
 	SPONTANEOUS_RANGES,
 	computeSpontaneousDesign,
+	createSpontaneousContext,
+	findDurationOption,
+	findRangeOption,
+	findTargetOption,
 	getSpontaneousTargets,
+	type CeremonialSpaceId,
+	type GesturesOptionId,
 	type ParsedGuidelineDocument,
 	type ParsedGuidelineEntry,
+	type SpontaneousCastingMode,
+	type WordsOptionId,
 } from '../../domain/character/spontaneous';
-import type { TeFoCastingStats } from '../../domain/character/tefo';
-import type { Realm } from '../../domain/shared/types';
+import type { DerivedCharacterSummary } from '../../domain/character/types';
+import {
+	formatTeFoCode,
+	type Form,
+	type Realm,
+	type RealmAlignment,
+	type Technique,
+} from '../../domain/shared/types';
+import { SpontaneousOptionsPanel } from './SpontaneousOptionsPanel';
+import { SpontaneousResultsPanel } from './SpontaneousResultsPanel';
 
 export interface SpontaneousSpellDesignerProps {
-	stats: TeFoCastingStats;
+	technique: Technique;
+	form: Form;
+	derived: DerivedCharacterSummary;
 	auraRating: number;
 	auraType: Realm;
+	auraModifier: number;
+	realmAlignment: RealmAlignment;
 	guidelineDoc: ParsedGuidelineDocument | null;
 	isLoadingGuidelines: boolean;
 	hasGuidelineFile: boolean;
@@ -23,20 +46,39 @@ export interface SpontaneousSpellDesignerProps {
 }
 
 /**
- * Interactive Ars Magica 5th Edition spontaneous spell designer UI hosted inside `SpontaneousSpellModal`.
+ * Interactive Ars Magica Definitive Edition spontaneous spell designer UI
+ * hosted inside `SpontaneousSpellModal`.
  */
 export function SpontaneousSpellDesigner({
-	stats,
+	technique,
+	form,
+	derived,
 	auraRating,
 	auraType,
+	auraModifier,
+	realmAlignment,
 	guidelineDoc,
 	isLoadingGuidelines,
 	hasGuidelineFile,
 	onOpenGuidelineNote,
 }: SpontaneousSpellDesignerProps): JSX.Element {
+	const context = useMemo(
+		() =>
+			createSpontaneousContext(
+				technique,
+				form,
+				derived,
+				auraRating,
+				auraType,
+				auraModifier,
+				realmAlignment,
+			),
+		[technique, form, derived, auraRating, auraType, auraModifier, realmAlignment],
+	);
+
 	const targetOptions = useMemo(
-		() => getSpontaneousTargets(stats.technique),
-		[stats.technique],
+		() => getSpontaneousTargets(technique),
+		[technique],
 	);
 
 	const [guidelineQuery, setGuidelineQuery] = useState('');
@@ -54,6 +96,37 @@ export function SpontaneousSpellDesigner({
 		targetOptions[0]?.name ?? 'Individual',
 	);
 	const [additionalMagnitudes, setAdditionalMagnitudes] = useState<number>(0);
+
+	// Casting options state
+	const [castingMode, setCastingMode] = useState<SpontaneousCastingMode>(
+		context.castingTraits.ceremonialSpontaneous ? 'ceremonial' : 'standard',
+	);
+	const [words, setWords] = useState<WordsOptionId>('firm');
+	const [gestures, setGestures] = useState<GesturesOptionId>('bold');
+	const [techniqueRequisites, setTechniqueRequisites] = useState<Technique[]>(
+		[],
+	);
+	const [formRequisites, setFormRequisites] = useState<Form[]>([]);
+	const [techniqueVisPawns, setTechniqueVisPawns] = useState<number>(0);
+	const [formVisPawns, setFormVisPawns] = useState<number>(0);
+	const [ceremonialPropBonus, setCeremonialPropBonus] = useState<number>(0);
+	const [ceremonialSpace, setCeremonialSpace] =
+		useState<CeremonialSpaceId>('none');
+	const [applyMagicalFocus, setApplyMagicalFocus] = useState<boolean>(false);
+	const [applyCyclicPositive, setApplyCyclicPositive] =
+		useState<boolean>(false);
+	const [applyCyclicNegative, setApplyCyclicNegative] =
+		useState<boolean>(false);
+	const [applySpecialCircumstances, setApplySpecialCircumstances] =
+		useState<boolean>(false);
+	const [applyDeleteriousCircumstances, setApplyDeleteriousCircumstances] =
+		useState<boolean>(false);
+	const [similarSpellMagnitude, setSimilarSpellMagnitude] = useState<number>(0);
+	const [desiredPenetration, setDesiredPenetration] = useState<number>(0);
+	const [penetrationMultiplier, setPenetrationMultiplier] = useState<number>(1);
+	const [isForeignRegio, setIsForeignRegio] = useState<boolean>(false);
+	const [showOptions, setShowOptions] = useState<boolean>(false);
+
 	const baseLevelInputRef = useRef<HTMLInputElement | null>(null);
 
 	const selectedGuideline: ParsedGuidelineEntry | null = useMemo(() => {
@@ -86,24 +159,51 @@ export function SpontaneousSpellDesigner({
 			.filter((group) => group.entries.length > 0);
 	}, [guidelineDoc, guidelineQuery]);
 
-	const selectedRange =
-		SPONTANEOUS_RANGES.find((opt) => opt.name === rangeName) ??
-		SPONTANEOUS_RANGES[0]!;
-	const selectedDuration =
-		SPONTANEOUS_DURATIONS.find((opt) => opt.name === durationName) ??
-		SPONTANEOUS_DURATIONS[0]!;
-	const selectedTarget =
-		targetOptions.find((opt) => opt.name === targetName) ?? targetOptions[0]!;
+	const selectedRange = findRangeOption(rangeName);
+	const selectedDuration = findDurationOption(durationName);
+	const selectedTarget = findTargetOption(targetName, technique);
+
+	const baseRange = selectedGuideline
+		? findRangeOption(selectedGuideline.baseRange)
+		: SPONTANEOUS_RANGES[0]!;
+	const baseDuration = selectedGuideline
+		? findDurationOption(selectedGuideline.baseDuration)
+		: SPONTANEOUS_DURATIONS[0]!;
+	const baseTarget = selectedGuideline
+		? findTargetOption(selectedGuideline.baseTarget, technique)
+		: targetOptions[0]!;
 
 	const design = computeSpontaneousDesign(
 		{
 			baseLevel,
+			baseRange,
+			baseDuration,
+			baseTarget,
+			guidelineRequiresRitual: selectedGuideline?.requiresRitual ?? false,
 			range: selectedRange,
 			duration: selectedDuration,
 			target: selectedTarget,
 			additionalMagnitudes,
+			techniqueRequisites,
+			formRequisites,
+			castingMode,
+			words,
+			gestures,
+			techniqueVisPawns,
+			formVisPawns,
+			ceremonialPropBonus,
+			ceremonialSpace,
+			applyMagicalFocus,
+			applyCyclicPositive,
+			applyCyclicNegative,
+			applySpecialCircumstances,
+			applyDeleteriousCircumstances,
+			similarSpellMagnitude,
+			desiredPenetration,
+			penetrationMultiplier,
+			isForeignRegio,
 		},
-		stats,
+		context,
 	);
 
 	const handleSelectGuideline = (entry: ParsedGuidelineEntry) => {
@@ -112,6 +212,11 @@ export function SpontaneousSpellDesigner({
 			return;
 		}
 		setSelectedGuidelineId(entry.id);
+		if (entry.hasCustomBaseRdt) {
+			setRangeName(entry.baseRange);
+			setDurationName(entry.baseDuration);
+			setTargetName(entry.baseTarget);
+		}
 		if (entry.level !== null) {
 			setBaseLevel(entry.level);
 		} else {
@@ -132,67 +237,69 @@ export function SpontaneousSpellDesigner({
 		}
 	};
 
-	const rawFormula = `${stats.technique} ${stats.techniqueScore} + ${stats.form} ${stats.formScore} + Sta ${formatSigned(stats.stamina)}${
-		auraRating > 0
-			? ` + Aura ${formatSigned(stats.auraModifier)} (${auraType} ${auraRating})`
-			: ''
-	}`;
-	const baseCtTitle = stats.isDeficient
-		? `(${rawFormula}) ÷ 2 = ${stats.baseCastingTotal} (Deficient: ${stats.deficientArts.join(', ')})`
-		: `${rawFormula} = ${stats.baseCastingTotal}`;
-
-	const breakdownParts: string[] = [`Base ${design.baseLevel}`];
-	if (design.range.magnitude !== 0) {
-		breakdownParts.push(`+${design.range.magnitude} ${design.range.name}`);
-	}
-	if (design.duration.magnitude !== 0) {
-		breakdownParts.push(
-			`+${design.duration.magnitude} ${design.duration.name}`,
+	const toggleTechniqueRequisite = (tech: Technique) => {
+		setTechniqueRequisites((prev) =>
+			prev.includes(tech) ? prev.filter((t) => t !== tech) : [...prev, tech],
 		);
-	}
-	if (design.target.magnitude !== 0) {
-		breakdownParts.push(`+${design.target.magnitude} ${design.target.name}`);
-	}
-	if (design.additionalMagnitudes !== 0) {
-		breakdownParts.push(`${formatSigned(design.additionalMagnitudes)} add.`);
-	}
-	const magBreakdown = `${breakdownParts.join(' · ')} (${formatSigned(design.totalMagnitudes)} mag)`;
+	};
 
-	const fatigueFormulaTitle = `(${stats.unhalvedTotal} + stress die) ÷ ${design.fatigueDivisor} ≥ ${design.finalLevel}`;
+	const toggleFormRequisite = (f: Form) => {
+		setFormRequisites((prev) =>
+			prev.includes(f) ? prev.filter((item) => item !== f) : [...prev, f],
+		);
+	};
+
+	const activeOptionCount =
+		(design.castingMode !== 'standard' ? 1 : 0) +
+		(design.wordsModifier !== 0 || design.gesturesModifier !== 0 ? 1 : 0) +
+		design.techniqueRequisites.length +
+		design.formRequisites.length +
+		(design.visBonus > 0 ? 1 : 0) +
+		(design.ceremonialPropBonus > 0 || ceremonialSpace !== 'none' ? 1 : 0) +
+		(design.magicalFocusBonus > 0 ? 1 : 0) +
+		(design.situationalScoreBonus !== 0 ? 1 : 0) +
+		(design.deleteriousApplied ? 1 : 0) +
+		(design.castingTotalBonus > 0 ? 1 : 0) +
+		(design.desiredPenetration > 0 || penetrationMultiplier > 1 ? 1 : 0) +
+		(isForeignRegio ? 1 : 0);
+
+	const code = formatTeFoCode(technique, form);
 
 	return (
 		<div class="arm-spont-designer">
 			<div class="arm-spont-header">
 				<div class="arm-spont-title-wrap">
 					<h2 class="arm-section-title">
-						Spontaneous {stats.technique} {stats.form}
+						Spontaneous {technique} {form}
 					</h2>
-					<span class="arm-tefo-code">{stats.code}</span>
-					{stats.isDeficient && (
+					<span class="arm-tefo-code">{code}</span>
+					{design.deficientArts.length > 0 && (
 						<span
 							class="arm-pill arm-pill-warn"
-							title={`Deficient ${stats.deficientArts.join(', ')}: casting totals halved`}
+							title={`Deficient ${design.deficientArts.join(', ')}: casting totals ÷${design.deficientDivisor}`}
 						>
-							Def (½)
+							Def ({formatHalvingFraction(design.deficientDivisor)})
+						</span>
+					)}
+					{context.castingTraits.diedneMagic && (
+						<span
+							class="arm-pill"
+							title="Diedne Magic: non-fatiguing ÷2 (stress die) and fatiguing doubles lowest Art"
+						>
+							Diedne
 						</span>
 					)}
 				</div>
 
 				<div class="arm-spont-stats-bar">
-					<span class="arm-casting-badge" title={baseCtTitle}>
-						CT {formatSigned(stats.baseCastingTotal)}
+					<span class="arm-casting-badge arm-tabular">
+						Score {formatSigned(design.castingScore)}
 					</span>
-					<span
-						class="arm-tefo-spont-badge arm-tabular"
-						title={`Spontaneous (no fatigue): floor(${stats.baseCastingTotal} / 5) = ${stats.spontaneousNoFatigue}`}
-					>
-						NF {stats.spontaneousNoFatigue}
+					<span class="arm-tefo-spont-badge arm-tabular">
+						NF {design.noFatigueAvailable ? design.noFatigueTotal : '—'}
 					</span>
-					<span
-						class="arm-tefo-spont-badge arm-tabular"
-						title={`Spontaneous (fatigue): (${stats.unhalvedTotal} + stress die) ÷ ${design.fatigueDivisor}`}
-					>
-						Fat {stats.spontaneousFatigueBase}
+					<span class="arm-tefo-spont-badge arm-tabular">
+						Fat {design.fatigueAvailable ? design.fatigueBaseTotal : '—'}
 					</span>
 				</div>
 			</div>
@@ -245,7 +352,7 @@ export function SpontaneousSpellDesigner({
 						<div
 							class="arm-spont-guideline-list"
 							role="listbox"
-							aria-label={`${stats.technique} ${stats.form} guidelines`}
+							aria-label={`${technique} ${form} guidelines`}
 						>
 							{filteredGroups.length === 0 ? (
 								<p class="arm-empty-hint">
@@ -268,7 +375,7 @@ export function SpontaneousSpellDesigner({
 													type="button"
 													role="option"
 													aria-selected={isSelected}
-													class={`arm-spont-guideline-item ${isSelected ? 'is-selected' : ''}`}
+													class={`arm-spont-guideline-item ${isSelected ? 'is-selected' : ''} ${entry.requiresRitual ? 'is-ritual' : ''}`}
 													onClick={() => handleSelectGuideline(entry)}
 												>
 													<span class="arm-spont-guideline-level arm-tabular">
@@ -280,6 +387,17 @@ export function SpontaneousSpellDesigner({
 													</span>
 													<span class="arm-spont-guideline-desc">
 														{entry.description}
+														{entry.requiresRitual && (
+															<span class="arm-pill arm-pill-warn arm-spont-inline-tag">
+																Ritual only
+															</span>
+														)}
+														{entry.hasCustomBaseRdt && (
+															<span class="arm-pill arm-spont-inline-tag">
+																Base {entry.baseRange}/{entry.baseDuration}/
+																{entry.baseTarget}
+															</span>
+														)}
 													</span>
 												</button>
 											);
@@ -288,11 +406,24 @@ export function SpontaneousSpellDesigner({
 								))
 							)}
 						</div>
+
+						{guidelineDoc.notes.length > 0 && (
+							<details class="arm-spont-notes-details">
+								<summary class="arm-tiny arm-muted">
+									Guideline modifier notes ({guidelineDoc.notes.length})
+								</summary>
+								<ul class="arm-spont-notes-list">
+									{guidelineDoc.notes.map((note, idx) => (
+										<li key={idx}>{note}</li>
+									))}
+								</ul>
+							</details>
+						)}
 					</>
 				) : (
 					<p class="arm-empty-hint">
-						No parsed guidelines found for {stats.technique} {stats.form}—enter
-						a base level manually below.
+						No parsed guidelines found for {technique} {form}—enter a base level
+						manually below.
 					</p>
 				)}
 			</section>
@@ -404,59 +535,62 @@ export function SpontaneousSpellDesigner({
 				</div>
 			</section>
 
-			<section
-				class={`arm-spont-summary ${design.exceedsSpontaneousLimit ? 'is-warning' : ''}`}
-			>
-				<div class="arm-spont-level-row">
-					<div>
-						<div class="arm-vital-label">Final spell level</div>
-						<div class="arm-tiny arm-muted arm-tabular">{magBreakdown}</div>
-					</div>
-					<div
-						class={`arm-spont-level-value arm-tabular ${design.exceedsSpontaneousLimit ? 'is-warning' : ''}`}
-					>
-						Level {design.finalLevel}
-					</div>
-				</div>
+			<div class="arm-spont-options-toggle-bar">
+				<button
+					type="button"
+					class="arm-small-btn"
+					aria-expanded={showOptions}
+					onClick={() => setShowOptions((prev) => !prev)}
+				>
+					{showOptions ? '▾ Hide casting options' : '▸ Casting options'}
+					{activeOptionCount > 0 ? ` (${activeOptionCount} active)` : ''}
+				</button>
+			</div>
 
-				{design.exceedsSpontaneousLimit ? (
-					<p class="arm-spont-limit-warning">
-						Spells above Level 50 require a Ritual and cannot be cast
-						spontaneously.
-					</p>
-				) : (
-					<div class="arm-spont-feasibility-grid">
-						<div
-							class={`arm-spont-feasibility-tile ${design.canCastWithoutFatigue ? 'is-ready' : ''}`}
-						>
-							<span class="arm-vital-label">No fatigue</span>
-							<span class="arm-spont-feasibility-value">
-								{design.canCastWithoutFatigue ? 'Auto-cast' : 'Unavailable'}
-							</span>
-							<span class="arm-tiny arm-muted arm-tabular">
-								{design.canCastWithoutFatigue
-									? `NF ${stats.spontaneousNoFatigue} ≥ ${design.finalLevel}`
-									: `Max level ${stats.spontaneousNoFatigue}`}
-							</span>
-						</div>
+			{showOptions && (
+				<SpontaneousOptionsPanel
+					context={context}
+					design={design}
+					castingMode={castingMode}
+					words={words}
+					gestures={gestures}
+					techniqueRequisites={techniqueRequisites}
+					formRequisites={formRequisites}
+					techniqueVisPawns={techniqueVisPawns}
+					formVisPawns={formVisPawns}
+					ceremonialPropBonus={ceremonialPropBonus}
+					ceremonialSpace={ceremonialSpace}
+					applyMagicalFocus={applyMagicalFocus}
+					applyCyclicPositive={applyCyclicPositive}
+					applyCyclicNegative={applyCyclicNegative}
+					applySpecialCircumstances={applySpecialCircumstances}
+					applyDeleteriousCircumstances={applyDeleteriousCircumstances}
+					similarSpellMagnitude={similarSpellMagnitude}
+					desiredPenetration={desiredPenetration}
+					penetrationMultiplier={penetrationMultiplier}
+					isForeignRegio={isForeignRegio}
+					onCastingModeChange={setCastingMode}
+					onWordsChange={setWords}
+					onGesturesChange={setGestures}
+					onToggleTechniqueRequisite={toggleTechniqueRequisite}
+					onToggleFormRequisite={toggleFormRequisite}
+					onTechniqueVisChange={setTechniqueVisPawns}
+					onFormVisChange={setFormVisPawns}
+					onCeremonialPropChange={setCeremonialPropBonus}
+					onCeremonialSpaceChange={setCeremonialSpace}
+					onToggleMagicalFocus={setApplyMagicalFocus}
+					onToggleCyclicPositive={setApplyCyclicPositive}
+					onToggleCyclicNegative={setApplyCyclicNegative}
+					onToggleSpecialCircumstances={setApplySpecialCircumstances}
+					onToggleDeleteriousCircumstances={setApplyDeleteriousCircumstances}
+					onSimilarSpellMagnitudeChange={setSimilarSpellMagnitude}
+					onDesiredPenetrationChange={setDesiredPenetration}
+					onPenetrationMultiplierChange={setPenetrationMultiplier}
+					onToggleForeignRegio={setIsForeignRegio}
+				/>
+			)}
 
-						<div
-							class={`arm-spont-feasibility-tile ${design.neededStressDie <= 0 ? 'is-ready' : ''}`}
-							title={fatigueFormulaTitle}
-						>
-							<span class="arm-vital-label">With fatigue</span>
-							<span class="arm-spont-feasibility-value arm-tabular">
-								{design.neededStressDie <= 0
-									? 'Auto (non-botch)'
-									: `Need ${design.neededStressDie}+ on stress die`}
-							</span>
-							<span class="arm-tiny arm-muted arm-tabular">
-								{fatigueFormulaTitle}
-							</span>
-						</div>
-					</div>
-				)}
-			</section>
+			<SpontaneousResultsPanel context={context} design={design} />
 		</div>
 	);
 }

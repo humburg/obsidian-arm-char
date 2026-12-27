@@ -283,6 +283,9 @@ export interface DerivedHermeticTotals {
 	magicTheory: number;
 	artesLiberales: number;
 	philosophiae: number;
+	penetration: number;
+	hasArtesLiberalesXp: boolean;
+	hasPhilosophiaeXp: boolean;
 	fastCastingSpeed: number;
 	determiningEffect: number;
 	baseTargeting: number;
@@ -290,6 +293,29 @@ export interface DerivedHermeticTotals {
 	magicResistance: number;
 	multipleCasting: number;
 	basicLabTotal: number;
+}
+
+export interface DerivedCastingTraits {
+	diedneMagic: boolean;
+	difficultSpontaneous: boolean;
+	weakSpontaneous: boolean;
+	ceremonialSpontaneous: boolean;
+	lifeLinkedSpontaneous: boolean;
+	spellImprovisation: boolean;
+	unpredictableMagic: boolean;
+	cautiousSorcerer: boolean;
+	quietMagicCount: number;
+	subtleMagic: boolean;
+	deftForms: Form[];
+	mysticalChoreography: boolean;
+	shortRangedMagic: boolean;
+	hasMagicalFocus: boolean;
+	magicalFocusLabel?: string;
+	cyclicMagicPositive: boolean;
+	cyclicMagicNegative: boolean;
+	specialCircumstances: boolean;
+	deleteriousCircumstances: boolean;
+	chaoticMagic: boolean;
 }
 
 export interface DerivedFormResistance {
@@ -355,6 +381,7 @@ export interface DerivedCharacterSummary {
 	weapons: DerivedWeaponItem[];
 	combat: DerivedCombatSummary;
 	hermetic: DerivedHermeticTotals;
+	castingTraits: DerivedCastingTraits;
 	magicResistance: DerivedMagicResistance;
 	spells: DerivedSpell[];
 }

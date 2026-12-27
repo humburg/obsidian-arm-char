@@ -1,6 +1,9 @@
 import type { TFile } from 'obsidian';
 import type { JSX } from 'preact';
-import { formatSigned } from '../../domain/character/rules';
+import {
+	formatHalvingFraction,
+	formatSigned,
+} from '../../domain/character/rules';
 import type {
 	TeFoCastingStats,
 	TeFoTechniqueSection,
@@ -12,6 +15,8 @@ import { SpellCard } from './SpellCard';
 export interface TeFoSubsectionProps {
 	section: TeFoTechniqueSection;
 	staminaScore: number;
+	encumbrance: number;
+	totalPenalty: number;
 	artesLiberales: number;
 	philosophiae: number;
 	auraRating: number;
@@ -37,6 +42,8 @@ export interface TeFoSubsectionProps {
 export function TeFoSubsection({
 	section,
 	staminaScore,
+	encumbrance,
+	totalPenalty,
 	artesLiberales,
 	philosophiae,
 	auraRating,
@@ -53,21 +60,39 @@ export function TeFoSubsection({
 	const { stats, spells } = section;
 
 	const rawFormula = `${stats.technique} ${stats.techniqueScore} + ${stats.form} ${stats.formScore} + Sta ${formatSigned(stats.stamina)}${
+		stats.encumbrance > 0 ? ` − Enc ${stats.encumbrance}` : ''
+	}${
 		auraRating > 0
 			? ` + Aura ${formatSigned(auraModifier)} (${auraType} ${auraRating})`
 			: ''
-	}`;
+	}${stats.totalPenalty !== 0 ? ` + Penalties ${formatSigned(stats.totalPenalty)}` : ''}`;
 	const baseCtTitle = stats.isDeficient
-		? `(${rawFormula}) ÷ 2 = ${stats.baseCastingTotal} (Deficient: ${stats.deficientArts.join(', ')})`
+		? `(${rawFormula}) ÷ ${stats.deficientDivisor} = ${stats.baseCastingTotal} (Deficient: ${stats.deficientArts.join(', ')})`
 		: `${rawFormula} = ${stats.baseCastingTotal}`;
 
-	const nfTitle = stats.isDeficient
-		? `Spontaneous (no fatigue): floor(${stats.baseCastingTotal} / 5) = ${stats.spontaneousNoFatigue} (Deficient: halved)`
-		: `Spontaneous (no fatigue): floor(${stats.baseCastingTotal} / 5) = ${stats.spontaneousNoFatigue}`;
+	const nfDivisor = 5 * stats.deficientDivisor;
+	const fatDivisor = 2 * stats.deficientDivisor;
+	const nfTitle =
+		stats.spontaneousNoFatigue === null
+			? stats.isUnconscious || stats.isIncapacitated
+				? 'Cannot cast while unconscious or incapacitated'
+				: 'Unavailable (Difficult Spontaneous Magic)'
+			: `Spontaneous (no fatigue): floor(${stats.unhalvedTotal} / ${nfDivisor}) = ${stats.spontaneousNoFatigue}${
+					stats.ceremonialSpontaneous ? ' (Ceremonial only)' : ''
+				}`;
 
-	const fatTitle = stats.isDeficient
-		? `Spontaneous (fatigue): (${stats.unhalvedTotal} + stress die) ÷ 4 — base ${stats.spontaneousFatigueBase} before die (Deficient: halved)`
-		: `Spontaneous (fatigue): (${stats.unhalvedTotal} + stress die) ÷ 2 — base ${stats.spontaneousFatigueBase} before die`;
+	const fatTitle =
+		stats.spontaneousFatigueBase === null
+			? stats.isUnconscious || stats.isIncapacitated
+				? 'Cannot cast while unconscious or incapacitated'
+				: 'Unavailable (Weak Spontaneous Magic)'
+			: `Spontaneous (fatigue): (${stats.unhalvedTotal}${
+					stats.diedneMagic
+						? ` + ${Math.min(stats.techniqueScore, stats.formScore)} Diedne`
+						: ''
+				} + stress die) ÷ ${fatDivisor} — base ${stats.spontaneousFatigueBase} before die${
+					stats.ceremonialSpontaneous ? ' (Ceremonial only)' : ''
+				}`;
 
 	const guidelinesTitle = guidelineFile
 		? `Show ${stats.technique} ${stats.form} spell guidelines`
@@ -89,9 +114,9 @@ export function TeFoSubsection({
 					{stats.isDeficient && (
 						<span
 							class="arm-pill arm-pill-warn"
-							title={`Deficient ${stats.deficientArts.join(', ')}: casting totals halved`}
+							title={`Deficient ${stats.deficientArts.join(', ')}: casting totals ÷${stats.deficientDivisor}`}
 						>
-							Def (½)
+							Def ({formatHalvingFraction(stats.deficientDivisor)})
 						</span>
 					)}
 				</div>
@@ -101,10 +126,10 @@ export function TeFoSubsection({
 						CT {formatSigned(stats.baseCastingTotal)}
 					</span>
 					<span class="arm-tefo-spont-badge arm-tabular" title={nfTitle}>
-						NF {stats.spontaneousNoFatigue}
+						NF {stats.spontaneousNoFatigue ?? '—'}
 					</span>
 					<span class="arm-tefo-spont-badge arm-tabular" title={fatTitle}>
-						Fat {stats.spontaneousFatigueBase}
+						Fat {stats.spontaneousFatigueBase ?? '—'}
 					</span>
 					<button
 						type="button"
@@ -138,6 +163,8 @@ export function TeFoSubsection({
 								key={`spell-${spell.index}`}
 								spell={spell}
 								staminaScore={staminaScore}
+								encumbrance={encumbrance}
+								totalPenalty={totalPenalty}
 								artesLiberales={artesLiberales}
 								philosophiae={philosophiae}
 								auraRating={auraRating}

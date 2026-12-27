@@ -20,6 +20,8 @@ export interface FormSpellGroupProps {
 	) => void;
 	onOpenSpontaneous: (stats: TeFoCastingStats, file: TFile | null) => void;
 	staminaScore: number;
+	encumbrance: number;
+	totalPenalty: number;
 	artesLiberales: number;
 	philosophiae: number;
 	auraRating: number;
@@ -43,6 +45,8 @@ export function FormSpellGroup({
 	onOpenGuidelines,
 	onOpenSpontaneous,
 	staminaScore,
+	encumbrance,
+	totalPenalty,
 	artesLiberales,
 	philosophiae,
 	auraRating,
@@ -99,6 +103,8 @@ export function FormSpellGroup({
 								key={section.key}
 								section={section}
 								staminaScore={staminaScore}
+								encumbrance={encumbrance}
+								totalPenalty={totalPenalty}
 								artesLiberales={artesLiberales}
 								philosophiae={philosophiae}
 								auraRating={auraRating}

@@ -19,13 +19,24 @@ export interface TeFoCastingStats {
 	techniqueScore: number;
 	formScore: number;
 	stamina: number;
+	encumbrance: number;
+	woundPenalty: number;
+	fatiguePenalty: number;
+	totalPenalty: number;
 	auraModifier: number;
 	unhalvedTotal: number;
 	isDeficient: boolean;
 	deficientArts: Art[];
+	deficientDivisor: number;
+	isUnconscious: boolean;
+	isIncapacitated: boolean;
+	canCastNoFatigue: boolean;
+	canCastFatigue: boolean;
+	diedneMagic: boolean;
+	ceremonialSpontaneous: boolean;
 	baseCastingTotal: number;
-	spontaneousNoFatigue: number;
-	spontaneousFatigueBase: number;
+	spontaneousNoFatigue: number | null;
+	spontaneousFatigueBase: number | null;
 }
 
 export interface TeFoTechniqueSection {
@@ -100,12 +111,21 @@ function spellMatchesQuery(spell: DerivedSpell, normalizedQuery: string): boolea
 
 /**
  * Computes Base Casting Total and Spontaneous Casting summaries for a canonical Technique/Form pair,
- * including Stamina, session Aura modifier, and Deficient Art halving (applied once).
+ * following Ars Magica Definitive Edition:
+ * - Casting Score = Technique + Form + Stamina - Encumbrance + Aura + Wound/Fatigue Penalties
+ * - Deficient Arts stack per Art (`÷ 2^deficientArts.length`, DE p. 125)
+ * - Respects Difficult / Weak / Ceremonial Spontaneous Magic and Diedne Magic
  */
 export function computeTeFoCastingStats(
 	technique: Technique,
 	form: Form,
-	derived: Pick<DerivedCharacterSummary, 'arts' | 'characteristics'>,
+	derived: Pick<DerivedCharacterSummary, 'arts' | 'characteristics'> &
+		Partial<
+			Pick<
+				DerivedCharacterSummary,
+				'combat' | 'wounds' | 'fatigue' | 'totalPenalty' | 'castingTraits'
+			>
+		>,
 	auraModifier: number,
 ): TeFoCastingStats {
 	const techInfo = derived.arts[technique];
@@ -113,6 +133,18 @@ export function computeTeFoCastingStats(
 	const techniqueScore = techInfo.effectiveScore;
 	const formScore = formInfo.effectiveScore;
 	const stamina = derived.characteristics.sta.effectiveScore;
+	const encumbrance = derived.combat?.encumbrance ?? 0;
+	const woundPenalty = derived.wounds?.penalty ?? 0;
+	const isUnconscious = derived.fatigue?.isUnconscious ?? false;
+	const isIncapacitated = derived.wounds?.isIncapacitated ?? false;
+	const fatiguePenalty = isUnconscious ? 0 : (derived.fatigue?.penalty ?? 0);
+	const totalPenalty = derived.totalPenalty ?? woundPenalty + fatiguePenalty;
+
+	const traits = derived.castingTraits;
+	const diedneMagic = traits?.diedneMagic ?? false;
+	const difficultSpontaneous = traits?.difficultSpontaneous ?? false;
+	const weakSpontaneous = traits?.weakSpontaneous ?? false;
+	const ceremonialSpontaneous = traits?.ceremonialSpontaneous ?? false;
 
 	const deficientArts: Art[] = [];
 	if (techInfo.isDeficient) {
@@ -122,11 +154,38 @@ export function computeTeFoCastingStats(
 		deficientArts.push(form);
 	}
 	const isDeficient = deficientArts.length > 0;
+	const deficientDivisor = isDeficient ? 2 ** deficientArts.length : 1;
 
-	const unhalvedTotal = techniqueScore + formScore + stamina + auraModifier;
-	const baseCastingTotal = isDeficient
-		? Math.floor(unhalvedTotal / 2)
-		: unhalvedTotal;
+	const unhalvedTotal =
+		techniqueScore +
+		formScore +
+		stamina -
+		encumbrance +
+		auraModifier +
+		totalPenalty;
+	const baseCastingTotal =
+		deficientDivisor > 1
+			? Math.floor(unhalvedTotal / deficientDivisor)
+			: unhalvedTotal;
+
+	const canAct = !isUnconscious && !isIncapacitated;
+	const canCastNoFatigue = canAct && !difficultSpontaneous;
+	const canCastFatigue = canAct && !weakSpontaneous;
+
+	const spontaneousNoFatigue = canCastNoFatigue
+		? Math.max(0, Math.floor(baseCastingTotal / 5))
+		: null;
+	const diedneFatigueBonus = diedneMagic
+		? Math.min(techniqueScore, formScore)
+		: 0;
+	const spontaneousFatigueBase = canCastFatigue
+		? Math.max(
+				0,
+				Math.floor(
+					(unhalvedTotal + diedneFatigueBonus) / (2 * deficientDivisor),
+				),
+			)
+		: null;
 
 	return {
 		technique,
@@ -135,13 +194,24 @@ export function computeTeFoCastingStats(
 		techniqueScore,
 		formScore,
 		stamina,
+		encumbrance,
+		woundPenalty,
+		fatiguePenalty,
+		totalPenalty,
 		auraModifier,
 		unhalvedTotal,
 		isDeficient,
 		deficientArts,
+		deficientDivisor,
+		isUnconscious,
+		isIncapacitated,
+		canCastNoFatigue,
+		canCastFatigue,
+		diedneMagic,
+		ceremonialSpontaneous,
 		baseCastingTotal,
-		spontaneousNoFatigue: Math.floor(baseCastingTotal / 5),
-		spontaneousFatigueBase: Math.floor(baseCastingTotal / 2),
+		spontaneousNoFatigue,
+		spontaneousFatigueBase,
 	};
 }
 

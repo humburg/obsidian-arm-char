@@ -131,9 +131,13 @@ export function SpellsTab({
 	const openSpontaneous = (stats: TeFoCastingStats, file: TFile | null) => {
 		new SpontaneousSpellModal(
 			app,
-			stats,
+			stats.technique,
+			stats.form,
+			derived,
 			auraRating,
 			auraType,
+			auraModifier,
+			state.identity.realmAlignment,
 			file,
 			sourcePath,
 		).open();
@@ -150,6 +154,8 @@ export function SpellsTab({
 	const hasAnyVisibleSection =
 		grouped.groups.length > 0 || grouped.unresolved.length > 0;
 	const staminaScore = derived.characteristics.sta.effectiveScore;
+	const encumbrance = derived.combat.encumbrance;
+	const totalPenalty = derived.totalPenalty;
 	const artesLiberales = derived.hermetic.artesLiberales;
 	const philosophiae = derived.hermetic.philosophiae;
 
@@ -267,6 +273,8 @@ export function SpellsTab({
 								onOpenGuidelines={openGuidelines}
 								onOpenSpontaneous={openSpontaneous}
 								staminaScore={staminaScore}
+								encumbrance={encumbrance}
+								totalPenalty={totalPenalty}
 								artesLiberales={artesLiberales}
 								philosophiae={philosophiae}
 								auraRating={auraRating}
@@ -313,6 +321,8 @@ export function SpellsTab({
 												key={`spell-${spell.index}`}
 												spell={spell}
 												staminaScore={staminaScore}
+												encumbrance={encumbrance}
+												totalPenalty={totalPenalty}
 												artesLiberales={artesLiberales}
 												philosophiae={philosophiae}
 												auraRating={auraRating}

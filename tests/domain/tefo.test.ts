@@ -70,7 +70,7 @@ describe('TeFo codes, casting stats, guideline matching, and Form grouping', () 
 		expect(codes.size).toBe(50);
 	});
 
-	it('computes Base CT, Spontaneous NF/Fat, Aura modifiers, and single Deficient halving', () => {
+	it('computes Base CT, Spontaneous NF/Fat, Aura/Encumbrance/Penalty modifiers, and stacked Deficient halving', () => {
 		const refs = createMockRefs({
 			flaws: [
 				{
@@ -118,10 +118,13 @@ describe('TeFo codes, casting stats, guideline matching, and Form grouping', () 
 			techniqueScore: 10,
 			formScore: 15,
 			stamina: 2,
+			encumbrance: 0,
+			totalPenalty: 0,
 			auraModifier: 3,
 			unhalvedTotal: 30,
 			isDeficient: false,
 			deficientArts: [],
+			deficientDivisor: 1,
 			baseCastingTotal: 30,
 			spontaneousNoFatigue: 6,
 			spontaneousFatigueBase: 15,
@@ -134,23 +137,79 @@ describe('TeFo codes, casting stats, guideline matching, and Form grouping', () 
 			unhalvedTotal: 27,
 			isDeficient: true,
 			deficientArts: ['Perdo'],
+			deficientDivisor: 2,
 			baseCastingTotal: 13,
 			spontaneousNoFatigue: 2,
 			spontaneousFatigueBase: 6,
 		});
 
-		// Double Deficient Art (Perdo + Aquam) on PeAq: halved ONCE, not quartered
-		// 10 + 5 + 2 + 0 = 17 -> floor(17/2) = 8 -> NF 1, Fat 4
+		// Double Deficient Art (Perdo + Aquam) on PeAq: strictly stacked DE halving (÷ 4)
+		// 10 + 5 + 2 + 0 = 17 -> floor(17/4) = 4 -> NF floor(4/5) = 0, Fat floor(17/8) = 2
 		const peAq = computeTeFoCastingStats('Perdo', 'Aquam', derived, 0);
 		expect(peAq).toMatchObject({
 			code: 'PeAq',
 			unhalvedTotal: 17,
 			isDeficient: true,
 			deficientArts: ['Perdo', 'Aquam'],
-			baseCastingTotal: 8,
-			spontaneousNoFatigue: 1,
-			spontaneousFatigueBase: 4,
+			deficientDivisor: 4,
+			baseCastingTotal: 4,
+			spontaneousNoFatigue: 0,
+			spontaneousFatigueBase: 2,
 		});
+
+		// Encumbrance and Wound/Fatigue penalties reduce Casting Score before division
+		ch.equipment.miscLoad = 4; // Burden 3, Str 0 -> Encumbrance 3
+		ch.status.wounds.light = 1; // -1
+		ch.status.fatigueLevel = 2; // Weary (-1)
+		const burdened = computeCharacterDerived(ch, refs, { linkedData: {} });
+		const burdenedCrIg = computeTeFoCastingStats('Creo', 'Ignem', burdened, 0);
+		// 10 + 15 + 2 - 3 (Enc) - 2 (Pen) = 22 -> NF 4, Fat 11
+		expect(burdenedCrIg).toMatchObject({
+			encumbrance: 3,
+			woundPenalty: -1,
+			fatiguePenalty: -1,
+			totalPenalty: -2,
+			unhalvedTotal: 22,
+			baseCastingTotal: 22,
+			spontaneousNoFatigue: 4,
+			spontaneousFatigueBase: 11,
+		});
+
+		// Strong hostile aura clamps display NF / Fat at 0 rather than negative
+		const hostileCrIg = computeTeFoCastingStats('Creo', 'Ignem', burdened, -30);
+		expect(hostileCrIg.unhalvedTotal).toBe(-8);
+		expect(hostileCrIg.spontaneousNoFatigue).toBe(0);
+		expect(hostileCrIg.spontaneousFatigueBase).toBe(0);
+
+		// Difficult / Weak Spontaneous Magic & Diedne Magic adjust TeFo spontaneous badges
+		const diedneCh = createDefaultCharacter({ name: 'Diedne' });
+		diedneCh.arts.Creo = { xp: 55 }; // 10
+		diedneCh.arts.Ignem = { xp: 120 }; // 15
+		diedneCh.virtues = [{ ref: '[[Diedne-Magic]]' }];
+		diedneCh.flaws = [{ ref: '[[Difficult-Spontaneous-Magic]]' }];
+		const diedneDerived = computeCharacterDerived(diedneCh, refs, {
+			linkedData: {},
+		});
+		const diedneStats = computeTeFoCastingStats(
+			'Creo',
+			'Ignem',
+			diedneDerived,
+			0,
+		);
+		expect(diedneStats.spontaneousNoFatigue).toBeNull();
+		// Diedne doubles lowest Art (10): floor((25 + 10) / 2) = 17
+		expect(diedneStats.spontaneousFatigueBase).toBe(17);
+
+		const weakCh = createDefaultCharacter({ name: 'Weak' });
+		weakCh.arts.Creo = { xp: 55 }; // 10
+		weakCh.arts.Ignem = { xp: 120 }; // 15
+		weakCh.flaws = [{ ref: '[[Weak-Spontaneous-Magic]]' }];
+		const weakDerived = computeCharacterDerived(weakCh, refs, {
+			linkedData: {},
+		});
+		const weakStats = computeTeFoCastingStats('Creo', 'Ignem', weakDerived, 0);
+		expect(weakStats.spontaneousNoFatigue).toBe(5);
+		expect(weakStats.spontaneousFatigueBase).toBeNull();
 	});
 
 	it('matches guideline notes by technique/form, arts code, or basename fallback', () => {

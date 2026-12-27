@@ -4,8 +4,13 @@ import {
 	parseGuidelineEntries,
 	type ParsedGuidelineDocument,
 } from '../../domain/character/spontaneous';
-import type { TeFoCastingStats } from '../../domain/character/tefo';
-import type { Realm } from '../../domain/shared/types';
+import type { DerivedCharacterSummary } from '../../domain/character/types';
+import type {
+	Form,
+	Realm,
+	RealmAlignment,
+	Technique,
+} from '../../domain/shared/types';
 import { openNoteLink } from '../../vault/link-actions';
 import { formatWikilink } from '../../vault/wikilink';
 import { SpontaneousSpellDesigner } from './SpontaneousSpellDesigner';
@@ -15,9 +20,13 @@ import { SpontaneousSpellDesigner } from './SpontaneousSpellDesigner';
  * Loads and parses the matching TeFo guideline note (if present) asynchronously.
  */
 export class SpontaneousSpellModal extends Modal {
-	private readonly stats: TeFoCastingStats;
+	private readonly technique: Technique;
+	private readonly form: Form;
+	private readonly derived: DerivedCharacterSummary;
 	private readonly auraRating: number;
 	private readonly auraType: Realm;
+	private readonly auraModifier: number;
+	private readonly realmAlignment: RealmAlignment;
 	private readonly guidelineFile: TFile | null;
 	private readonly sourcePath: string;
 	private guidelineDoc: ParsedGuidelineDocument | null = null;
@@ -26,16 +35,24 @@ export class SpontaneousSpellModal extends Modal {
 
 	constructor(
 		app: App,
-		stats: TeFoCastingStats,
+		technique: Technique,
+		form: Form,
+		derived: DerivedCharacterSummary,
 		auraRating: number,
 		auraType: Realm,
+		auraModifier: number,
+		realmAlignment: RealmAlignment,
 		guidelineFile: TFile | null,
 		sourcePath: string,
 	) {
 		super(app);
-		this.stats = stats;
+		this.technique = technique;
+		this.form = form;
+		this.derived = derived;
 		this.auraRating = auraRating;
 		this.auraType = auraType;
+		this.auraModifier = auraModifier;
+		this.realmAlignment = realmAlignment;
 		this.guidelineFile = guidelineFile;
 		this.sourcePath = sourcePath;
 	}
@@ -84,9 +101,13 @@ export class SpontaneousSpellModal extends Modal {
 		const file = this.guidelineFile;
 		render(
 			h(SpontaneousSpellDesigner, {
-				stats: this.stats,
+				technique: this.technique,
+				form: this.form,
+				derived: this.derived,
 				auraRating: this.auraRating,
 				auraType: this.auraType,
+				auraModifier: this.auraModifier,
+				realmAlignment: this.realmAlignment,
 				guidelineDoc: this.guidelineDoc,
 				isLoadingGuidelines: this.isLoadingGuidelines,
 				hasGuidelineFile: Boolean(file),
