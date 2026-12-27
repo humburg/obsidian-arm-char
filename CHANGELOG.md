@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/humburg/obsidian-arm-char/compare/0.2.0...0.3.0) (2026-12-27)
+
+
+### Features
+
+* Add MR overview feat: Allow for different aura types and realm alignments fix: Clean up Magic tab fix: Additional clean up of Character tab fix: incorrect file paths in bases imports ([fba0951](https://github.com/humburg/obsidian-arm-char/commit/fba0951f59c7cf555c301773a5ac2d63cc169286))
+
 ## [0.2.0](https://github.com/humburg/obsidian-arm-char/compare/0.1.0...0.2.0) (2026-12-26)
 
 
