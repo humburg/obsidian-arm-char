@@ -21,7 +21,7 @@ import {
 import type { SheetMode } from '../../settings/types';
 import { resolveLinkFile } from '../../vault/link-actions';
 import { GuidelineModal } from '../components/GuidelineModal';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { SpellPickerModal } from '../components/SpellPickerModal';
 import { SpontaneousSpellModal } from '../components/SpontaneousSpellModal';
 import { usePluginContext } from '../context/plugin-context';
 import { AuraControl } from './AuraControl';
@@ -95,15 +95,23 @@ export function SpellsTab({
 	};
 
 	const openAddSpell = () => {
-		new ReferencePickerModal(app, referenceIndex, 'spell', (item) => {
-			onChange({
-				...state,
-				spells: [
-					...state.spells,
-					{ ref: item.ref, masteryXp: 0, masteryAbilities: [] },
-				],
-			});
-		}).open();
+		new SpellPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onChange({
+					...state,
+					spells: [
+						...state.spells,
+						{ ref: item.ref, masteryXp: 0, masteryAbilities: [] },
+					],
+				});
+			},
+			{
+				technique: techFilter,
+				form: formFilter,
+			},
+		).open();
 	};
 
 	const resolveGuidelineFile = (
