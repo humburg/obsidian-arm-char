@@ -25,6 +25,32 @@ export type Form = (typeof FORMS)[number];
 
 export type Art = Technique | Form;
 
+export const TECHNIQUE_ABBREVIATIONS: Record<Technique, string> = {
+	Creo: 'Cr',
+	Intellego: 'In',
+	Muto: 'Mu',
+	Perdo: 'Pe',
+	Rego: 'Re',
+};
+
+export const FORM_ABBREVIATIONS: Record<Form, string> = {
+	Animal: 'An',
+	Aquam: 'Aq',
+	Auram: 'Au',
+	Corpus: 'Co',
+	Herbam: 'He',
+	Ignem: 'Ig',
+	Imaginem: 'Im',
+	Mentem: 'Me',
+	Terram: 'Te',
+	Vim: 'Vi',
+};
+
+/** Formats the standard 4-letter Ars Magica Technique/Form code (e.g. `CrIg`). */
+export function formatTeFoCode(technique: Technique, form: Form): string {
+	return `${TECHNIQUE_ABBREVIATIONS[technique]}${FORM_ABBREVIATIONS[form]}`;
+}
+
 export const CHARACTERISTIC_KEYS = [
 	'int',
 	'per',

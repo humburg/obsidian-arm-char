@@ -132,6 +132,7 @@ export interface ReferenceLookup {
 	listVirtues(): VirtueRef[];
 	listFlaws(): FlawRef[];
 	listSpells(): SpellRef[];
+	listGuidelines(): GuidelineRef[];
 	listArmor(): ArmorRef[];
 	listWeapons(kind?: WeaponKind): WeaponRef[];
 }

@@ -1,20 +1,30 @@
+import { TFile } from 'obsidian';
 import type { JSX } from 'preact';
-import { useState } from 'preact/hooks';
+import { useMemo, useState } from 'preact/hooks';
 import {
-	computeSpellCastingTotal,
-	formatSigned,
-} from '../../domain/character/rules';
+	findGuidelineForTeFo,
+	groupSpellsByForm,
+} from '../../domain/character/tefo';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
 	SpellEntry,
 } from '../../domain/character/types';
-import { FORMS, TECHNIQUES, type Realm } from '../../domain/shared/types';
+import {
+	FORMS,
+	TECHNIQUES,
+	type Form,
+	type Realm,
+	type Technique,
+} from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
+import { resolveLinkFile } from '../../vault/link-actions';
+import { GuidelineModal } from '../components/GuidelineModal';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
-import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 import { AuraControl } from './AuraControl';
+import { FormSpellGroup } from './FormSpellGroup';
+import { SpellCard } from './SpellCard';
 
 export interface SpellsTabProps {
 	state: CharacterData;
@@ -24,14 +34,17 @@ export interface SpellsTabProps {
 	auraRating: number;
 	auraType: Realm;
 	auraModifier: number;
+	hideEmptyTeFo: boolean;
 	onAuraRatingChange: (nextRating: number) => void;
 	onAuraTypeChange: (nextType: Realm) => void;
+	onHideEmptyTeFoChange: (nextHideEmpty: boolean) => void;
 	onChange: (nextState: CharacterData) => void;
 }
 
 /**
  * Tab 4 (mirrors Page 4 of the official sheet, shown for Magi):
- * Filterable grimoire with computed Casting Totals, R/D/T, Mastery XP & Abilities, and vault previews.
+ * Collapsible Form sections with per-Technique (TeFo) casting totals, spontaneous summaries,
+ * Guidelines viewer, and filterable grimoire cards.
  */
 export function SpellsTab({
 	state,
@@ -41,16 +54,27 @@ export function SpellsTab({
 	auraRating,
 	auraType,
 	auraModifier,
+	hideEmptyTeFo,
 	onAuraRatingChange,
 	onAuraTypeChange,
+	onHideEmptyTeFoChange,
 	onChange,
 }: SpellsTabProps): JSX.Element {
-	const { app, referenceIndex } = usePluginContext();
+	const { app, referenceIndex, indexVersion } = usePluginContext();
 	const isEdit = mode === 'edit';
 
 	const [query, setQuery] = useState('');
 	const [techFilter, setTechFilter] = useState('');
 	const [formFilter, setFormFilter] = useState('');
+	const [expandedOverrides, setExpandedOverrides] = useState<
+		Partial<Record<Form, boolean>>
+	>({});
+	const [unresolvedExpanded, setUnresolvedExpanded] = useState(true);
+
+	const guidelines = useMemo(() => {
+		void indexVersion;
+		return referenceIndex.listGuidelines();
+	}, [referenceIndex, indexVersion]);
 
 	const updateSpell = (index: number, patch: Partial<SpellEntry>) => {
 		onChange({
@@ -80,38 +104,45 @@ export function SpellsTab({
 		}).open();
 	};
 
-	const normalizedQuery = query.trim().toLowerCase();
-	const filteredSpells = derived.spells.filter((spell) => {
-		if (
-			techFilter &&
-			spell.technique.toLowerCase() !== techFilter.toLowerCase()
-		) {
-			return false;
-		}
-		if (formFilter && spell.form.toLowerCase() !== formFilter.toLowerCase()) {
-			return false;
-		}
-		if (normalizedQuery) {
-			const haystack = [
-				spell.displayName,
-				spell.arts,
-				spell.technique,
-				spell.form,
-				spell.notes ?? '',
-				spell.masteryAbilities.join(' '),
-			]
-				.join(' ')
-				.toLowerCase();
-			if (!haystack.includes(normalizedQuery)) {
-				return false;
+	const resolveGuidelineFile = (
+		technique: Technique,
+		form: Form,
+	): TFile | null => {
+		const matched = findGuidelineForTeFo(guidelines, technique, form);
+		if (matched) {
+			const abstractFile = app.vault.getAbstractFileByPath(matched.path);
+			if (abstractFile instanceof TFile) {
+				return abstractFile;
 			}
 		}
-		return true;
+		return resolveLinkFile(app, `${technique}-${form}-Guidelines`, sourcePath);
+	};
+
+	const openGuidelines = (
+		technique: Technique,
+		form: Form,
+		file: TFile | null,
+	) => {
+		new GuidelineModal(app, technique, form, file, sourcePath).open();
+	};
+
+	const normalizedQuery = query.trim().toLowerCase();
+	const grouped = groupSpellsByForm(derived, auraModifier, {
+		query,
+		techFilter,
+		formFilter,
+		hideEmpty: hideEmptyTeFo,
 	});
+
+	const hasAnyVisibleSection =
+		grouped.groups.length > 0 || grouped.unresolved.length > 0;
+	const staminaScore = derived.characteristics.sta.effectiveScore;
+	const artesLiberales = derived.hermetic.artesLiberales;
+	const philosophiae = derived.hermetic.philosophiae;
 
 	return (
 		<div class="arm-tab-stack">
-			<section class="arm-card">
+			<section class="arm-card arm-spells-toolbar-card">
 				<div class="arm-spells-toolbar">
 					<input
 						type="search"
@@ -152,6 +183,20 @@ export function SpellsTab({
 						))}
 					</select>
 
+					<label
+						class="arm-toggle-label"
+						title="Hide Form and Technique sections with no known spells"
+					>
+						<input
+							type="checkbox"
+							checked={hideEmptyTeFo}
+							onChange={(e) =>
+								onHideEmptyTeFoChange((e.target as HTMLInputElement).checked)
+							}
+						/>
+						<span>Hide empty</span>
+					</label>
+
 					<AuraControl
 						auraRating={auraRating}
 						auraType={auraType}
@@ -167,204 +212,111 @@ export function SpellsTab({
 						</button>
 					)}
 				</div>
-
-				{derived.spells.length === 0 ? (
-					<p class="arm-empty-hint">
-						No spells in grimoire yet
-						{isEdit ? '.' : '—switch to edit mode to add.'}
-					</p>
-				) : filteredSpells.length === 0 ? (
-					<p class="arm-empty-hint">No spells match the current filter.</p>
-				) : (
-					<div class="arm-spells-grid">
-						{filteredSpells.map((spell) => {
-							const castingTotal = computeSpellCastingTotal(
-								spell,
-								auraModifier,
-							);
-							const autoCast =
-								castingTotal !== null &&
-								spell.level !== null &&
-								castingTotal >= spell.level;
-							const artsDisplay =
-								spell.arts ||
-								[spell.technique, spell.form].filter(Boolean).join(' ');
-							const requisites = [
-								...spell.techniqueRequisites,
-								...spell.formRequisites,
-							];
-							const rdt = [spell.range, spell.duration, spell.target]
-								.filter(Boolean)
-								.join(' / ');
-
-							const rawBreakdown =
-								spell.techniqueScore !== null && spell.formScore !== null
-									? `Te ${spell.techniqueScore} + Fo ${spell.formScore} + Sta ${formatSigned(derived.characteristics.sta.effectiveScore)}${
-											spell.masteryScore > 0
-												? ` + Mastery ${spell.masteryScore}`
-												: ''
-										}${
-											spell.ritual
-												? ` + AL ${derived.hermetic.artesLiberales} + Phil ${derived.hermetic.philosophiae}`
-												: ''
-										}${
-											auraRating > 0
-												? ` + Aura ${formatSigned(auraModifier)} (${auraType} ${auraRating})`
-												: ''
-										}`
-									: 'Unresolved spell note';
-							const castingBreakdown =
-								spell.isDeficient &&
-								spell.techniqueScore !== null &&
-								spell.formScore !== null
-									? `(${rawBreakdown}) ÷ 2 (Deficient: ${spell.deficientArts.join(', ')})`
-									: rawBreakdown;
-
-							return (
-								<article key={`spell-${spell.index}`} class="arm-spell-card">
-									<div class="arm-spell-head">
-										<div class="arm-spell-title-wrap">
-											<VaultLink
-												linkRef={spell.ref}
-												sourcePath={sourcePath}
-												displayLabel={spell.displayName}
-												className="arm-spell-name"
-											/>
-											{spell.ritual && (
-												<span class="arm-pill arm-pill-major">Ritual</span>
-											)}
-											{spell.isDeficient && (
-												<span
-													class="arm-pill arm-pill-warn"
-													title={`Deficient ${spell.deficientArts.join(', ')}: casting total halved`}
-												>
-													Def (½)
-												</span>
-											)}
-										</div>
-										<div class="arm-spell-head-right">
-											{artsDisplay && (
-												<span class="arm-spell-tefo">
-													{artsDisplay}
-													{spell.level !== null ? ` ${spell.level}` : ''}
-												</span>
-											)}
-											<span
-												class={`arm-casting-badge ${autoCast ? 'is-ready' : ''}`}
-												title={castingBreakdown}
-											>
-												CT{' '}
-												{castingTotal !== null
-													? formatSigned(castingTotal)
-													: '—'}
-											</span>
-											{isEdit && (
-												<button
-													type="button"
-													class="arm-icon-btn arm-remove-btn"
-													aria-label={`Remove ${spell.displayName}`}
-													onClick={() => removeSpell(spell.index)}
-												>
-													×
-												</button>
-											)}
-										</div>
-									</div>
-
-									<div class="arm-spell-meta">
-										{rdt && <span class="arm-muted">{rdt}</span>}
-										{requisites.length > 0 && (
-											<span class="arm-muted">
-												Req: {requisites.join(', ')}
-											</span>
-										)}
-										{!isEdit && spell.masteryScore > 0 && (
-											<span
-												class="arm-pill arm-pill-subtle"
-												title={`${spell.masteryXp} XP (${spell.masteryXpToNext} to next)`}
-											>
-												Mastery {spell.masteryScore}
-											</span>
-										)}
-									</div>
-
-									{!isEdit && spell.masteryAbilities.length > 0 && (
-										<div class="arm-mastery-chips">
-											{spell.masteryAbilities.map((ab) => (
-												<span key={ab} class="arm-tag-mini">
-													{ab}
-												</span>
-											))}
-										</div>
-									)}
-
-									{isEdit ? (
-										<div class="arm-spell-edit">
-											<label class="arm-inline-field">
-												<span class="arm-label">
-													Mastery XP (Score {spell.masteryScore})
-												</span>
-												<input
-													type="number"
-													min={0}
-													class="arm-num-input"
-													value={spell.masteryXp}
-													onInput={(e) =>
-														updateSpell(spell.index, {
-															masteryXp: Math.max(
-																0,
-																Number((e.target as HTMLInputElement).value) ||
-																	0,
-															),
-														})
-													}
-												/>
-											</label>
-											<label class="arm-inline-field">
-												<span class="arm-label">
-													Mastery abilities (comma-separated)
-												</span>
-												<input
-													type="text"
-													value={spell.masteryAbilities.join(', ')}
-													placeholder="e.g. Fast Casting, Still Casting"
-													onInput={(e) => {
-														const raw = (e.target as HTMLInputElement).value;
-														const parts = raw
-															.split(',')
-															.map((s) => s.trim())
-															.filter(Boolean);
-														updateSpell(spell.index, {
-															masteryAbilities: parts,
-														});
-													}}
-												/>
-											</label>
-											<label class="arm-inline-field arm-span-full">
-												<span class="arm-label">Notes</span>
-												<input
-													type="text"
-													value={spell.notes ?? ''}
-													placeholder="Optional casting notes"
-													onInput={(e) =>
-														updateSpell(spell.index, {
-															notes:
-																(e.target as HTMLInputElement).value ||
-																undefined,
-														})
-													}
-												/>
-											</label>
-										</div>
-									) : (
-										spell.notes && <p class="arm-item-note">{spell.notes}</p>
-									)}
-								</article>
-							);
-						})}
-					</div>
-				)}
 			</section>
+
+			{!hasAnyVisibleSection ? (
+				<section class="arm-card">
+					{hideEmptyTeFo && derived.spells.length === 0 ? (
+						<p class="arm-empty-hint">
+							No spells in grimoire yet
+							{isEdit ? '.' : '—switch to edit mode to add.'} Uncheck Hide
+							empty to view all Form and Technique combinations and guidelines.
+						</p>
+					) : hideEmptyTeFo ? (
+						<p class="arm-empty-hint">No spells match the current filter.</p>
+					) : (
+						<p class="arm-empty-hint">
+							No Form or Technique sections match the current filter.
+						</p>
+					)}
+				</section>
+			) : (
+				<>
+					{grouped.groups.map((group) => {
+						const defaultExpanded =
+							group.totalSpells > 0 ||
+							Boolean(formFilter) ||
+							Boolean(normalizedQuery);
+						const isExpanded = expandedOverrides[group.form] ?? defaultExpanded;
+
+						return (
+							<FormSpellGroup
+								key={group.form}
+								group={group}
+								isExpanded={isExpanded}
+								onToggleExpand={() =>
+									setExpandedOverrides((prev) => ({
+										...prev,
+										[group.form]: !isExpanded,
+									}))
+								}
+								resolveGuidelineFile={resolveGuidelineFile}
+								onOpenGuidelines={openGuidelines}
+								staminaScore={staminaScore}
+								artesLiberales={artesLiberales}
+								philosophiae={philosophiae}
+								auraRating={auraRating}
+								auraType={auraType}
+								auraModifier={auraModifier}
+								isEdit={isEdit}
+								sourcePath={sourcePath}
+								onUpdateSpell={updateSpell}
+								onRemoveSpell={removeSpell}
+							/>
+						);
+					})}
+
+					{grouped.unresolved.length > 0 && (
+						<section
+							class={`arm-card arm-form-group-card ${unresolvedExpanded ? 'is-expanded' : 'is-collapsed'}`}
+						>
+							<h2 class="arm-form-group-heading">
+								<button
+									type="button"
+									class="arm-form-group-toggle"
+									aria-expanded={unresolvedExpanded}
+									onClick={() => setUnresolvedExpanded((prev) => !prev)}
+								>
+									<span class="arm-form-group-title-wrap">
+										<span class="arm-form-group-chevron" aria-hidden="true">
+											{unresolvedExpanded ? '▾' : '▸'}
+										</span>
+										<span class="arm-section-title">Other / unresolved</span>
+									</span>
+									<span class="arm-section-meta">
+										{grouped.unresolved.length === 1
+											? '1 spell'
+											: `${grouped.unresolved.length} spells`}
+									</span>
+								</button>
+							</h2>
+
+							{unresolvedExpanded && (
+								<div class="arm-form-group-body">
+									<div class="arm-spells-grid">
+										{grouped.unresolved.map((spell) => (
+											<SpellCard
+												key={`spell-${spell.index}`}
+												spell={spell}
+												staminaScore={staminaScore}
+												artesLiberales={artesLiberales}
+												philosophiae={philosophiae}
+												auraRating={auraRating}
+												auraType={auraType}
+												auraModifier={auraModifier}
+												isEdit={isEdit}
+												sourcePath={sourcePath}
+												onUpdate={updateSpell}
+												onRemove={removeSpell}
+											/>
+										))}
+									</div>
+								</div>
+							)}
+						</section>
+					)}
+				</>
+			)}
 		</div>
 	);
 }

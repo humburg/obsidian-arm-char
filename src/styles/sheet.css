@@ -856,14 +856,202 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--size-4-2, 8px);
-	margin-bottom: var(--size-4-3, 12px);
-	padding-bottom: var(--size-4-2, 8px);
-	border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.arm-toggle-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: var(--font-ui-small, 0.88em);
+	color: var(--text-normal);
+	cursor: pointer;
+	user-select: none;
+	white-space: nowrap;
+}
+
+.arm-toggle-label input[type='checkbox'] {
+	margin: 0;
+	cursor: pointer;
 }
 
 .arm-search-input {
 	flex: 1 1 180px;
 	min-width: 150px;
+}
+
+.arm-form-group-card {
+	padding: 0;
+	overflow: hidden;
+}
+
+.arm-form-group-heading {
+	margin: 0;
+	font-size: inherit;
+	font-weight: inherit;
+}
+
+.arm-form-group-toggle {
+	appearance: none;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	width: 100%;
+	height: auto;
+	padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+	background: transparent;
+	border: none;
+	border-radius: 0;
+	box-shadow: none;
+	color: var(--text-normal);
+	text-align: left;
+	cursor: pointer;
+	flex-wrap: wrap;
+}
+
+.arm-form-group-toggle:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.arm-form-group-title-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
+.arm-form-group-chevron {
+	display: inline-block;
+	width: 14px;
+	color: var(--text-muted);
+	font-size: 0.9em;
+	text-align: center;
+}
+
+.arm-form-group-body {
+	padding: var(--size-4-2, 8px) var(--size-4-3, 12px) var(--size-4-3, 12px);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.arm-tefo-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2, 8px);
+}
+
+.arm-tefo-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2, 8px);
+	padding: 7px 10px;
+	background-color: color-mix(in srgb, var(--background-primary) 55%, var(--background-secondary));
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+}
+
+.arm-tefo-section.is-empty {
+	padding: 6px 10px;
+}
+
+.arm-tefo-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
+.arm-tefo-title-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.arm-tefo-name {
+	margin: 0;
+	font-size: var(--font-ui-small, 0.94em);
+	font-weight: var(--font-semibold, 600);
+	color: var(--text-normal);
+}
+
+.arm-tefo-code {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.76em;
+	font-weight: var(--font-semibold, 600);
+	color: var(--text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
+.arm-tefo-meta {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.arm-tefo-spont-badge {
+	display: inline-flex;
+	align-items: center;
+	padding: 2px 6px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.78em;
+	font-weight: var(--font-medium, 500);
+	color: var(--text-muted);
+}
+
+.arm-tefo-guidelines-btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.arm-tefo-body {
+	padding-top: 2px;
+}
+
+/* Guidelines Modal */
+.arm-guideline-modal {
+	width: min(680px, 92vw);
+}
+
+.arm-guideline-modal-header {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	padding-bottom: var(--size-4-2, 8px);
+	margin-bottom: var(--size-4-3, 12px);
+	border-bottom: 1px solid var(--background-modifier-border);
+	flex-wrap: wrap;
+}
+
+.arm-guideline-modal-title-wrap {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
+.arm-guideline-modal-body {
+	max-height: min(68vh, 560px);
+	overflow-y: auto;
+	padding-right: 4px;
+	user-select: text;
+}
+
+.arm-guideline-modal-body > :first-child {
+	margin-top: 0;
+}
+
+.arm-guideline-modal-body > :last-child {
+	margin-bottom: 0;
 }
 
 .arm-spells-grid {

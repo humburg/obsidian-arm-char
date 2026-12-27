@@ -35,6 +35,7 @@ function createAbilityLookup(abilities: AbilityRef[]): ReferenceLookup {
 		listVirtues: () => [],
 		listFlaws: () => [],
 		listSpells: () => [],
+		listGuidelines: () => [],
 		listArmor: () => [],
 		listWeapons: () => [],
 	};

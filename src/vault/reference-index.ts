@@ -188,6 +188,10 @@ export class ReferenceIndex implements ReferenceLookup {
 		return this.listCategory<SpellRef>('spell');
 	}
 
+	listGuidelines(): GuidelineRef[] {
+		return this.listCategory<GuidelineRef>('guideline');
+	}
+
 	listArmor(): ArmorRef[] {
 		return this.listCategory<ArmorRef>('armor');
 	}

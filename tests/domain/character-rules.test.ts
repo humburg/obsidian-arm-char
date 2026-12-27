@@ -54,6 +54,7 @@ function createMockRefs(fixtures: {
 		listVirtues: () => fixtures.virtues ?? [],
 		listFlaws: () => fixtures.flaws ?? [],
 		listSpells: () => fixtures.spells ?? [],
+		listGuidelines: () => [],
 		listArmor: () => fixtures.armor ?? [],
 		listWeapons: () => fixtures.weapons ?? [],
 	};

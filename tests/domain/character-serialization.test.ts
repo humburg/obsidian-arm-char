@@ -23,6 +23,7 @@ const EMPTY_REFS: ReferenceLookup = {
 	listVirtues: () => [],
 	listFlaws: () => [],
 	listSpells: () => [],
+	listGuidelines: () => [],
 	listArmor: () => [],
 	listWeapons: () => [],
 };
