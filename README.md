@@ -91,13 +91,13 @@ You can download the Open License Ars Magica compendium notes directly into your
 
 You can switch between the interactive sheet view and the underlying Markdown note at any time using the **Open as Markdown** / **Open as Ars Magica sheet** view header button or the **Toggle Ars Magica sheet view** command. Freeform prose outside the `arm-data` block is preserved byte-for-byte when saving changes from the sheet.
 
-#### Sheet layout & calculations
+#### Sheet layout & calculations 
 
-The character sheet uses a persistent header (name, type, House, Covenant/Laboratory links, Age, Size, Confidence, Soak, Warping, Decrepitude, and active wound/fatigue penalties) paired with tabbed sections modeled on the official Ars Magica 5th Edition sheet:
+The character sheet uses a persistent header (name, type, House, Covenant, Laboratory, Saga, Player, Age, Size, Confidence, Soak, Warping, Decrepitude, and active wound/fatigue penalties) paired with tabbed sections modeled on the official Ars Magica 5th Edition sheet:
 
 - **Character**: Characteristics (with optional descriptions and aging points), Abilities (scores computed from the 5× XP pyramid with specialty suggestions), Virtues & flaws (with point totals and automatic **Affinity** and **Puissant** bonuses), Decrepitude & warping, and optional Identity & background details.
 - **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.
-- **Magic** *(Magus only)*: Hermetic background, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
+- **Magic** *(Magus only)*: Magic resistance breakdown, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
 - **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire displaying Arts & Level, R/D/T, Requisites, Mastery score & abilities, and live Casting Totals (including a transient session **Aura** control shared with the **Magic** tab).
 
 #### Play mode vs. edit mode

@@ -6,8 +6,10 @@ import type { ReferenceLookup } from '../../vault/reference-types';
 import {
 	CHARACTERISTIC_KEYS,
 	CHARACTER_TYPES,
+	REALM_ALIGNMENTS,
 	SEASONS,
 	type CharacterType,
+	type RealmAlignment,
 	type Season,
 } from '../shared/types';
 import { createDefaultCharacter } from './defaults';
@@ -68,6 +70,20 @@ function readSeason(value: unknown): Season {
 		return value as Season;
 	}
 	return 'Spring';
+}
+
+function readRealmAlignment(
+	value: unknown,
+	fallback: RealmAlignment,
+): RealmAlignment {
+	if (typeof value === 'string') {
+		const lower = value.trim().toLowerCase();
+		const matched = REALM_ALIGNMENTS.find((r) => r.toLowerCase() === lower);
+		if (matched) {
+			return matched;
+		}
+	}
+	return fallback;
 }
 
 function readVirtueFlawList(value: unknown): VirtueFlawEntry[] {
@@ -253,6 +269,10 @@ export function deserializeCharacter(
 		birthName: readOptStr(identity['birth_name']),
 		origin: readOptStr(identity['origin']),
 		religion: readOptStr(identity['religion']),
+		realmAlignment: readRealmAlignment(
+			identity['realm_alignment'],
+			base.identity.realmAlignment,
+		),
 		title: readOptStr(identity['title']),
 		appearance: readOptStr(identity['appearance']),
 		domusMagna: readOptStr(identity['domus_magna']),
@@ -365,6 +385,7 @@ export function serializeCharacter(
 		gender: state.identity.gender,
 		parens: state.identity.parens,
 		sigil: state.identity.sigil,
+		realm_alignment: state.identity.realmAlignment,
 	};
 	if (state.identity.bornYear !== undefined) {
 		identity['born_year'] = state.identity.bornYear;

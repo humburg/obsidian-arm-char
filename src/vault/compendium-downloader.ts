@@ -1,4 +1,11 @@
 import { unzipSync } from 'fflate';
+import {
+	normalizeRelativeFolder,
+	rewriteBaseFilterPaths,
+	rewriteMarkdownBaseBlocks,
+} from './base-file-rewriter';
+
+export { rewriteBaseFilterPaths, rewriteMarkdownBaseBlocks };
 
 export const COMPENDIUM_REPO = 'humburg/obsidian-ars-magica';
 export const COMPENDIUM_REPO_URL = `https://github.com/${COMPENDIUM_REPO}`;
@@ -113,10 +120,6 @@ const TEXT_FILE_EXTENSIONS = new Set([
 ]);
 
 const utf8Decoder = new TextDecoder('utf-8');
-
-function normalizeRelativeFolder(folder: string): string {
-	return folder.replace(/\\/g, '/').replace(/^\/+|\/+$/g, '').trim();
-}
 
 function getFileExtension(path: string): string {
 	const lastSlash = path.lastIndexOf('/');
@@ -359,43 +362,6 @@ export function extractCompendiumZip(
 	);
 }
 
-function escapeQuotedValue(value: string, quote: string): string {
-	const escapedBackslashes = value.replace(/\\/g, '\\\\');
-	if (quote === '"') {
-		return escapedBackslashes.replace(/"/g, '\\"');
-	}
-	return escapedBackslashes.replace(/'/g, "\\'");
-}
-
-/**
- * Rewrites `file.inFolder("...")` filters inside Obsidian `.base` files so they resolve
- * relative to `targetFolder` when the compendium is installed into a vault subfolder.
- */
-export function rewriteBaseFilterPaths(
-	content: string,
-	targetFolder: string,
-): string {
-	const normTarget = normalizeRelativeFolder(targetFolder);
-	if (!normTarget) {
-		return content;
-	}
-
-	return content.replace(
-		/file\.inFolder\(\s*(["'])([^"']*)\1\s*\)/g,
-		(_match, quote: string, rawFolder: string) => {
-			const cleanInner = normalizeRelativeFolder(rawFolder);
-			if (
-				cleanInner === normTarget ||
-				cleanInner.startsWith(`${normTarget}/`)
-			) {
-				return `file.inFolder(${quote}${escapeQuotedValue(cleanInner, quote)}${quote})`;
-			}
-			const combined = cleanInner ? `${normTarget}/${cleanInner}` : normTarget;
-			return `file.inFolder(${quote}${escapeQuotedValue(combined, quote)}${quote})`;
-		},
-	);
-}
-
 function getParentFolder(filePath: string): string {
 	const lastSlash = filePath.lastIndexOf('/');
 	return lastSlash > 0 ? filePath.slice(0, lastSlash) : '';
@@ -541,10 +507,14 @@ export async function downloadCompendiumNotes(
 			let textContent: string | null = null;
 			if (isText) {
 				const decoded = utf8Decoder.decode(entry.bytes);
-				textContent =
-					getFileExtension(entry.relativePath) === '.base'
-						? rewriteBaseFilterPaths(decoded, targetFolder)
-						: decoded;
+				const ext = getFileExtension(entry.relativePath);
+				if (ext === '.base') {
+					textContent = rewriteBaseFilterPaths(decoded, targetFolder);
+				} else if (ext === '.md') {
+					textContent = rewriteMarkdownBaseBlocks(decoded, targetFolder);
+				} else {
+					textContent = decoded;
+				}
 			}
 
 			if (exists) {

@@ -9,7 +9,10 @@ import type {
 	CharacterIdentity,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
-import type { CharacteristicKey } from '../../domain/shared/types';
+import {
+	REALM_ALIGNMENTS,
+	type CharacteristicKey,
+} from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
@@ -30,6 +33,7 @@ interface BioFieldSpec {
 	placeholder?: string;
 	isLink?: boolean;
 	isNumber?: boolean;
+	options?: readonly string[];
 	magusOnly?: boolean;
 }
 
@@ -39,14 +43,23 @@ const BIO_FIELDS: readonly BioFieldSpec[] = [
 	{ key: 'gender', label: 'Gender' },
 	{ key: 'origin', label: 'Origin / nationality', placeholder: 'e.g. Normandy' },
 	{ key: 'religion', label: 'Religion', placeholder: 'e.g. Christian' },
+	{
+		key: 'realmAlignment',
+		label: 'Realm alignment',
+		options: REALM_ALIGNMENTS,
+	},
 	{ key: 'title', label: 'Title / profession' },
 	{
 		key: 'appearance',
 		label: 'Appearance',
 		placeholder: 'Height, weight, hair, eyes, handedness',
 	},
-	{ key: 'player', label: 'Player' },
-	{ key: 'saga', label: 'Saga' },
+	{
+		key: 'sigil',
+		label: "Wizard's sigil",
+		placeholder: 'Signature sensory effect',
+		magusOnly: true,
+	},
 	{
 		key: 'parens',
 		label: 'Parens',
@@ -55,9 +68,10 @@ const BIO_FIELDS: readonly BioFieldSpec[] = [
 		magusOnly: true,
 	},
 	{
-		key: 'sigil',
-		label: "Wizard's sigil",
-		placeholder: 'Signature sensory effect',
+		key: 'covenantOfApprenticeship',
+		label: 'Covenant of apprenticeship',
+		placeholder: "[[Parens' Covenant]]",
+		isLink: true,
 		magusOnly: true,
 	},
 ];
@@ -451,7 +465,25 @@ export function CharacterTab({
 									<div key={spec.key} class="arm-field">
 										<span class="arm-label">{spec.label}</span>
 										{isEdit ? (
-											spec.isNumber ? (
+											spec.options ? (
+												<select
+													class="arm-inline-select"
+													aria-label={spec.label}
+													value={strVal}
+													onChange={(e) => {
+														const val = (e.target as HTMLSelectElement).value;
+														updateIdentity({
+															[spec.key]: val,
+														});
+													}}
+												>
+													{spec.options.map((opt) => (
+														<option key={opt} value={opt}>
+															{opt}
+														</option>
+													))}
+												</select>
+											) : spec.isNumber ? (
 												<input
 													type="number"
 													value={rawVal ?? ''}

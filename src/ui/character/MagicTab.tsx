@@ -2,20 +2,29 @@ import type { JSX } from 'preact';
 import { formatSigned } from '../../domain/character/rules';
 import type {
 	CharacterData,
-	CharacterIdentity,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
-import { FORMS, TECHNIQUES, type Art } from '../../domain/shared/types';
+import {
+	FORMS,
+	TECHNIQUES,
+	type Art,
+	type Realm,
+} from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { VaultLink } from '../components/VaultLink';
+import { AuraControl } from './AuraControl';
+import { MagicResistanceSection } from './MagicResistanceSection';
 
 export interface MagicTabProps {
 	state: CharacterData;
 	derived: DerivedCharacterSummary;
 	mode: SheetMode;
 	sourcePath: string;
-	aura: number;
-	onAuraChange: (nextAura: number) => void;
+	auraRating: number;
+	auraType: Realm;
+	auraModifier: number;
+	onAuraRatingChange: (nextRating: number) => void;
+	onAuraTypeChange: (nextType: Realm) => void;
 	onChange: (nextState: CharacterData) => void;
 }
 
@@ -24,15 +33,18 @@ const FORMS_COL_2 = FORMS.slice(5, 10);
 
 /**
  * Tab 3 (mirrors Page 3 of the official sheet, shown for Magi):
- * Hermetic identity, 3-column Magical Arts, Base Casting & Hermetic Totals, Lab & Longevity.
+ * Magic Resistance, 3-column Magical Arts, Base Casting & Hermetic Totals, Lab & Longevity.
  */
 export function MagicTab({
 	state,
 	derived,
 	mode,
 	sourcePath,
-	aura,
-	onAuraChange,
+	auraRating,
+	auraType,
+	auraModifier,
+	onAuraRatingChange,
+	onAuraTypeChange,
 	onChange,
 }: MagicTabProps): JSX.Element {
 	const isEdit = mode === 'edit';
@@ -43,16 +55,6 @@ export function MagicTab({
 			arts: {
 				...state.arts,
 				[art]: { xp: Math.max(0, xp) },
-			},
-		});
-	};
-
-	const updateIdentity = (patch: Partial<CharacterIdentity>) => {
-		onChange({
-			...state,
-			identity: {
-				...state.identity,
-				...patch,
 			},
 		});
 	};
@@ -163,50 +165,6 @@ export function MagicTab({
 		</div>
 	);
 
-	const hermeticItems: {
-		key: string;
-		label: string;
-		value: string;
-		isLink?: boolean;
-		onEdit: (val: string) => void;
-		placeholder?: string;
-	}[] = [
-		{
-			key: 'sigil',
-			label: "Wizard's sigil",
-			value: state.identity.sigil,
-			placeholder: 'Signature sensory effect',
-			onEdit: (val) => updateIdentity({ sigil: val }),
-		},
-		{
-			key: 'parens',
-			label: 'Parens',
-			value: state.identity.parens,
-			isLink: true,
-			placeholder: '[[Parens]]',
-			onEdit: (val) => updateIdentity({ parens: val }),
-		},
-		{
-			key: 'domusMagna',
-			label: 'Domus Magna',
-			value: state.identity.domusMagna ?? '',
-			placeholder: 'Optional',
-			onEdit: (val) => updateIdentity({ domusMagna: val || undefined }),
-		},
-		{
-			key: 'covenantOfApprenticeship',
-			label: 'Covenant of apprenticeship',
-			value: state.identity.covenantOfApprenticeship ?? '',
-			placeholder: 'Optional',
-			onEdit: (val) =>
-				updateIdentity({ covenantOfApprenticeship: val || undefined }),
-		},
-	];
-
-	const visibleHermeticItems = isEdit
-		? hermeticItems
-		: hermeticItems.filter((item) => item.value.trim().length > 0);
-
 	const showLongevityMod =
 		isEdit || state.status.longevityRitualModifier !== undefined;
 	const showTwilightScars =
@@ -221,32 +179,7 @@ export function MagicTab({
 
 	return (
 		<div class="arm-tab-stack">
-			{visibleHermeticItems.length > 0 && (
-				<section class="arm-card">
-					<h2 class="arm-section-title">Hermetic background</h2>
-					<div class="arm-bio-grid">
-						{visibleHermeticItems.map((item) => (
-							<div key={item.key} class="arm-field">
-								<span class="arm-label">{item.label}</span>
-								{isEdit ? (
-									<input
-										type="text"
-										value={item.value}
-										placeholder={item.placeholder}
-										onInput={(e) =>
-											item.onEdit((e.target as HTMLInputElement).value)
-										}
-									/>
-								) : item.isLink ? (
-									<VaultLink linkRef={item.value} sourcePath={sourcePath} />
-								) : (
-									<span class="arm-field-value">{item.value}</span>
-								)}
-							</div>
-						))}
-					</div>
-				</section>
-			)}
+			<MagicResistanceSection magicResistance={derived.magicResistance} />
 
 			<section class="arm-card">
 				<h2 class="arm-section-title">Magical arts</h2>
@@ -261,39 +194,25 @@ export function MagicTab({
 				<section class="arm-card">
 					<div class="arm-section-header">
 						<h2 class="arm-section-title">Base casting totals</h2>
-						<div class="arm-aura-control" title="Session Magic Aura (not saved)">
-							<span class="arm-label">Aura</span>
-							<button
-								type="button"
-								class="arm-icon-btn"
-								aria-label="Decrease session aura"
-								onClick={() => onAuraChange(Math.max(-10, aura - 1))}
-							>
-								−
-							</button>
-							<span class="arm-tabular arm-aura-val">
-								{formatSigned(aura)}
-							</span>
-							<button
-								type="button"
-								class="arm-icon-btn"
-								aria-label="Increase session aura"
-								onClick={() => onAuraChange(Math.min(10, aura + 1))}
-							>
-								+
-							</button>
-						</div>
+						<AuraControl
+							auraRating={auraRating}
+							auraType={auraType}
+							realmAlignment={state.identity.realmAlignment}
+							auraModifier={auraModifier}
+							onAuraRatingChange={onAuraRatingChange}
+							onAuraTypeChange={onAuraTypeChange}
+						/>
 					</div>
 
 					<ul class="arm-formula-list">
 						<li>
 							<strong>Formulaic:</strong> Te + Fo + Sta ({formatSigned(sta)}) +
-							Aura ({formatSigned(aura)}) + die
+							Aura ({formatSigned(auraModifier)}) + die
 						</li>
 						<li>
 							<strong>Ritual:</strong> Te + Fo + Sta ({formatSigned(sta)}) +
-							Aura ({formatSigned(aura)}) + AL ({h.artesLiberales}) + Phil (
-							{h.philosophiae}) + die
+							Aura ({formatSigned(auraModifier)}) + AL ({h.artesLiberales}) +
+							Phil ({h.philosophiae}) + die
 						</li>
 						<li>
 							<strong>Spontaneous (fatigue):</strong> (Te + Fo + Sta + Aura +
@@ -358,16 +277,6 @@ export function MagicTab({
 
 						<div class="arm-total-row">
 							<div>
-								<div class="arm-total-name">Magic resistance</div>
-								<div class="arm-tiny arm-muted">
-									Parma Magica ({h.parmaMagica}) × 5 (+ Form)
-								</div>
-							</div>
-							<span class="arm-score-badge">{h.magicResistance}</span>
-						</div>
-
-						<div class="arm-total-row">
-							<div>
 								<div class="arm-total-name">Multiple casting</div>
 								<div class="arm-tiny arm-muted">
 									Int ({formatSigned(int)}) + Finesse ({h.finesse}) + stress die
@@ -389,11 +298,11 @@ export function MagicTab({
 								<div class="arm-total-name">Basic lab total</div>
 								<div class="arm-tiny arm-muted">
 									Int ({formatSigned(int)}) + Magic Theory ({h.magicTheory}) +
-									Aura ({formatSigned(aura)}) + Te + Fo
+									Aura ({formatSigned(auraModifier)}) + Te + Fo
 								</div>
 							</div>
 							<span class="arm-score-badge">
-								{formatSigned(h.basicLabTotal + aura)}
+								{formatSigned(h.basicLabTotal + auraModifier)}
 							</span>
 						</div>
 						{state.laboratory.trim() && (

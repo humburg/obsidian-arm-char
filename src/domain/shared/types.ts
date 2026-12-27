@@ -63,5 +63,13 @@ export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
 
 export type Season = (typeof SEASONS)[number];
 
+export const REALMS = ['Magic', 'Faerie', 'Divine', 'Infernal'] as const;
+
+export type Realm = (typeof REALMS)[number];
+
+export const REALM_ALIGNMENTS = ['Mundane', ...REALMS] as const;
+
+export type RealmAlignment = (typeof REALM_ALIGNMENTS)[number];
+
 /** Wikilink string referencing another Obsidian note, e.g. `[[Ball-of-Abysmal-Flame]]`. */
 export type LinkRef = string;

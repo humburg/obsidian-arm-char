@@ -2,7 +2,9 @@ import type {
 	Art,
 	CharacterType,
 	CharacteristicKey,
+	Form,
 	LinkRef,
+	RealmAlignment,
 	Season,
 } from '../shared/types';
 import type {
@@ -89,10 +91,11 @@ export interface CharacterIdentity {
 	birthName?: string;
 	origin?: string;
 	religion?: string;
+	realmAlignment: RealmAlignment;
 	title?: string;
 	appearance?: string;
 	domusMagna?: string;
-	covenantOfApprenticeship?: string;
+	covenantOfApprenticeship?: LinkRef;
 }
 
 export interface CharacterEquipment {
@@ -289,6 +292,22 @@ export interface DerivedHermeticTotals {
 	basicLabTotal: number;
 }
 
+export interface DerivedFormResistance {
+	form: Form;
+	formScore: number;
+	parmaResistance: number;
+	specialtyBonus: number;
+	total: number;
+}
+
+export interface DerivedMagicResistance {
+	parmaScore: number;
+	parmaBase: number;
+	parmaSpecialty?: string;
+	parmaSpecialtyForm: Form | null;
+	forms: Record<Form, DerivedFormResistance>;
+}
+
 export interface DerivedSpell {
 	index: number;
 	ref: LinkRef;
@@ -336,5 +355,6 @@ export interface DerivedCharacterSummary {
 	weapons: DerivedWeaponItem[];
 	combat: DerivedCombatSummary;
 	hermetic: DerivedHermeticTotals;
+	magicResistance: DerivedMagicResistance;
 	spells: DerivedSpell[];
 }

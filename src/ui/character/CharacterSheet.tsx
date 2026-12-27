@@ -1,10 +1,12 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import type { EntitySheetProps } from '../../core/entity-types';
+import { computeAuraModifier } from '../../domain/character/rules';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
+import type { Realm } from '../../domain/shared/types';
 import { CharacterHeader } from './CharacterHeader';
 import { CharacterTab } from './CharacterTab';
 import { CombatSocialTab } from './CombatSocialTab';
@@ -39,8 +41,14 @@ export function CharacterSheet({
 }: EntitySheetProps<CharacterData, DerivedCharacterSummary>): JSX.Element {
 	const [activeTab, setActiveTab] = useState<CharacterSheetTabId>('character');
 	const [sessionAura, setSessionAura] = useState<number>(0);
+	const [sessionAuraType, setSessionAuraType] = useState<Realm>('Magic');
 
 	const isMagus = state.characterType === 'Magus';
+	const auraModifier = computeAuraModifier(
+		sessionAura,
+		sessionAuraType,
+		state.identity.realmAlignment,
+	);
 
 	useEffect(() => {
 		if (!isMagus && (activeTab === 'magic' || activeTab === 'spells')) {
@@ -114,8 +122,11 @@ export function CharacterSheet({
 						derived={derived}
 						mode={mode}
 						sourcePath={sourcePath}
-						aura={sessionAura}
-						onAuraChange={setSessionAura}
+						auraRating={sessionAura}
+						auraType={sessionAuraType}
+						auraModifier={auraModifier}
+						onAuraRatingChange={setSessionAura}
+						onAuraTypeChange={setSessionAuraType}
 						onChange={onChange}
 					/>
 				)}
@@ -125,8 +136,11 @@ export function CharacterSheet({
 						derived={derived}
 						mode={mode}
 						sourcePath={sourcePath}
-						aura={sessionAura}
-						onAuraChange={setSessionAura}
+						auraRating={sessionAura}
+						auraType={sessionAuraType}
+						auraModifier={auraModifier}
+						onAuraRatingChange={setSessionAura}
+						onAuraTypeChange={setSessionAuraType}
 						onChange={onChange}
 					/>
 				)}
