@@ -1,6 +1,9 @@
 import type { TFile } from 'obsidian';
 import type { JSX } from 'preact';
-import type { TeFoFormGroup } from '../../domain/character/tefo';
+import type {
+	TeFoCastingStats,
+	TeFoFormGroup,
+} from '../../domain/character/tefo';
 import type { SpellEntry } from '../../domain/character/types';
 import type { Form, Realm, Technique } from '../../domain/shared/types';
 import { TeFoSubsection } from './TeFoSubsection';
@@ -15,6 +18,7 @@ export interface FormSpellGroupProps {
 		form: Form,
 		file: TFile | null,
 	) => void;
+	onOpenSpontaneous: (stats: TeFoCastingStats, file: TFile | null) => void;
 	staminaScore: number;
 	artesLiberales: number;
 	philosophiae: number;
@@ -37,6 +41,7 @@ export function FormSpellGroup({
 	onToggleExpand,
 	resolveGuidelineFile,
 	onOpenGuidelines,
+	onOpenSpontaneous,
 	staminaScore,
 	artesLiberales,
 	philosophiae,
@@ -106,6 +111,7 @@ export function FormSpellGroup({
 									section.stats.form,
 								)}
 								onOpenGuidelines={onOpenGuidelines}
+								onOpenSpontaneous={onOpenSpontaneous}
 								onUpdateSpell={onUpdateSpell}
 								onRemoveSpell={onRemoveSpell}
 							/>

@@ -4,6 +4,7 @@ import { useMemo, useState } from 'preact/hooks';
 import {
 	findGuidelineForTeFo,
 	groupSpellsByForm,
+	type TeFoCastingStats,
 } from '../../domain/character/tefo';
 import type {
 	CharacterData,
@@ -21,6 +22,7 @@ import type { SheetMode } from '../../settings/types';
 import { resolveLinkFile } from '../../vault/link-actions';
 import { GuidelineModal } from '../components/GuidelineModal';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { SpontaneousSpellModal } from '../components/SpontaneousSpellModal';
 import { usePluginContext } from '../context/plugin-context';
 import { AuraControl } from './AuraControl';
 import { FormSpellGroup } from './FormSpellGroup';
@@ -124,6 +126,17 @@ export function SpellsTab({
 		file: TFile | null,
 	) => {
 		new GuidelineModal(app, technique, form, file, sourcePath).open();
+	};
+
+	const openSpontaneous = (stats: TeFoCastingStats, file: TFile | null) => {
+		new SpontaneousSpellModal(
+			app,
+			stats,
+			auraRating,
+			auraType,
+			file,
+			sourcePath,
+		).open();
 	};
 
 	const normalizedQuery = query.trim().toLowerCase();
@@ -252,6 +265,7 @@ export function SpellsTab({
 								}
 								resolveGuidelineFile={resolveGuidelineFile}
 								onOpenGuidelines={openGuidelines}
+								onOpenSpontaneous={openSpontaneous}
 								staminaScore={staminaScore}
 								artesLiberales={artesLiberales}
 								philosophiae={philosophiae}

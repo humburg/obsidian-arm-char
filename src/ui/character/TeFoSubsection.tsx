@@ -1,7 +1,10 @@
 import type { TFile } from 'obsidian';
 import type { JSX } from 'preact';
 import { formatSigned } from '../../domain/character/rules';
-import type { TeFoTechniqueSection } from '../../domain/character/tefo';
+import type {
+	TeFoCastingStats,
+	TeFoTechniqueSection,
+} from '../../domain/character/tefo';
 import type { SpellEntry } from '../../domain/character/types';
 import type { Form, Realm, Technique } from '../../domain/shared/types';
 import { SpellCard } from './SpellCard';
@@ -22,6 +25,7 @@ export interface TeFoSubsectionProps {
 		form: Form,
 		file: TFile | null,
 	) => void;
+	onOpenSpontaneous: (stats: TeFoCastingStats, file: TFile | null) => void;
 	onUpdateSpell: (index: number, patch: Partial<SpellEntry>) => void;
 	onRemoveSpell: (index: number) => void;
 }
@@ -42,6 +46,7 @@ export function TeFoSubsection({
 	sourcePath,
 	guidelineFile,
 	onOpenGuidelines,
+	onOpenSpontaneous,
 	onUpdateSpell,
 	onRemoveSpell,
 }: TeFoSubsectionProps): JSX.Element {
@@ -112,6 +117,15 @@ export function TeFoSubsection({
 						}
 					>
 						Guidelines
+					</button>
+					<button
+						type="button"
+						class="arm-small-btn arm-tefo-spont-btn"
+						title={`Design a spontaneous ${stats.technique} ${stats.form} spell`}
+						aria-label={`Design spontaneous ${stats.technique} ${stats.form} spell`}
+						onClick={() => onOpenSpontaneous(stats, guidelineFile)}
+					>
+						Spont
 					</button>
 				</div>
 			</div>
