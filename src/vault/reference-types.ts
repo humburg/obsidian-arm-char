@@ -57,7 +57,8 @@ export interface SpellRef extends BaseReferenceNote {
 	technique: string;
 	form: string;
 	arts: string;
-	level: number;
+	level: number | null;
+	isGeneral: boolean;
 	techniqueRequisites: string[];
 	formRequisites: string[];
 	range: string;
@@ -132,6 +133,7 @@ export interface ReferenceLookup {
 	listVirtues(): VirtueRef[];
 	listFlaws(): FlawRef[];
 	listSpells(): SpellRef[];
+	listGuidelines(): GuidelineRef[];
 	listArmor(): ArmorRef[];
 	listWeapons(kind?: WeaponKind): WeaponRef[];
 }

@@ -23,6 +23,7 @@ const EMPTY_REFS: ReferenceLookup = {
 	listVirtues: () => [],
 	listFlaws: () => [],
 	listSpells: () => [],
+	listGuidelines: () => [],
 	listArmor: () => [],
 	listWeapons: () => [],
 };
@@ -242,5 +243,41 @@ describe('Character defaults and serialization', () => {
 		);
 		expect(legacyMagus.identity.realmAlignment).toBe('Magic');
 		expect(legacyCompanion.identity.realmAlignment).toBe('Mundane');
+	});
+
+	it('round-trips optional SpellEntry.level for General spells while omitting it for fixed-level spells', () => {
+		const magus = createDefaultCharacter({ name: 'Marius' });
+		magus.spells = [
+			{
+				ref: '[[Ball-of-Abysmal-Flame]]',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Aegis-of-the-Hearth]]',
+				level: 25,
+				masteryXp: 5,
+				masteryAbilities: ['Still Casting'],
+			},
+		];
+
+		const derived = computeCharacterSummary(magus, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const serialized = serializeCharacter(magus, derived);
+		const serializedSpells = serialized.data['spells'] as Record<
+			string,
+			unknown
+		>[];
+
+		expect('level' in (serializedSpells[0] ?? {})).toBe(false);
+		expect(serializedSpells[1]?.['level']).toBe(25);
+
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.spells[0]?.level).toBeUndefined();
+		expect(restored.spells[1]?.level).toBe(25);
 	});
 });

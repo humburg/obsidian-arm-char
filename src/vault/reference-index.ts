@@ -188,6 +188,10 @@ export class ReferenceIndex implements ReferenceLookup {
 		return this.listCategory<SpellRef>('spell');
 	}
 
+	listGuidelines(): GuidelineRef[] {
+		return this.listCategory<GuidelineRef>('guideline');
+	}
+
 	listArmor(): ArmorRef[] {
 		return this.listCategory<ArmorRef>('armor');
 	}
@@ -256,8 +260,13 @@ export class ReferenceIndex implements ReferenceLookup {
 		allowed: boolean;
 		hint?: ReferenceCategory;
 	} {
-		const { referenceRootFolder, folderOverrides } = this.plugin.settings;
+		const { referenceRootFolder, designedSpellsFolder, folderOverrides } =
+			this.plugin.settings;
 		const normRoot = normalizeFolder(referenceRootFolder);
+		const normDesignedSpells = normalizeFolder(designedSpellsFolder);
+		if (normDesignedSpells && isInFolder(filePath, normDesignedSpells)) {
+			return { allowed: true, hint: 'spell' };
+		}
 
 		for (const [overrideKey, cfg] of Object.entries(DEFAULT_SUBFOLDERS) as [
 			keyof ReferenceFolderOverrides,
@@ -305,17 +314,49 @@ export class ReferenceIndex implements ReferenceLookup {
 			return Boolean(previous);
 		}
 
-		this.byPath.set(file.path, parsed);
+		this.storeParsedNote(parsed);
+		return true;
+	}
+
+	/**
+	 * Immediately indexes a freshly created note from its known frontmatter without
+	 * waiting for Obsidian's asynchronous `MetadataCache` update event.
+	 */
+	registerFromFrontmatter(
+		file: TFile,
+		frontmatter: Record<string, unknown>,
+	): boolean {
+		const previous = this.byPath.get(file.path);
+		if (previous) {
+			this.removeFile(file.path);
+		}
+
+		const { allowed, hint } = this.resolveFolderHint(file.path);
+		const parsed = parseReferenceFrontmatter(
+			{ path: file.path, basename: file.basename },
+			frontmatter,
+			allowed ? hint : undefined,
+		);
+		if (!parsed) {
+			return false;
+		}
+
+		this.storeParsedNote(parsed);
+		this.notify();
+		return true;
+	}
+
+	private storeParsedNote(parsed: AnyReferenceNote): void {
+		this.byPath.set(parsed.path, parsed);
 
 		let catMap = this.byCategory.get(parsed.category);
 		if (!catMap) {
 			catMap = new Map<string, AnyReferenceNote>();
 			this.byCategory.set(parsed.category, catMap);
 		}
-		catMap.set(file.path, parsed);
+		catMap.set(parsed.path, parsed);
 
 		this.addLookupKeys(parsed);
-		return true;
 	}
 
 	private removeFile(filePath: string): boolean {

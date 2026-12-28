@@ -54,6 +54,7 @@ function createMockRefs(fixtures: {
 		listVirtues: () => fixtures.virtues ?? [],
 		listFlaws: () => fixtures.flaws ?? [],
 		listSpells: () => fixtures.spells ?? [],
+		listGuidelines: () => [],
 		listArmor: () => fixtures.armor ?? [],
 		listWeapons: () => fixtures.weapons ?? [],
 	};
@@ -113,7 +114,8 @@ describe('Ars Magica derived character rules', () => {
 		expect(computeEncumbrance(0, -2)).toBe(0);
 		expect(computeEncumbrance(3, 2)).toBe(1);
 		expect(computeEncumbrance(3, 4)).toBe(0);
-		expect(computeEncumbrance(3, -1)).toBe(4);
+		expect(computeEncumbrance(3, 0)).toBe(3);
+		expect(computeEncumbrance(3, -1)).toBe(3); // DE p. 403: Str <= 0 -> Encumbrance = Burden
 	});
 
 	it('applies Affinity and Puissant virtues and tallies virtue/flaw points', () => {
@@ -313,6 +315,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Ignem',
 					arts: 'CrIg',
 					level: 35,
+					isGeneral: false,
 					techniqueRequisites: [],
 					formRequisites: [],
 					range: 'Voice',
@@ -338,6 +341,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Vim',
 					arts: 'ReVi',
 					level: 20,
+					isGeneral: false,
 					techniqueRequisites: ['Creo'],
 					formRequisites: [],
 					range: 'Touch',
@@ -413,14 +417,14 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.hermetic.magicResistance).toBe(10); // Parma 2 * 5
 		expect(derived.hermetic.basicLabTotal).toBe(7); // Int 3 + Magic Theory 4
 
-		// Ball of Abysmal Flame: Cr(10) + Ig(15) + Sta(2) + Mastery(1) = 28
+		// Ball of Abysmal Flame: Cr(10) + Ig(15) + Sta(2) - Enc(2) + Mastery(1) = 26
 		expect(derived.spells[0]?.masteryScore).toBe(1);
-		expect(derived.spells[0]?.baseCastingTotal).toBe(28);
+		expect(derived.spells[0]?.baseCastingTotal).toBe(26);
 
 		// Aegis of the Hearth (Ritual, ReVi with Cr req -> min(Re 5, Cr 10) = 5):
-		// 5 + Vi(10) + Sta(2) + Mastery(0) + AL(1) + Phil(2) = 20
+		// 5 + Vi(10) + Sta(2) - Enc(2) + Mastery(0) + AL(1) + Phil(2) = 18
 		expect(derived.spells[1]?.techniqueScore).toBe(5);
-		expect(derived.spells[1]?.baseCastingTotal).toBe(20);
+		expect(derived.spells[1]?.baseCastingTotal).toBe(18);
 	});
 
 	it('supports wikilinked Ability targets, missing-target flags, and Deficient Technique/Form halving', () => {
@@ -520,6 +524,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Ignem',
 					arts: 'PeIg',
 					level: 20,
+					isGeneral: false,
 					techniqueRequisites: [],
 					formRequisites: [],
 					range: 'Voice',
@@ -545,6 +550,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Vim',
 					arts: 'ReVi',
 					level: 15,
+					isGeneral: false,
 					techniqueRequisites: [],
 					formRequisites: ['Ignem'],
 					range: 'Touch',
@@ -622,14 +628,14 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.arts.Ignem.effectiveScore).toBe(10);
 		expect(derived.arts.Rego.isDeficient).toBe(false);
 
-		// PeIg hits both Deficient Perdo and Deficient Ignem -> halved ONCE (not quartered)
-		// Unhalved: Pe(10) + Ig(10) + Sta(2) + Mastery(1) = 23 -> floor(23 / 2) = 11
+		// PeIg hits both Deficient Perdo and Deficient Ignem -> strictly stacked DE halving (÷ 4)
+		// Unhalved: Pe(10) + Ig(10) + Sta(2) + Mastery(1) = 23 -> floor(23 / 4) = 5
 		expect(derived.spells[0]?.isDeficient).toBe(true);
 		expect(derived.spells[0]?.deficientArts).toEqual(['Perdo', 'Ignem']);
 		expect(derived.spells[0]?.unhalvedBaseCastingTotal).toBe(23);
-		expect(derived.spells[0]?.baseCastingTotal).toBe(11);
-		// With Aura +4: floor((23 + 4) / 2) = 13
-		expect(computeSpellCastingTotal(derived.spells[0]!, 4)).toBe(13);
+		expect(derived.spells[0]?.baseCastingTotal).toBe(5);
+		// With Aura +4: floor((23 + 4) / 4) = 6
+		expect(computeSpellCastingTotal(derived.spells[0]!, 4)).toBe(6);
 
 		// ReVi with Ignem requisite -> also deficient due to requisite
 		// Unhalved: Re(10) + min(Vi 10, Ig 10) + Sta(2) = 22 -> floor(22 / 2) = 11
@@ -696,7 +702,7 @@ describe('Ars Magica derived character rules', () => {
 			{ ref: '[[Poor-Characteristic]]', target: 'Presence' }, // Unmet prerequisite (-2 > -3)
 			{ ref: '[[Poor-Student]]' }, // Unrelated "Poor" flaw
 		];
-		ch.equipment.miscLoad = 1; // Burden 1 -> Encumbrance = max(0, 1 - (-4)) = 5
+		ch.equipment.miscLoad = 1; // Burden 1 -> Str <= 0 -> Encumbrance = Burden = 1 (DE p. 403)
 
 		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
 
@@ -744,7 +750,7 @@ describe('Ars Magica derived character rules', () => {
 		// Effective scores propagate to derived totals
 		expect(derived.hermetic.basicLabTotal).toBe(5); // Int 5 + Magic Theory 0
 		expect(derived.combat.soak).toBe(2); // Sta 2 + Armor 0
-		expect(derived.combat.encumbrance).toBe(5); // Burden 1 - Str(-4) = 5
+		expect(derived.combat.encumbrance).toBe(1); // DE p. 403: Str(-4) <= 0 -> Encumbrance = Burden(1)
 	});
 
 	it('computes per-Form Magic Resistance from Parma Magica, Puissant bonuses, Form scores, and Deficient Form exclusion', () => {
@@ -945,9 +951,9 @@ describe('Ars Magica derived character rules', () => {
 		expect(computeAuraModifier(4, 'Divine', 'Divine')).toBe(4);
 		expect(computeAuraModifier(4, 'Infernal', 'Divine')).toBe(0);
 
-		// Infernal alignment
+		// Infernal alignment (DE p. 410 / p. 545: Faerie aura is -1x, not -2x)
 		expect(computeAuraModifier(3, 'Magic', 'Infernal')).toBe(-3);
-		expect(computeAuraModifier(3, 'Faerie', 'Infernal')).toBe(-6);
+		expect(computeAuraModifier(3, 'Faerie', 'Infernal')).toBe(-3);
 		expect(computeAuraModifier(3, 'Divine', 'Infernal')).toBe(-15);
 		expect(computeAuraModifier(3, 'Infernal', 'Infernal')).toBe(3);
 
@@ -969,5 +975,140 @@ describe('Ars Magica derived character rules', () => {
 		const divinePenalty = computeAuraModifier(3, 'Divine', 'Magic'); // -9
 		expect(computeSpellCastingTotal(normalSpell, divinePenalty)).toBe(11);
 		expect(computeSpellCastingTotal(deficientSpell, divinePenalty)).toBe(5); // floor((20 - 9) / 2)
+	});
+
+	it('derives spontaneous casting traits, Penetration, and ceremonial XP eligibility from Virtues, Flaws, and Abilities', () => {
+		const ch = createDefaultCharacter({ name: 'Diedne Magus' });
+		ch.abilities = [
+			{ ref: '[[Artes-Liberales]]', xp: 2 }, // < 5 XP -> score 0, but has XP > 0!
+			{ ref: '[[Penetration]]', xp: 15 }, // score 2
+		];
+		ch.virtues = [
+			{ ref: '[[Diedne-Magic]]' },
+			{ ref: '[[Life-Linked-Spontaneous-Magic]]' },
+			{ ref: '[[Faerie-Raised-Magic]]' },
+			{ ref: '[[Cautious-Sorcerer]]' },
+			{ ref: '[[Quiet-Magic]]' },
+			{ ref: '[[Quiet-Magic]]' },
+			{ ref: '[[Subtle-Magic]]' },
+			{ ref: '[[Deft-Form]]', target: 'Ignem' },
+			{ ref: '[[Mystical-Choreography]]' },
+			{ ref: '[[Minor-Magical-Focus]]', target: 'flames' },
+			{ ref: '[[Cyclic-Magic-positive|Cyclic Magic (positive)]]' },
+			{ ref: '[[Special-Circumstances]]' },
+		];
+		ch.flaws = [
+			{ ref: '[[Difficult-Spontaneous-Magic]]' },
+			{ ref: '[[Weak-Spontaneous-Magic]]' },
+			{ ref: '[[Ceremonial-Spontaneous-Magic]]' },
+			{ ref: '[[Unpredictable-Magic]]' },
+			{ ref: '[[Short-Ranged-Magic]]' },
+			{ ref: '[[Cyclic-Magic-negative|Cyclic Magic (negative)]]' },
+			{ ref: '[[Deleterious-Circumstances]]' },
+			{ ref: '[[Chaotic-Magic]]' },
+		];
+
+		const derived = computeCharacterDerived(ch, createMockRefs({}), {
+			linkedData: {},
+		});
+
+		expect(derived.hermetic.artesLiberales).toBe(0);
+		expect(derived.hermetic.hasArtesLiberalesXp).toBe(true);
+		expect(derived.hermetic.hasPhilosophiaeXp).toBe(false);
+		expect(derived.hermetic.penetration).toBe(2);
+
+		expect(derived.castingTraits).toMatchObject({
+			diedneMagic: true,
+			difficultSpontaneous: true,
+			weakSpontaneous: true,
+			ceremonialSpontaneous: true,
+			lifeLinkedSpontaneous: true,
+			spellImprovisation: true,
+			unpredictableMagic: true,
+			cautiousSorcerer: true,
+			quietMagicCount: 2,
+			subtleMagic: true,
+			deftForms: ['Ignem'],
+			mysticalChoreography: true,
+			shortRangedMagic: true,
+			hasMagicalFocus: true,
+			magicalFocusLabel: 'flames',
+			cyclicMagicPositive: true,
+			cyclicMagicNegative: true,
+			specialCircumstances: true,
+			deleteriousCircumstances: true,
+			chaoticMagic: true,
+		});
+	});
+
+	it('resolves General spell levels from SpellEntry and tags all spells above Level 50 as rituals', () => {
+		const refs = createMockRefs({
+			spells: [
+				{
+					path: 'spells/Demons-Eternal-Oblivion.md',
+					basename: 'Demons-Eternal-Oblivion',
+					name: "Demon's Eternal Oblivion",
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Perdo',
+					form: 'Vim',
+					arts: 'PeVi',
+					level: null,
+					isGeneral: true,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: null,
+					rangeMagnitude: 2,
+					durationMagnitude: 0,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 2,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Marius' });
+		ch.characteristics.sta.score = 2;
+		ch.abilities = [
+			{ ref: '[[Artes-Liberales]]', xp: 5 }, // Score 1
+			{ ref: '[[Philosophiae]]', xp: 15 }, // Score 2
+		];
+		ch.arts.Perdo = { xp: 55 }; // Score 10
+		ch.arts.Vim = { xp: 55 }; // Score 10
+		ch.spells = [
+			{
+				ref: '[[Demons-Eternal-Oblivion]]',
+				level: 20,
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Demons-Eternal-Oblivion]]',
+				level: 55,
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		const [lowDeo, highDeo] = derived.spells;
+
+		// Level 20: non-ritual, CT = 10 + 10 + 2 = 22
+		expect(lowDeo?.isGeneral).toBe(true);
+		expect(lowDeo?.level).toBe(20);
+		expect(lowDeo?.ritual).toBe(false);
+		expect(lowDeo?.baseCastingTotal).toBe(22);
+
+		// Level 55 (> 50): auto-tagged as Ritual, CT = 10 + 10 + 2 + AL 1 + Phil 2 = 25
+		expect(highDeo?.isGeneral).toBe(true);
+		expect(highDeo?.level).toBe(55);
+		expect(highDeo?.ritual).toBe(true);
+		expect(highDeo?.baseCastingTotal).toBe(25);
 	});
 });

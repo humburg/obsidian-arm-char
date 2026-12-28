@@ -52,7 +52,13 @@ function formatSpellOption(item: SpellRef): ReferencePickerItem {
 	const rdt = [item.range, item.duration, item.target]
 		.filter(Boolean)
 		.join(' / ');
-	const head = `${item.arts || `${item.technique} ${item.form}`} ${item.level}${
+	const levelLabel = item.isGeneral
+		? 'Gen'
+		: item.level !== null
+			? String(item.level)
+			: '';
+	const arts = item.arts || `${item.technique} ${item.form}`.trim();
+	const head = `${[arts, levelLabel].filter(Boolean).join(' ')}${
 		item.ritual ? ' (Ritual)' : ''
 	}`;
 	return {

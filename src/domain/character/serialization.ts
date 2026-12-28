@@ -135,8 +135,14 @@ function readSpellList(value: unknown): SpellEntry[] {
 						(entry): entry is string => typeof entry === 'string',
 					)
 				: [];
+			const rawLevel = readOptNum(item['level']);
+			const level =
+				rawLevel !== undefined && rawLevel >= 1
+					? Math.trunc(rawLevel)
+					: undefined;
 			list.push({
 				ref: item['ref'],
+				...(level !== undefined ? { level } : {}),
 				masteryXp: readNum(item['mastery_xp'], 0),
 				masteryAbilities: abilities,
 				notes: readOptStr(item['notes']),
@@ -479,6 +485,7 @@ export function serializeCharacter(
 			arts,
 			spells: state.spells.map((s) => ({
 				ref: s.ref,
+				...(s.level !== undefined ? { level: s.level } : {}),
 				mastery_xp: s.masteryXp,
 				mastery_abilities: s.masteryAbilities,
 				...(s.notes ? { notes: s.notes } : {}),

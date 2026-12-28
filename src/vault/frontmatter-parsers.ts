@@ -240,23 +240,41 @@ function parseFlaw(
 	};
 }
 
+function isGeneralLevelToken(value: unknown): boolean {
+	const raw = asString(value);
+	if (!raw) {
+		return false;
+	}
+	const lower = raw.toLowerCase();
+	return lower === 'general' || lower === 'gen';
+}
+
 function parseSpell(
 	note: NoteIdentity,
 	fm: Record<string, unknown>,
 ): SpellRef {
+	const numericLevel = asNumber(fm['level']);
+	const isGeneral =
+		numericLevel === null &&
+		(isGeneralLevelToken(fm['level']) || isGeneralLevelToken(fm['base_level']));
+	const ritual =
+		asBoolean(fm['ritual'], false) ||
+		(numericLevel !== null && numericLevel > 50);
+
 	return {
 		...parseBase(note, fm, 'spell'),
 		category: 'spell',
 		technique: asString(fm['technique']) ?? '',
 		form: asString(fm['form']) ?? '',
 		arts: asString(fm['arts']) ?? '',
-		level: asNumber(fm['level']) ?? 0,
+		level: numericLevel,
+		isGeneral,
 		techniqueRequisites: asStringArray(fm['technique_requisites']),
 		formRequisites: asStringArray(fm['form_requisites']),
 		range: asString(fm['range']) ?? '',
 		duration: asString(fm['duration']) ?? '',
 		target: asString(fm['target']) ?? '',
-		ritual: asBoolean(fm['ritual'], false),
+		ritual,
 		baseLevel: asNumber(fm['base_level']),
 		rangeMagnitude: asNumber(fm['range_magnitude']),
 		durationMagnitude: asNumber(fm['duration_magnitude']),

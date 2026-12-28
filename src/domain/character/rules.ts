@@ -24,6 +24,7 @@ import type {
 	DerivedAbility,
 	DerivedArmorItem,
 	DerivedArt,
+	DerivedCastingTraits,
 	DerivedCharacterSummary,
 	DerivedCharacteristic,
 	DerivedCombatSummary,
@@ -236,6 +237,136 @@ function collectDeficientArts(
 	return deficient;
 }
 
+function collectCastingTraits(
+	virtues: readonly DerivedVirtueFlaw[],
+	virtueEntries: readonly VirtueFlawEntry[],
+	flaws: readonly DerivedVirtueFlaw[],
+	flawEntries: readonly VirtueFlawEntry[],
+): DerivedCastingTraits {
+	const deftFormSet = new Set<Form>();
+	const traits: DerivedCastingTraits = {
+		diedneMagic: false,
+		difficultSpontaneous: false,
+		weakSpontaneous: false,
+		ceremonialSpontaneous: false,
+		lifeLinkedSpontaneous: false,
+		spellImprovisation: false,
+		unpredictableMagic: false,
+		cautiousSorcerer: false,
+		quietMagicCount: 0,
+		subtleMagic: false,
+		deftForms: [],
+		mysticalChoreography: false,
+		shortRangedMagic: false,
+		hasMagicalFocus: false,
+		cyclicMagicPositive: false,
+		cyclicMagicNegative: false,
+		specialCircumstances: false,
+		deleteriousCircumstances: false,
+		chaoticMagic: false,
+	};
+
+	for (let i = 0; i < virtues.length; i++) {
+		const derived = virtues[i];
+		const raw = virtueEntries[i];
+		if (!derived || !raw) {
+			continue;
+		}
+		const lower = derived.displayName.trim().toLowerCase();
+		if (lower === 'diedne magic') {
+			traits.diedneMagic = true;
+		} else if (
+			lower === 'life-linked spontaneous magic' ||
+			lower === 'life linked spontaneous magic'
+		) {
+			traits.lifeLinkedSpontaneous = true;
+		} else if (
+			lower === 'spell improvisation' ||
+			lower === 'faerie-raised magic' ||
+			lower === 'faerie raised magic'
+		) {
+			traits.spellImprovisation = true;
+		} else if (lower === 'cautious sorcerer') {
+			traits.cautiousSorcerer = true;
+		} else if (lower.startsWith('quiet magic')) {
+			const doubled = /\b(?:x2|twice)\b|\(x2\)/i.test(
+				`${derived.displayName} ${raw.notes ?? ''}`,
+			);
+			traits.quietMagicCount = Math.min(
+				2,
+				traits.quietMagicCount + (doubled ? 2 : 1),
+			);
+		} else if (lower === 'subtle magic') {
+			traits.subtleMagic = true;
+		} else if (lower.startsWith('deft form')) {
+			const targetText =
+				raw.target?.trim() ||
+				extractVirtueTarget(raw, derived.displayName, 'deft form') ||
+				'';
+			const form = matchForm(wikilinkDisplayLabel(targetText));
+			if (form) {
+				deftFormSet.add(form);
+			}
+		} else if (lower === 'mystical choreography') {
+			traits.mysticalChoreography = true;
+		} else if (
+			lower.startsWith('major magical focus') ||
+			lower.startsWith('minor magical focus')
+		) {
+			traits.hasMagicalFocus = true;
+			const label =
+				raw.target?.trim() ||
+				derived.displayName
+					.replace(/^(?:major|minor)\s+magical\s+focus\s*/i, '')
+					.replace(/^\((.+)\)$/, '$1')
+					.trim();
+			if (label && !traits.magicalFocusLabel) {
+				traits.magicalFocusLabel = label;
+			}
+		} else if (lower.startsWith('cyclic magic')) {
+			if (!lower.includes('negative')) {
+				traits.cyclicMagicPositive = true;
+			}
+		} else if (lower.startsWith('special circumstances')) {
+			traits.specialCircumstances = true;
+		}
+	}
+
+	for (let i = 0; i < flaws.length; i++) {
+		const derived = flaws[i];
+		const raw = flawEntries[i];
+		if (!derived || !raw) {
+			continue;
+		}
+		const lower = derived.displayName.trim().toLowerCase();
+		if (lower === 'difficult spontaneous magic') {
+			traits.difficultSpontaneous = true;
+		} else if (lower === 'weak spontaneous magic') {
+			traits.weakSpontaneous = true;
+		} else if (lower === 'ceremonial spontaneous magic') {
+			traits.ceremonialSpontaneous = true;
+		} else if (lower === 'unpredictable magic') {
+			traits.unpredictableMagic = true;
+		} else if (
+			lower === 'short-ranged magic' ||
+			lower === 'short ranged magic'
+		) {
+			traits.shortRangedMagic = true;
+		} else if (lower.startsWith('cyclic magic')) {
+			if (!lower.includes('positive')) {
+				traits.cyclicMagicNegative = true;
+			}
+		} else if (lower.startsWith('deleterious circumstances')) {
+			traits.deleteriousCircumstances = true;
+		} else if (lower === 'chaotic magic') {
+			traits.chaoticMagic = true;
+		}
+	}
+
+	traits.deftForms = Array.from(deftFormSet);
+	return traits;
+}
+
 const MAX_CHARACTERISTIC_VF_STACKS = 2;
 
 function resolveCharacteristicModifierTarget(
@@ -339,7 +470,7 @@ const REALM_INTERACTION_MULTIPLIERS: Record<Realm, Record<Realm, number>> = {
 	Magic: { Magic: 1, Faerie: 0.5, Divine: -3, Infernal: -1 },
 	Faerie: { Magic: 0.5, Faerie: 1, Divine: -4, Infernal: -2 },
 	Divine: { Magic: 0, Faerie: 0, Divine: 1, Infernal: 0 },
-	Infernal: { Magic: -1, Faerie: -2, Divine: -5, Infernal: 1 },
+	Infernal: { Magic: -1, Faerie: -1, Divine: -5, Infernal: 1 },
 };
 
 /**
@@ -363,19 +494,45 @@ export function computeAuraModifier(
 	return result === 0 ? 0 : result;
 }
 
+/** Formats a Deficient Art / halving divisor as a compact fraction label (`½`, `¼`, `⅛`, `1/16`). */
+export function formatHalvingFraction(divisor: number): string {
+	if (divisor <= 1) {
+		return '1';
+	}
+	if (divisor === 2) {
+		return '½';
+	}
+	if (divisor === 4) {
+		return '¼';
+	}
+	if (divisor === 8) {
+		return '⅛';
+	}
+	return `1/${divisor}`;
+}
+
 /**
- * Computes a spell's Casting Total for a given effective Aura modifier, applying Deficient Art halving
- * (halved once, rounded down) after summing Arts, Stamina, Mastery, Ritual bonuses, and the Aura modifier.
+ * Computes a spell's Casting Total for a given effective Aura modifier, strictly stacking
+ * Deficient Art halving per Deficient Art (`÷ 2^n`, rounded down, DE p. 125 & p. 312).
  */
 export function computeSpellCastingTotal(
-	spell: Pick<DerivedSpell, 'unhalvedBaseCastingTotal' | 'isDeficient'>,
+	spell: Pick<DerivedSpell, 'unhalvedBaseCastingTotal' | 'isDeficient'> & {
+		deficientArts?: readonly Art[];
+	},
 	auraModifier: number,
 ): number | null {
 	if (spell.unhalvedBaseCastingTotal === null) {
 		return null;
 	}
 	const total = spell.unhalvedBaseCastingTotal + auraModifier;
-	return spell.isDeficient ? Math.floor(total / 2) : total;
+	const deficientCount =
+		spell.deficientArts !== undefined
+			? spell.deficientArts.length
+			: spell.isDeficient
+				? 1
+				: 0;
+	const divisor = deficientCount > 0 ? 2 ** deficientCount : 1;
+	return divisor > 1 ? Math.floor(total / divisor) : total;
 }
 
 /** Computes Size-dependent ArM5 wound ranges (Size 0 -> 1-5, 6-10, 11-15, 16-20, 21+). */
@@ -400,12 +557,16 @@ export function computeBurden(totalLoad: number): number {
 	return Math.ceil((Math.sqrt(1 + 8 * normalized) - 1) / 2);
 }
 
-/** Computes ArM5 Encumbrance from Burden and Strength. Zero Burden always yields zero Encumbrance. */
+/**
+ * Computes ArM5 Definitive Edition Encumbrance from Burden and Strength (DE p. 403):
+ * Zero Burden always yields zero Encumbrance; if Strength is zero or negative,
+ * Encumbrance equals Burden.
+ */
 export function computeEncumbrance(burden: number, strength: number): number {
 	if (burden <= 0) {
 		return 0;
 	}
-	return Math.max(0, burden - strength);
+	return Math.max(0, burden - Math.max(0, strength));
 }
 
 function matchTechnique(name: string): Technique | null {
@@ -539,6 +700,12 @@ export function computeCharacterDerived(
 		refs,
 	);
 	const deficientArtsSet = collectDeficientArts(flaws, state.flaws);
+	const castingTraits = collectCastingTraits(
+		virtues,
+		state.virtues,
+		flaws,
+		state.flaws,
+	);
 
 	// Abilities
 	const abilityByName = new Map<string, DerivedAbility>();
@@ -784,8 +951,15 @@ export function computeCharacterDerived(
 	const parmaAbility = lookupAbility('Parma Magica');
 	const parmaMagica = parmaAbility?.effectiveScore ?? 0;
 	const magicTheory = lookupAbilityScore('Magic Theory');
-	const artesLiberales = lookupAbilityScore('Artes Liberales');
-	const philosophiae = lookupAbilityScore('Philosophiae');
+	const artesLiberalesAbility = lookupAbility('Artes Liberales');
+	const philosophiaeAbility = lookupAbility('Philosophiae');
+	const artesLiberales = artesLiberalesAbility?.effectiveScore ?? 0;
+	const philosophiae = philosophiaeAbility?.effectiveScore ?? 0;
+	const penetration = lookupAbilityScore('Penetration');
+	const hasArtesLiberalesXp =
+		(artesLiberalesAbility?.xp ?? 0) > 0 || artesLiberales > 0;
+	const hasPhilosophiaeXp =
+		(philosophiaeAbility?.xp ?? 0) > 0 || philosophiae > 0;
 
 	const parmaBase = parmaMagica * 5;
 	const rawParmaSpecialty = parmaAbility?.specialty?.trim();
@@ -822,6 +996,9 @@ export function computeCharacterDerived(
 		magicTheory,
 		artesLiberales,
 		philosophiae,
+		penetration,
+		hasArtesLiberalesXp,
+		hasPhilosophiaeXp,
 		fastCastingSpeed: qik + finesse,
 		determiningEffect: per + awareness,
 		baseTargeting: per + finesse,
@@ -836,6 +1013,12 @@ export function computeCharacterDerived(
 		const refNote = refs.getSpell(entry.ref);
 		const masteryScore = scoreFromXp(entry.masteryXp, 5);
 		const masteryXpToNext = xpToNextScore(entry.masteryXp, 5);
+		const entryLevel =
+			entry.level !== undefined &&
+			Number.isFinite(entry.level) &&
+			entry.level >= 1
+				? Math.trunc(entry.level)
+				: null;
 
 		if (!refNote) {
 			return {
@@ -845,13 +1028,14 @@ export function computeCharacterDerived(
 				technique: '',
 				form: '',
 				arts: '',
-				level: null,
+				level: entryLevel,
+				isGeneral: false,
 				techniqueRequisites: [],
 				formRequisites: [],
 				range: '',
 				duration: '',
 				target: '',
-				ritual: false,
+				ritual: entryLevel !== null && entryLevel > 50,
 				masteryXp: entry.masteryXp,
 				masteryScore,
 				masteryXpToNext,
@@ -866,6 +1050,10 @@ export function computeCharacterDerived(
 				resolved: false,
 			};
 		}
+
+		const effectiveLevel = entryLevel ?? refNote.level;
+		const isRitual =
+			refNote.ritual || (effectiveLevel !== null && effectiveLevel > 50);
 
 		const techNames = [refNote.technique, ...refNote.techniqueRequisites];
 		const matchedTechs = techNames
@@ -891,13 +1079,19 @@ export function computeCharacterDerived(
 		);
 		const isDeficient = deficientArts.length > 0;
 
-		const ritualBonus = refNote.ritual ? artesLiberales + philosophiae : 0;
+		const ritualBonus = isRitual ? artesLiberales + philosophiae : 0;
 		const unhalvedBaseCastingTotal =
 			techniqueScore !== null && formScore !== null
-				? techniqueScore + formScore + sta + masteryScore + ritualBonus
+				? techniqueScore +
+					formScore +
+					sta -
+					encumbrance +
+					totalPenalty +
+					masteryScore +
+					ritualBonus
 				: null;
 		const baseCastingTotal = computeSpellCastingTotal(
-			{ unhalvedBaseCastingTotal, isDeficient },
+			{ unhalvedBaseCastingTotal, isDeficient, deficientArts },
 			0,
 		);
 
@@ -908,13 +1102,14 @@ export function computeCharacterDerived(
 			technique: refNote.technique,
 			form: refNote.form,
 			arts: refNote.arts,
-			level: refNote.level,
+			level: effectiveLevel,
+			isGeneral: refNote.isGeneral,
 			techniqueRequisites: refNote.techniqueRequisites,
 			formRequisites: refNote.formRequisites,
 			range: refNote.range,
 			duration: refNote.duration,
 			target: refNote.target,
-			ritual: refNote.ritual,
+			ritual: isRitual,
 			masteryXp: entry.masteryXp,
 			masteryScore,
 			masteryXpToNext,
@@ -949,6 +1144,7 @@ export function computeCharacterDerived(
 		weapons,
 		combat,
 		hermetic,
+		castingTraits,
 		magicResistance,
 		spells,
 	};

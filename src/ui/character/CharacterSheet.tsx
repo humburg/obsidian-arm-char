@@ -42,6 +42,7 @@ export function CharacterSheet({
 	const [activeTab, setActiveTab] = useState<CharacterSheetTabId>('character');
 	const [sessionAura, setSessionAura] = useState<number>(0);
 	const [sessionAuraType, setSessionAuraType] = useState<Realm>('Magic');
+	const [hideEmptyTeFo, setHideEmptyTeFo] = useState<boolean>(true);
 
 	const isMagus = state.characterType === 'Magus';
 	const auraModifier = computeAuraModifier(
@@ -139,8 +140,10 @@ export function CharacterSheet({
 						auraRating={sessionAura}
 						auraType={sessionAuraType}
 						auraModifier={auraModifier}
+						hideEmptyTeFo={hideEmptyTeFo}
 						onAuraRatingChange={setSessionAura}
 						onAuraTypeChange={setSessionAuraType}
+						onHideEmptyTeFoChange={setHideEmptyTeFo}
 						onChange={onChange}
 					/>
 				)}

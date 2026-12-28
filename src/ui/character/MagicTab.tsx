@@ -172,6 +172,8 @@ export function MagicTab({
 	const showLongevitySection = showLongevityMod || showTwilightScars;
 
 	const sta = derived.characteristics.sta.effectiveScore;
+	const enc = derived.combat.encumbrance;
+	const pen = derived.totalPenalty;
 	const qik = derived.characteristics.qik.effectiveScore;
 	const per = derived.characteristics.per.effectiveScore;
 	const int = derived.characteristics.int.effectiveScore;
@@ -206,21 +208,24 @@ export function MagicTab({
 
 					<ul class="arm-formula-list">
 						<li>
-							<strong>Formulaic:</strong> Te + Fo + Sta ({formatSigned(sta)}) +
-							Aura ({formatSigned(auraModifier)}) + die
+							<strong>Casting score:</strong> Te + Fo + Sta ({formatSigned(sta)}
+							){enc > 0 ? ` − Enc (${enc})` : ' − Enc (0)'} + Aura (
+							{formatSigned(auraModifier)})
+							{pen !== 0 ? ` + Penalties (${formatSigned(pen)})` : ''}
 						</li>
 						<li>
-							<strong>Ritual:</strong> Te + Fo + Sta ({formatSigned(sta)}) +
-							Aura ({formatSigned(auraModifier)}) + AL ({h.artesLiberales}) +
-							Phil ({h.philosophiae}) + die
+							<strong>Formulaic:</strong> Casting Score + die
 						</li>
 						<li>
-							<strong>Spontaneous (fatigue):</strong> (Te + Fo + Sta + Aura +
-							stress die) / 2
+							<strong>Ritual:</strong> Casting Score + AL ({h.artesLiberales})
+							+ Phil ({h.philosophiae}) + stress die
 						</li>
 						<li>
-							<strong>Spontaneous (no fatigue):</strong> (Te + Fo + Sta + Aura)
-							/ 5
+							<strong>Spontaneous (fatigue):</strong> (Casting Score + stress
+							die) / 2
+						</li>
+						<li>
+							<strong>Spontaneous (no fatigue):</strong> Casting Score / 5
 						</li>
 					</ul>
 
