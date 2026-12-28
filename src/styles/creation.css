@@ -1,0 +1,524 @@
+/* Guided Character Creation Mode */
+
+.arm-creation-wizard {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3, 12px);
+}
+
+.arm-creation-header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3, 12px);
+	border-top: 3px solid var(--interactive-accent);
+}
+
+.arm-creation-header-top {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
+.arm-creation-title-block {
+	flex: 1 1 260px;
+}
+
+.arm-creation-stepper {
+	display: flex;
+	gap: 6px;
+	overflow-x: auto;
+	padding-bottom: 2px;
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: var(--size-4-2, 8px);
+}
+
+.arm-step-pill {
+	appearance: none;
+	flex: 1 0 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 3px;
+	padding: 6px 10px;
+	height: auto;
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+	color: var(--text-normal);
+	cursor: pointer;
+	text-align: left;
+	box-shadow: none;
+}
+
+.arm-step-pill:hover {
+	border-color: var(--interactive-accent);
+}
+
+.arm-step-pill.is-active {
+	border-color: var(--interactive-accent);
+	background-color: color-mix(
+		in srgb,
+		var(--interactive-accent) 14%,
+		var(--background-primary)
+	);
+}
+
+.arm-step-head {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-weight: var(--font-semibold, 600);
+	font-size: var(--font-ui-small, 0.88em);
+}
+
+.arm-step-num {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 999px;
+	font-size: 0.78em;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+}
+
+.arm-step-pill.is-complete .arm-step-num {
+	background-color: color-mix(in srgb, var(--color-green, #2da44e) 22%, transparent);
+	border-color: color-mix(in srgb, var(--color-green, #2da44e) 60%, transparent);
+	color: var(--color-green, #2da44e);
+}
+
+.arm-step-pill.is-warning .arm-step-num {
+	background-color: color-mix(in srgb, var(--text-warning, #e0ac00) 22%, transparent);
+	border-color: color-mix(in srgb, var(--text-warning, #e0ac00) 60%, transparent);
+	color: var(--text-warning, #b58300);
+}
+
+.arm-step-pill.is-active .arm-step-num {
+	background-color: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.arm-step-badge {
+	font-size: var(--font-ui-smaller, 0.76em);
+	color: var(--text-muted);
+}
+
+.arm-step-pill.is-warning .arm-step-badge {
+	color: var(--text-warning, #b58300);
+}
+
+.arm-step-pill.is-complete .arm-step-badge {
+	color: var(--color-green, #2da44e);
+}
+
+/* Stage Budget Banner */
+.arm-creation-banner {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2, 8px);
+}
+
+.arm-creation-banner-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: flex-start;
+	gap: var(--size-4-3, 12px);
+	flex-wrap: wrap;
+}
+
+.arm-creation-sub {
+	margin: 4px 0 0;
+}
+
+.arm-creation-metrics {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.arm-metric-chip {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	padding: 5px 10px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	min-width: 78px;
+}
+
+.arm-metric-chip.is-accent {
+	border-color: var(--interactive-accent);
+	background-color: color-mix(
+		in srgb,
+		var(--interactive-accent) 10%,
+		var(--background-primary)
+	);
+}
+
+.arm-metric-chip.is-ok {
+	border-color: color-mix(in srgb, var(--color-green, #2da44e) 55%, transparent);
+	background-color: color-mix(
+		in srgb,
+		var(--color-green, #2da44e) 12%,
+		var(--background-primary)
+	);
+}
+
+.arm-metric-chip.is-warn {
+	border-color: color-mix(in srgb, var(--text-warning, #e0ac00) 65%, transparent);
+	background-color: color-mix(
+		in srgb,
+		var(--text-warning, #e0ac00) 14%,
+		var(--background-primary)
+	);
+}
+
+.arm-metric-label {
+	font-size: 0.72em;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--text-muted);
+}
+
+.arm-metric-value {
+	font-weight: var(--font-semibold, 600);
+	font-size: 0.96em;
+}
+
+.arm-creation-issues {
+	margin: 4px 0 0;
+}
+
+/* Concept stage */
+.arm-creation-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3, 12px);
+}
+
+.arm-segmented {
+	display: inline-flex;
+	gap: 4px;
+	flex-wrap: wrap;
+}
+
+.arm-seg-btn,
+.arm-choice-chip,
+.arm-quick-chip {
+	appearance: none;
+	padding: 5px 10px;
+	height: auto;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-normal);
+	cursor: pointer;
+	font-size: var(--font-ui-small, 0.88em);
+	box-shadow: none;
+}
+
+.arm-seg-btn.is-active,
+.arm-choice-chip.is-active,
+.arm-quick-chip.is-active {
+	border-color: var(--interactive-accent);
+	background-color: color-mix(
+		in srgb,
+		var(--interactive-accent) 18%,
+		var(--background-primary)
+	);
+	font-weight: var(--font-semibold, 600);
+}
+
+.arm-house-box {
+	padding: 10px 12px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.arm-house-box-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.arm-house-desc,
+.arm-house-note {
+	margin: 0;
+}
+
+.arm-house-choices {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.arm-age-inputs {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: var(--size-4-2, 8px);
+}
+
+.arm-timeline-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.arm-timeline-bar {
+	display: flex;
+	height: 28px;
+	border-radius: var(--radius-s, 4px);
+	overflow: hidden;
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.76em;
+	font-weight: var(--font-semibold, 600);
+}
+
+.arm-timeline-seg {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0 6px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.arm-timeline-seg.seg-childhood {
+	background-color: color-mix(in srgb, var(--color-blue, #3b82f6) 24%, var(--background-primary));
+}
+
+.arm-timeline-seg.seg-later {
+	background-color: color-mix(in srgb, var(--color-green, #22c55e) 22%, var(--background-primary));
+}
+
+.arm-timeline-seg.seg-apprentice {
+	background-color: color-mix(in srgb, var(--interactive-accent) 30%, var(--background-primary));
+}
+
+.arm-timeline-seg.seg-post {
+	background-color: color-mix(in srgb, var(--text-warning, #e0ac00) 25%, var(--background-primary));
+}
+
+.arm-timeline-legend {
+	margin: 0;
+	padding-left: 16px;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.arm-overrides-box {
+	border-top: 1px solid var(--background-modifier-border);
+	padding-top: 8px;
+}
+
+.arm-link-toggle {
+	appearance: none;
+	background: none;
+	border: none;
+	box-shadow: none;
+	padding: 2px 0;
+	color: var(--text-muted);
+	font-size: var(--font-ui-small, 0.86em);
+	cursor: pointer;
+}
+
+.arm-link-toggle:hover {
+	color: var(--text-normal);
+}
+
+.arm-overrides-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+	gap: 8px;
+	margin-top: 8px;
+}
+
+/* Virtues & Flaws Stage */
+.arm-effects-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.arm-effects-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.arm-effect-chip {
+	padding: 3px 8px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	font-size: var(--font-ui-smaller, 0.82em);
+}
+
+.arm-mini-toggle {
+	appearance: none;
+	padding: 1px 6px;
+	height: auto;
+	font-size: 0.74em;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	color: var(--text-muted);
+	cursor: pointer;
+	box-shadow: none;
+}
+
+.arm-mini-toggle.is-active {
+	border-color: var(--interactive-accent);
+	color: var(--text-accent);
+}
+
+.arm-pill-free {
+	background-color: color-mix(in srgb, var(--color-green, #2da44e) 18%, transparent);
+	color: var(--color-green, #2da44e);
+	border-color: color-mix(in srgb, var(--color-green, #2da44e) 45%, transparent);
+}
+
+/* Characteristics Stepper */
+.arm-stepper-control {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.arm-stepper-val {
+	min-width: 28px;
+	text-align: center;
+	font-weight: var(--font-semibold, 600);
+}
+
+.arm-step-hint {
+	min-width: 58px;
+	text-align: left;
+}
+
+/* Ability & Art Allocators */
+.arm-quick-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.arm-xp-stepper {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.arm-next-score-btn {
+	padding: 2px 6px;
+	height: auto;
+	font-size: 0.78em;
+	white-space: nowrap;
+}
+
+.arm-pool-tabs {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.arm-milestones-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+	gap: 8px;
+}
+
+.arm-milestone-card {
+	padding: 8px 10px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.arm-milestone-card.is-met {
+	border-color: color-mix(in srgb, var(--color-green, #2da44e) 50%, transparent);
+}
+
+.arm-milestone-head {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 6px;
+}
+
+/* Pre-game aging table */
+.arm-aging-controls {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+	gap: var(--size-4-2, 8px);
+	align-items: end;
+}
+
+.arm-aging-table td,
+.arm-aging-table th {
+	vertical-align: middle;
+}
+
+.arm-aging-choice-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	align-items: center;
+}
+
+/* Audit & Footer */
+.arm-audit-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 8px;
+}
+
+.arm-audit-item {
+	padding: 8px 10px;
+	border-radius: var(--radius-s, 4px);
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+	text-align: left;
+}
+
+.arm-audit-item:hover {
+	border-color: var(--interactive-accent);
+}
+
+.arm-creation-footer {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+	.arm-step-hint {
+		display: none;
+	}
+	.arm-metric-chip {
+		align-items: flex-start;
+	}
+}

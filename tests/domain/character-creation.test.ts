@@ -1,0 +1,602 @@
+import { describe, expect, it } from 'vitest';
+import {
+	computePreGameAging,
+	evaluateAgingRollTotal,
+	evaluateCrisisTotal,
+	rollStressDieNoBotch,
+} from '../../src/domain/character/creation-aging';
+import {
+	buildHouseFreeVirtueEntry,
+	getHousePackage,
+} from '../../src/domain/character/creation-houses';
+import {
+	additionalRawXpForNextScore,
+	characteristicPointCost,
+	characteristicStepCost,
+	computeCreationSummary,
+	maxCreationAbilityScore,
+	minRawXpForScore,
+} from '../../src/domain/character/creation-rules';
+import {
+	applyMagusStarterVirtues,
+	createInitialCreationState,
+	finalizeCreation,
+	syncCharacterFromCreation,
+} from '../../src/domain/character/creation-sync';
+import { createDefaultCharacter } from '../../src/domain/character/defaults';
+import { computeCharacterDerived } from '../../src/domain/character/rules';
+import {
+	deserializeCharacter,
+	serializeCharacter,
+} from '../../src/domain/character/serialization';
+import type {
+	AbilityRef,
+	FlawRef,
+	ReferenceLookup,
+	SpellRef,
+	VirtueRef,
+} from '../../src/vault/reference-types';
+import { lookupKeysForRef } from '../../src/vault/wikilink';
+
+function makeAbility(
+	name: string,
+	abilityType = 'General',
+	specialties: string[] = [],
+): AbilityRef {
+	return {
+		path: `abilities/${name.replace(/\s+/g, '-')}.md`,
+		basename: name.replace(/\s+/g, '-'),
+		name,
+		aliases: [],
+		tags: [],
+		category: 'ability',
+		abilityType,
+		specialties,
+		untrained: false,
+	};
+}
+
+function makeVirtue(
+	name: string,
+	cost: string,
+	types: string[] = ['General'],
+): VirtueRef {
+	return {
+		path: `virtues/${name.replace(/\s+/g, '-')}.md`,
+		basename: name.replace(/\s+/g, '-'),
+		name,
+		aliases: [],
+		tags: [],
+		category: 'virtue',
+		cost,
+		types,
+		properties: [],
+	};
+}
+
+function makeFlaw(
+	name: string,
+	cost: string,
+	types: string[] = ['General'],
+): FlawRef {
+	return {
+		path: `flaws/${name.replace(/\s+/g, '-')}.md`,
+		basename: name.replace(/\s+/g, '-'),
+		name,
+		aliases: [],
+		tags: [],
+		category: 'flaw',
+		cost,
+		types,
+		properties: [],
+	};
+}
+
+function makeSpell(
+	name: string,
+	technique: string,
+	form: string,
+	level: number,
+): SpellRef {
+	return {
+		path: `spells/${name.replace(/\s+/g, '-')}.md`,
+		basename: name.replace(/\s+/g, '-'),
+		name,
+		aliases: [],
+		tags: [],
+		category: 'spell',
+		technique,
+		form,
+		arts: `${technique} ${form}`,
+		level,
+		isGeneral: false,
+		techniqueRequisites: [],
+		formRequisites: [],
+		range: 'Voice',
+		duration: 'Momentary',
+		target: 'Individual',
+		ritual: false,
+		baseLevel: null,
+		rangeMagnitude: null,
+		durationMagnitude: null,
+		targetMagnitude: null,
+		additionalMagnitudes: null,
+		totalMagnitudes: null,
+		guideline: null,
+	};
+}
+
+function createMockRefs(fixtures: {
+	abilities?: AbilityRef[];
+	virtues?: VirtueRef[];
+	flaws?: FlawRef[];
+	spells?: SpellRef[];
+}): ReferenceLookup {
+	const findByRef = <T extends { name: string; basename: string }>(
+		items: T[] | undefined,
+		ref: string,
+	): T | undefined => {
+		if (!items) return undefined;
+		const keys = new Set(lookupKeysForRef(ref));
+		return items.find(
+			(item) =>
+				keys.has(item.name.toLowerCase()) ||
+				keys.has(item.basename.toLowerCase()),
+		);
+	};
+	return {
+		getAbility: (ref) => findByRef(fixtures.abilities, ref),
+		getVirtue: (ref) => findByRef(fixtures.virtues, ref),
+		getFlaw: (ref) => findByRef(fixtures.flaws, ref),
+		getSpell: (ref) => findByRef(fixtures.spells, ref),
+		getGuideline: () => undefined,
+		getArmor: () => undefined,
+		getWeapon: () => undefined,
+		listAbilities: () => fixtures.abilities ?? [],
+		listVirtues: () => fixtures.virtues ?? [],
+		listFlaws: () => fixtures.flaws ?? [],
+		listSpells: () => fixtures.spells ?? [],
+		listGuidelines: () => [],
+		listArmor: () => [],
+		listWeapons: () => [],
+	};
+}
+
+const STANDARD_REFS = createMockRefs({
+	abilities: [
+		makeAbility('Awareness', 'General'),
+		makeAbility('Athletics', 'General'),
+		makeAbility('Living Language', 'General'),
+		makeAbility('Latin', 'Academic'),
+		makeAbility('Artes Liberales', 'Academic'),
+		makeAbility('Magic Theory', 'Arcane'),
+		makeAbility('Parma Magica', 'Arcane'),
+		makeAbility('Intrigue', 'General'),
+		makeAbility('Single Weapon', 'Martial'),
+	],
+	virtues: [
+		makeVirtue('The Gift', 'Free', ['Special']),
+		makeVirtue('Hermetic Magus', 'Free', ['Social Status']),
+		makeVirtue('Puissant Ability', 'Minor', ['General']),
+		makeVirtue('Puissant Art', 'Minor', ['Hermetic']),
+		makeVirtue('Affinity with Ability', 'Minor', ['General']),
+		makeVirtue('Improved Characteristics', 'Minor', ['General']),
+		makeVirtue('Wealthy', 'Major', ['General']),
+		makeVirtue('Educated', 'Minor', ['General']),
+		makeVirtue('Warrior', 'Minor', ['General']),
+		makeVirtue('Skilled Parens', 'Minor', ['Hermetic']),
+		makeVirtue('Self-Confident', 'Minor', ['General']),
+		makeVirtue('Strong Faerie Blood', 'Major', ['Supernatural']),
+		makeVirtue('Flawless Magic', 'Major', ['Hermetic']),
+		makeVirtue('Small Frame', 'Minor', ['General']),
+	],
+	flaws: [
+		makeFlaw('Deficient Technique', 'Major', ['Hermetic']),
+		makeFlaw('Weak Characteristics', 'Minor', ['General']),
+		makeFlaw('Poor', 'Major', ['General']),
+		makeFlaw('Driven', 'Major', ['Personality']),
+		makeFlaw('Pious', 'Major', ['Personality']),
+		makeFlaw('Dark Secret', 'Major', ['Story']),
+		makeFlaw('Enemies', 'Major', ['Story']),
+		makeFlaw('Small Frame', 'Minor', ['General']),
+		makeFlaw('Covenfolk', 'Free', ['Social Status']),
+	],
+	spells: [
+		makeSpell('Pilum of Fire', 'Creo', 'Ignem', 20),
+		makeSpell('Ball of Abysmal Flame', 'Creo', 'Ignem', 35),
+	],
+});
+
+describe('DE character creation math helpers', () => {
+	it('computes triangular characteristic costs and step deltas', () => {
+		expect(characteristicPointCost(0)).toBe(0);
+		expect(characteristicPointCost(1)).toBe(1);
+		expect(characteristicPointCost(2)).toBe(3);
+		expect(characteristicPointCost(3)).toBe(6);
+		expect(characteristicPointCost(-1)).toBe(-1);
+		expect(characteristicPointCost(-2)).toBe(-3);
+		expect(characteristicPointCost(-3)).toBe(-6);
+
+		expect(characteristicStepCost(2, 1)).toBe(3);
+		expect(characteristicStepCost(-2, -1)).toBe(-3);
+		expect(characteristicStepCost(-1, 1)).toBe(1);
+	});
+
+	it('computes exact raw XP thresholds with and without Affinity', () => {
+		expect(minRawXpForScore(4, 5, false)).toBe(50);
+		expect(minRawXpForScore(4, 5, true)).toBe(33); // ceil(33 * 1.5) = 50
+		expect(minRawXpForScore(1, 5, true)).toBe(3); // ceil(3 * 1.5) = 5
+		expect(additionalRawXpForNextScore(0, 5, false)).toBe(5);
+		expect(additionalRawXpForNextScore(0, 5, true)).toBe(3);
+	});
+
+	it('computes age-based creation ability score caps including Affinity +2', () => {
+		expect(maxCreationAbilityScore(25, false)).toBe(5);
+		expect(maxCreationAbilityScore(25, true)).toBe(7);
+		expect(maxCreationAbilityScore(30, false)).toBe(6);
+		expect(maxCreationAbilityScore(38, false)).toBe(7);
+		expect(maxCreationAbilityScore(42, false)).toBe(8);
+		expect(maxCreationAbilityScore(50, false)).toBe(9);
+		expect(maxCreationAbilityScore(50, true)).toBe(11);
+	});
+});
+
+describe('Hermetic House packages (including Bonisagus choice)', () => {
+	it('offers Puissant Magic Theory or Puissant Intrigue for House Bonisagus', () => {
+		const pkg = getHousePackage('Bonisagus');
+		expect(pkg).not.toBeNull();
+		expect(pkg?.virtueChoices?.map((c) => c.id)).toEqual([
+			'puissant-magic-theory',
+			'puissant-intrigue',
+		]);
+
+		const mtEntry = buildHouseFreeVirtueEntry(
+			'Bonisagus',
+			'puissant-magic-theory',
+			STANDARD_REFS,
+		);
+		expect(mtEntry?.target).toBe('[[Magic-Theory|Magic Theory]]');
+
+		const intrigueEntry = buildHouseFreeVirtueEntry(
+			'Bonisagus',
+			'puissant-intrigue',
+			STANDARD_REFS,
+		);
+		expect(intrigueEntry?.target).toBe('[[Intrigue]]');
+	});
+
+	it('marks Magus starter virtues (The Gift, Hermetic Magus, House Free Virtue) as Free', () => {
+		let ch = createDefaultCharacter({
+			name: 'Aurelia',
+			characterType: 'Magus',
+			house: 'Bonisagus',
+		});
+		ch.creation = createInitialCreationState('Magus', 'Bonisagus');
+		ch.creation.houseFreeVirtueChoice = 'puissant-intrigue';
+		ch = applyMagusStarterVirtues(ch, STANDARD_REFS);
+
+		const derived = computeCharacterDerived(ch, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const summary = computeCreationSummary(ch, derived, STANDARD_REFS);
+		expect(ch.virtues).toHaveLength(3);
+		expect(summary.virtuesFlaws.paidVirtuePoints).toBe(0);
+		expect(summary.virtuesFlaws.hasSocialStatus).toBe(true);
+		expect(summary.virtuesFlaws.hasGift).toBe(true);
+	});
+});
+
+describe('DE Virtue & Flaw rules and creation budgets', () => {
+	it('enforces Grog 3-pt Minor-only cap, no Major/Story flaws, and skips Apprenticeship', () => {
+		const grog = createDefaultCharacter({
+			name: 'Hector',
+			characterType: 'Grog',
+		});
+		grog.creation = createInitialCreationState('Grog');
+		grog.virtues = [{ ref: '[[Wealthy]]' }]; // Major - disallowed for grog
+		grog.flaws = [{ ref: '[[Dark-Secret|Dark Secret]]' }]; // Major Story - disallowed
+
+		const derived = computeCharacterDerived(grog, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const summary = computeCreationSummary(grog, derived, STANDARD_REFS);
+
+		expect(summary.activeStages).not.toContain('apprenticeship');
+		expect(summary.virtuesFlaws.limit).toBe(3);
+		expect(summary.issues.some((i) => i.code === 'grog-major-vf')).toBe(true);
+		expect(summary.issues.some((i) => i.code === 'too-many-story-flaws')).toBe(
+			true,
+		);
+	});
+
+	it('applies Improved Characteristics, Wealthy, Educated, Skilled Parens, and syncs stage XP cleanly', () => {
+		let magus = createDefaultCharacter({
+			name: 'Ignatius',
+			characterType: 'Magus',
+			house: 'Flambeau',
+		});
+		magus.creation = createInitialCreationState('Magus', 'Flambeau');
+		magus = applyMagusStarterVirtues(magus, STANDARD_REFS);
+
+		// Paid virtues: Improved Characteristics (1) + Wealthy (3) + Educated (1) + Skilled Parens (1) = 6 pts
+		magus.virtues.push(
+			{ ref: '[[Improved-Characteristics|Improved Characteristics]]' },
+			{ ref: '[[Wealthy]]' },
+			{ ref: '[[Educated]]' },
+			{ ref: '[[Skilled-Parens|Skilled Parens]]' },
+		);
+		// Paid flaws: Deficient Technique (3, Hermetic) + Driven (3, Personality) = 6 pts
+		magus.flaws.push(
+			{ ref: '[[Deficient-Technique|Deficient Technique]]', target: 'Perdo' },
+			{ ref: '[[Driven]]' },
+		);
+
+		// Characteristics: Int +3 (6), Sta +2 (3), Qik +1 (1) = 10 pts (budget 7 + 3 = 10!)
+		const creation = magus.creation;
+		if (!creation) {
+			throw new Error('Expected creation state to be initialized');
+		}
+		creation.baseCharacteristics.int = 3;
+		creation.baseCharacteristics.sta = 2;
+		creation.baseCharacteristics.qik = 1;
+
+		// Early Childhood: Native Language + 45 XP
+		creation.nativeLanguageRef = '[[Living-Language|Living Language]]';
+		creation.allocations.childhood['[[Awareness|Awareness]]'] = 15;
+		creation.allocations.childhood['[[Athletics|Athletics]]'] = 30;
+
+		// Later Life (5 yrs * 20 XP/yr Wealthy = 100 XP) + Educated (50 XP Academic)
+		creation.allocations.laterLife['[[Awareness|Awareness]]'] = 15; // total 30 -> score 3
+		creation.allocations.virtuePools['educated'] = {
+			'[[Latin|Latin]]': 45,
+			'[[Artes-Liberales|Artes Liberales]]': 5,
+		};
+
+		// Apprenticeship (240 + 60 Skilled Parens = 300 XP; 120 + 30 = 150 spell levels)
+		creation.allocations.apprenticeshipAbilities['[[Latin|Latin]]'] = 5; // total 50 -> score 4
+		creation.allocations.apprenticeshipAbilities[
+			'[[Magic-Theory|Magic Theory]]'
+		] = 30; // score 3
+		creation.allocations.apprenticeshipArts.Creo = 55; // score 10
+		creation.allocations.apprenticeshipArts.Ignem = 55; // score 10 (+3 Puissant Ignem = 13!)
+
+		// Spells: Pilum of Fire (20) + Ball of Abysmal Flame (35) = 55 levels
+		// Max CrIg spell level = Cr 10 + Ig 13 + Int 3 + MT 3 + 3 = 32 -> Ball (35) exceeds cap!
+		magus.spells = [
+			{ ref: '[[Pilum-of-Fire|Pilum of Fire]]', masteryXp: 0, masteryAbilities: [] },
+			{
+				ref: '[[Ball-of-Abysmal-Flame|Ball of Abysmal Flame]]',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		magus = syncCharacterFromCreation(magus, STANDARD_REFS);
+		const derived = computeCharacterDerived(magus, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const summary = computeCreationSummary(magus, derived, STANDARD_REFS);
+
+		expect(summary.virtuesFlaws.paidVirtuePoints).toBe(6);
+		expect(summary.virtuesFlaws.paidFlawPoints).toBe(6);
+		expect(summary.virtuesFlaws.balance).toBe(0);
+		expect(summary.characteristics).toEqual({ budget: 10, spent: 10, remaining: 0 });
+		expect(summary.earlyChildhood.remaining).toBe(0);
+		expect(summary.laterLife.rate).toBe(20);
+		expect(summary.laterLife.budget).toBe(100);
+		expect(summary.laterLife.remaining).toBe(85);
+		expect(summary.laterLife.virtuePools[0]?.remaining).toBe(0);
+
+		expect(summary.apprenticeship.xpBudget).toBe(300);
+		expect(summary.apprenticeship.xpSpent).toBe(145);
+		expect(summary.apprenticeship.xpRemaining).toBe(155);
+		expect(summary.apprenticeship.spellLevelsTotalBudget).toBe(150);
+		expect(summary.apprenticeship.spellLevelsSpent).toBe(55);
+		expect(summary.apprenticeship.spellLevelsRemaining).toBe(95);
+
+		// All 4 apprenticeship milestones met (including free Parma Magica 1!)
+		expect(summary.apprenticeship.milestones.every((m) => m.met)).toBe(true);
+		const parma = derived.abilities.find((a) => a.displayName === 'Parma Magica');
+		expect(parma?.xp).toBe(5);
+		expect(parma?.baseScore).toBe(1);
+
+		// Spell cap check flags Ball of Abysmal Flame (35 > 32)
+		expect(summary.apprenticeship.spellCapChecks[0]?.exceedsCap).toBe(false);
+		expect(summary.apprenticeship.spellCapChecks[1]?.maxAllowedLevel).toBe(32);
+		expect(summary.apprenticeship.spellCapChecks[1]?.exceedsCap).toBe(true);
+	});
+});
+
+describe('DE Pre-Game Aging engine & Post-Gauntlet older characters', () => {
+	it('evaluates Aging Table and Crisis Table accurately', () => {
+		expect(evaluateAgingRollTotal(2).kind).toBe('no_apparent_aging');
+		expect(evaluateAgingRollTotal(9).kind).toBe('no_effect');
+		expect(evaluateAgingRollTotal(10).kind).toBe('choice_point');
+		expect(evaluateAgingRollTotal(13).isCrisis).toBe(true);
+		expect(evaluateAgingRollTotal(14).fixedTargets).toEqual(['qik']);
+		expect(evaluateAgingRollTotal(18).fixedTargets).toEqual(['str', 'sta']);
+		expect(evaluateAgingRollTotal(21).fixedTargets).toEqual(['int', 'per']);
+		expect(evaluateAgingRollTotal(22).isCrisis).toBe(true);
+		expect(evaluateCrisisTotal(8)).toContain('week');
+		expect(evaluateCrisisTotal(14)).toContain('month');
+		expect(evaluateCrisisTotal(16)).toContain('Serious');
+		expect(evaluateCrisisTotal(19)).toContain('Terminal');
+	});
+
+	it('rolls stress die with no botch and exploding 1s', () => {
+		// 0 returns 0
+		expect(rollStressDieNoBotch(() => 0.0)).toBe(0);
+		// 5 returns 5
+		expect(rollStressDieNoBotch(() => 0.5)).toBe(5);
+		// 1 then 4 returns 2 * 4 = 8
+		const seq = [0.1, 0.4];
+		let i = 0;
+		expect(rollStressDieNoBotch(() => seq[i++] ?? 0)).toBe(8);
+		// 1 then 0 (counts as 10 after 1) returns 2 * 10 = 20
+		const seq2 = [0.1, 0.0];
+		let j = 0;
+		expect(rollStressDieNoBotch(() => seq2[j++] ?? 0)).toBe(20);
+	});
+
+	it('applies characteristic reduction when aging points exceed |score|, tracks apparent age, decrepitude, and longevity warping', () => {
+		const baseChars = {
+			int: 2,
+			per: 0,
+			str: 0,
+			sta: 1,
+			pre: 0,
+			com: 0,
+			dex: 0,
+			qik: 0,
+		};
+
+		// Age 37 -> rolls for ages 35, 36, 37 (ageModifier = +4 each)
+		// Longevity Ritual starting at 36 with bonus 4 -> active for ages 36 & 37 (2 Warping XP)
+		const aging = computePreGameAging(
+			baseChars,
+			37,
+			{
+				livingConditionsModifier: 0,
+				otherModifier: 0,
+				longevityRitualStartAge: 36,
+				longevityRitualBonus: 4,
+				autoLongevityWarping: true,
+				extraWarpingXp: 3,
+				years: [
+					// Age 35: die 11 + 4 = 15 -> 1 pt in Sta (Sta is +1, agingPoints = 1, not > 1)
+					{ age: 35, dieRoll: 11 },
+					// Age 36: die 2 + 4 - 4 = 2 -> No apparent aging!
+					{ age: 36, dieRoll: 2 },
+					// Age 37: die 18 + 4 - 4 = 18 -> 1 pt Str (0 -> -1 immediately!), 1 pt Sta (agingPoints 2 > 1 -> Sta drops +1 -> 0, resets to 0!)
+					{ age: 37, dieRoll: 18 },
+				],
+			},
+			{ agingStartAge: 35, agingRollBonus: 0, unaging: false },
+		);
+
+		expect(aging.unrolledCount).toBe(0);
+		expect(aging.finalCharacteristics.sta).toEqual({
+			score: 0,
+			agingPoints: 0,
+			totalReduction: 1,
+		});
+		expect(aging.finalCharacteristics.str).toEqual({
+			score: -1,
+			agingPoints: 0,
+			totalReduction: 1,
+		});
+		// Apparent age: 34 base + 1 (age 35) + 0 (age 36, roll 2) + 1 (age 37) = 36
+		expect(aging.finalApparentAge).toBe(36);
+		// Total aging points: 1 (age 35) + 2 (age 37) = 3 Decrepitude XP
+		expect(aging.finalDecrepitudeXp).toBe(3);
+		// Longevity warping: ages 36, 37 = 2 XP + 3 extra = 5 Warping XP
+		expect(aging.longevityWarpingXp).toBe(2);
+		expect(aging.totalWarpingXp).toBe(5);
+		expect(aging.longevityRitualModifier).toBe(-4);
+	});
+
+	it('delays aging to age 50 with Strong Faerie Blood and round-trips creation YAML cleanly', () => {
+		let older = createDefaultCharacter({
+			name: 'Eleanor',
+			characterType: 'Magus',
+			house: 'Merinita',
+		});
+		older.age = 45;
+		older.creation = createInitialCreationState('Magus', 'Merinita');
+		older.virtues = [{ ref: '[[Strong-Faerie-Blood|Strong Faerie Blood]]' }];
+		older.creation.allocations.postGauntletSpellLevels = 40;
+		older = syncCharacterFromCreation(older, STANDARD_REFS);
+
+		const derived = computeCharacterDerived(older, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const summary = computeCreationSummary(older, derived, STANDARD_REFS);
+
+		// Post-Gauntlet: 45 - 25 = 20 yrs * 30 = 600 XP; Aging disabled until 50!
+		expect(summary.postGauntlet.enabled).toBe(true);
+		expect(summary.postGauntlet.xpBudget).toBe(600);
+		expect(summary.postGauntlet.xpSpent).toBe(40);
+		expect(summary.postGauntlet.agingEnabled).toBe(false);
+		expect(summary.apprenticeship.spellLevelsTotalBudget).toBe(160);
+
+		// Serialization round-trip
+		const serialized = serializeCharacter(older, derived);
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.creation?.allocations.postGauntletSpellLevels).toBe(40);
+		expect(restored.creation?.status).toBe('in_progress');
+
+		// Finalize with removeCreationData removes the creation block cleanly
+		const finished = finalizeCreation(restored, STANDARD_REFS, {
+			removeCreationData: true,
+		});
+		expect(finished.creation).toBeUndefined();
+	});
+
+	it('resolves Aging Crisis years (13 and 22+) with next-Decrepitude point allocation and Crisis Table roll', () => {
+		const baseChars = {
+			int: 0,
+			per: 0,
+			str: 0,
+			sta: 2,
+			pre: 0,
+			com: 0,
+			dex: 0,
+			qik: 0,
+		};
+
+		// Age 35 (ageMod +4): dieRoll 9 -> total 13 (Aging Crisis! Needs 5 XP to reach Decrepitude 1)
+		const unresolved = computePreGameAging(
+			baseChars,
+			35,
+			{
+				livingConditionsModifier: 0,
+				otherModifier: 0,
+				longevityRitualBonus: 0,
+				autoLongevityWarping: true,
+				extraWarpingXp: 0,
+				years: [{ age: 35, dieRoll: 9 }],
+			},
+			{ agingStartAge: 35, agingRollBonus: 0, unaging: false },
+		);
+
+		expect(unresolved.years[0]?.requiredChoiceCount).toBe(5);
+		expect(unresolved.unresolvedChoiceCount).toBe(1);
+		expect(unresolved.unresolvedCrisisCount).toBe(1);
+		expect(unresolved.finalDecrepitudeScore).toBe(1);
+		expect(unresolved.finalDecrepitudeXp).toBe(5);
+
+		// Now assign all 5 aging points (3 to Sta -> drops +2 to +1; 1 to Qik -> drops 0 to -1; 1 to Str -> drops 0 to -1) and crisis die 10
+		const resolved = computePreGameAging(
+			baseChars,
+			35,
+			{
+				livingConditionsModifier: 0,
+				otherModifier: 0,
+				longevityRitualBonus: 0,
+				autoLongevityWarping: true,
+				extraWarpingXp: 0,
+				years: [
+					{
+						age: 35,
+						dieRoll: 9,
+						chosenCharacteristics: ['sta', 'sta', 'sta', 'qik', 'str'],
+						crisisDieRoll: 10,
+					},
+				],
+			},
+			{ agingStartAge: 35, agingRollBonus: 0, unaging: false },
+		);
+
+		expect(resolved.unresolvedChoiceCount).toBe(0);
+		expect(resolved.unresolvedCrisisCount).toBe(0);
+		expect(resolved.finalCharacteristics.sta.score).toBe(1);
+		expect(resolved.finalCharacteristics.qik.score).toBe(-1);
+		expect(resolved.finalCharacteristics.str.score).toBe(-1);
+		// Crisis total = 10 (die) + 4 (age/10) + 1 (Decrepitude 1) = 15 (Minor illness)
+		expect(resolved.years[0]?.crisisTotal).toBe(15);
+		expect(resolved.years[0]?.crisisOutcomeLabel).toContain('Minor illness');
+	});
+});

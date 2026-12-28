@@ -11,6 +11,7 @@ import type {
 	VirtueFlawTargetKind,
 	WeaponKind,
 } from '../../vault/reference-types';
+import type { CharacterCreationState } from './creation-types';
 
 export interface CharacteristicEntry {
 	score: number;
@@ -142,6 +143,7 @@ export interface CharacterData {
 	personalityTraits: PersonalityTraitEntry[];
 	reputations: ReputationEntry[];
 	advancementLog: AdvancementEntry[];
+	creation?: CharacterCreationState;
 }
 
 export interface DerivedCharacteristic {

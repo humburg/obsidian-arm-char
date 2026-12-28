@@ -1,0 +1,459 @@
+import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
+import type {
+	CreationSummary,
+	MandatoryMilestoneStatus,
+} from '../../domain/character/creation-types';
+import type {
+	CharacterData,
+	DerivedCharacterSummary,
+} from '../../domain/character/types';
+import type { Art } from '../../domain/shared/types';
+import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
+import { SpellPickerModal } from '../components/SpellPickerModal';
+import { VaultLink } from '../components/VaultLink';
+import { usePluginContext } from '../context/plugin-context';
+import { AbilityAllocatorTable } from './AbilityAllocatorTable';
+import { ArtsAllocatorGrid } from './ArtsAllocatorGrid';
+import { CreationBudgetBanner } from './CreationBudgetBanner';
+
+export interface ApprenticeshipStageProps {
+	state: CharacterData;
+	derived: DerivedCharacterSummary;
+	summary: CreationSummary;
+	sourcePath: string;
+	onUpdate: (nextState: CharacterData) => void;
+}
+
+type ApprenticeshipSubTab = 'abilities' | 'arts' | 'spells';
+
+const APPRENTICESHIP_QUICK_ABILITIES: readonly string[] = [
+	'Latin',
+	'Artes Liberales',
+	'Magic Theory',
+	'Parma Magica',
+	'Finesse',
+	'Concentration',
+	'Penetration',
+	'Awareness',
+	'Order of Hermes Lore',
+	'Philosophiae',
+];
+
+/**
+ * Stage 6 (Magi only): 15-year Hermetic Apprenticeship —
+ * 240 XP (±60) across Abilities, Arts, and Mastery; 120 (±30) Spell Levels;
+ * live mandatory milestone checklist (Latin 4, Artes Liberales 1, Magic Theory 3, free Parma 1);
+ * and starting spell level cap validation.
+ */
+export function ApprenticeshipStage({
+	state,
+	derived,
+	summary,
+	sourcePath,
+	onUpdate,
+}: ApprenticeshipStageProps): JSX.Element {
+	const { app, settings, referenceIndex } = usePluginContext();
+	const [subTab, setSubTab] = useState<ApprenticeshipSubTab>('abilities');
+	const creation = state.creation;
+	if (!creation) {
+		return <div />;
+	}
+
+	const appSummary = summary.apprenticeship;
+
+	const resolveAbilityRef = (name: string): string => {
+		const found = referenceIndex.getAbility(name);
+		return found ? formatWikilink(found.basename, found.name) : formatWikilink(name);
+	};
+
+	const setAbilityXp = (ref: string, nextXp: number) => {
+		const nextMap = { ...creation.allocations.apprenticeshipAbilities };
+		if (nextXp <= 0) {
+			delete nextMap[ref];
+		} else {
+			nextMap[ref] = Math.trunc(nextXp);
+		}
+		onUpdate({
+			...state,
+			creation: {
+				...creation,
+				allocations: {
+					...creation.allocations,
+					apprenticeshipAbilities: nextMap,
+				},
+			},
+		});
+	};
+
+	const applyMilestoneMinimum = (milestone: MandatoryMilestoneStatus) => {
+		if (milestone.met || milestone.neededAdditionalRawXp <= 0) {
+			return;
+		}
+		const targetRef = resolveAbilityRef(milestone.abilityName);
+		const normTarget = milestone.abilityName.trim().toLowerCase();
+		const existingKey = Object.keys(
+			creation.allocations.apprenticeshipAbilities,
+		).find((k) => wikilinkDisplayLabel(k).trim().toLowerCase() === normTarget);
+		const key = existingKey ?? targetRef;
+		const currentStageXp =
+			creation.allocations.apprenticeshipAbilities[key] ?? 0;
+		setAbilityXp(key, currentStageXp + milestone.neededAdditionalRawXp);
+	};
+
+	const setArtXp = (art: Art, nextXp: number) => {
+		const nextArts = { ...creation.allocations.apprenticeshipArts };
+		if (nextXp <= 0) {
+			delete nextArts[art];
+		} else {
+			nextArts[art] = Math.trunc(nextXp);
+		}
+		onUpdate({
+			...state,
+			creation: {
+				...creation,
+				allocations: {
+					...creation.allocations,
+					apprenticeshipArts: nextArts,
+				},
+			},
+		});
+	};
+
+	const setSpellMasteryXp = (spellRef: string, nextXp: number) => {
+		const nextMap = { ...creation.allocations.apprenticeshipMastery };
+		if (nextXp <= 0) {
+			delete nextMap[spellRef];
+		} else {
+			nextMap[spellRef] = Math.trunc(nextXp);
+		}
+		onUpdate({
+			...state,
+			creation: {
+				...creation,
+				allocations: {
+					...creation.allocations,
+					apprenticeshipMastery: nextMap,
+				},
+			},
+		});
+	};
+
+	const updateSpecialty = (ref: string, specialty: string | undefined) => {
+		const normTarget = wikilinkDisplayLabel(ref).trim().toLowerCase();
+		const nextAbilities = state.abilities.map((ab) =>
+			wikilinkDisplayLabel(ab.ref).trim().toLowerCase() === normTarget
+				? { ...ab, specialty }
+				: ab,
+		);
+		onUpdate({ ...state, abilities: nextAbilities });
+	};
+
+	const openAddSpell = () => {
+		new SpellPickerModal(
+			app,
+			referenceIndex,
+			(selection) => {
+				onUpdate({
+					...state,
+					spells: [
+						...state.spells,
+						{
+							ref: selection.option.ref,
+							...(selection.level !== undefined
+								? { level: selection.level }
+								: {}),
+							masteryXp: 0,
+							masteryAbilities: [],
+						},
+					],
+				});
+			},
+			{},
+			{
+				derived,
+				auraRating: 0,
+				auraType: 'Magic',
+				auraModifier: 0,
+				sourcePath,
+				settings,
+			},
+		).open();
+	};
+
+	const removeSpell = (index: number) => {
+		const removed = state.spells[index];
+		const nextMastery = { ...creation.allocations.apprenticeshipMastery };
+		if (removed) {
+			delete nextMastery[removed.ref];
+		}
+		onUpdate({
+			...state,
+			spells: state.spells.filter((_, idx) => idx !== index),
+			creation: {
+				...creation,
+				allocations: {
+					...creation.allocations,
+					apprenticeshipMastery: nextMastery,
+				},
+			},
+		});
+	};
+
+	const capCheckByIndex = new Map(
+		appSummary.spellCapChecks.map((c) => [c.spellIndex, c]),
+	);
+
+	return (
+		<div class="arm-tab-stack">
+			<CreationBudgetBanner
+				title={`Stage 6: Apprenticeship (${appSummary.years} yrs)`}
+				subtitle="Divide Apprenticeship XP between Abilities, Hermetic Arts, and Spell Mastery, and select your starting grimoire up to your spell level budget. Parma Magica 1 (5 XP) is granted free at Gauntlet."
+				metrics={[
+					{
+						label: 'XP remaining',
+						value:
+							appSummary.xpRemaining >= 0
+								? `${appSummary.xpRemaining} / ${appSummary.xpBudget}`
+								: `${Math.abs(appSummary.xpRemaining)} over`,
+						tone:
+							appSummary.xpRemaining < 0
+								? 'warn'
+								: appSummary.xpRemaining === 0
+									? 'ok'
+									: 'accent',
+					},
+					{
+						label: 'Spell levels left',
+						value:
+							appSummary.spellLevelsRemaining >= 0
+								? `${appSummary.spellLevelsRemaining} / ${appSummary.spellLevelsTotalBudget}`
+								: `${Math.abs(appSummary.spellLevelsRemaining)} over`,
+						tone:
+							appSummary.spellLevelsRemaining < 0
+								? 'warn'
+								: appSummary.spellLevelsRemaining === 0
+									? 'ok'
+									: 'accent',
+					},
+					{
+						label: 'Spells known',
+						value: String(derived.spells.length),
+					},
+				]}
+				issues={summary.issuesByStage.apprenticeship}
+			/>
+
+			<section class="arm-card">
+				<h3 class="arm-subsection-title">Mandatory apprenticeship milestones</h3>
+				<div class="arm-milestones-grid">
+					{appSummary.milestones.map((m) => (
+						<div
+							key={m.id}
+							class={`arm-milestone-card ${m.met ? 'is-met' : ''}`}
+						>
+							<div class="arm-milestone-head">
+								<strong>{m.label}</strong>
+								<span
+									class={`arm-pill ${m.met ? 'arm-pill-free' : 'arm-pill-warn'}`}
+								>
+									{m.met ? '✓ ' : ''}Score {m.currentScore} / {m.requiredScore}
+								</span>
+							</div>
+							<div class="arm-tiny arm-muted">
+								{m.isFree
+									? 'First 5 XP (Score 1) granted free at Gauntlet.'
+									: m.met
+										? `Requirement met (${m.currentXp} XP).`
+										: `Needs +${m.neededAdditionalRawXp} XP to reach Score ${m.requiredScore}.`}
+							</div>
+							{!m.met && !m.isFree && (
+								<div>
+									<button
+										type="button"
+										class="arm-small-btn"
+										onClick={() => applyMilestoneMinimum(m)}
+									>
+										Apply +{m.neededAdditionalRawXp} XP
+									</button>
+								</div>
+							)}
+						</div>
+					))}
+				</div>
+			</section>
+
+			<div class="arm-pool-tabs">
+				<button
+					type="button"
+					class={`arm-choice-chip ${subTab === 'abilities' ? 'is-active' : ''}`}
+					onClick={() => setSubTab('abilities')}
+				>
+					Abilities
+				</button>
+				<button
+					type="button"
+					class={`arm-choice-chip ${subTab === 'arts' ? 'is-active' : ''}`}
+					onClick={() => setSubTab('arts')}
+				>
+					Magical arts
+				</button>
+				<button
+					type="button"
+					class={`arm-choice-chip ${subTab === 'spells' ? 'is-active' : ''}`}
+					onClick={() => setSubTab('spells')}
+				>
+					Starting spells ({appSummary.spellLevelsSpent} /{' '}
+					{appSummary.spellLevelsTotalBudget} lvls)
+				</button>
+			</div>
+
+			{subTab === 'abilities' && (
+				<AbilityAllocatorTable
+					title="Apprenticeship abilities"
+					subtitle="Academic and Arcane abilities are open during Apprenticeship. Click any chip below or improve abilities from earlier life."
+					allocations={creation.allocations.apprenticeshipAbilities}
+					remainingXp={appSummary.xpRemaining}
+					state={state}
+					derived={derived}
+					sourcePath={sourcePath}
+					age={state.age}
+					quickAddNames={APPRENTICESHIP_QUICK_ABILITIES}
+					showExistingChips={true}
+					onChangeAllocation={setAbilityXp}
+					onUpdateSpecialty={updateSpecialty}
+				/>
+			)}
+
+			{subTab === 'arts' && (
+				<ArtsAllocatorGrid
+					title="Hermetic arts (1× XP pyramid)"
+					subtitle="Arts advance on the 1× triangular pyramid (Score 5 = 15 XP, Score 10 = 55 XP) and have no age-based cap."
+					allocations={creation.allocations.apprenticeshipArts}
+					derived={derived}
+					onChangeArtXp={setArtXp}
+				/>
+			)}
+
+			{subTab === 'spells' && (
+				<section class="arm-card">
+					<div class="arm-section-header">
+						<div>
+							<h3 class="arm-section-title">
+								Starting grimoire ({appSummary.spellLevelsSpent} /{' '}
+								{appSummary.spellLevelsTotalBudget} levels)
+							</h3>
+							<p class="arm-tiny arm-muted arm-creation-sub">
+								Max spell level = Te + Fo + Int (
+								{derived.characteristics.int.effectiveScore >= 0
+									? `+${derived.characteristics.int.effectiveScore}`
+									: derived.characteristics.int.effectiveScore}
+								) + Magic Theory ({derived.hermetic.magicTheory}) + 3.
+								{summary.virtueEffects.flawlessMagic
+									? ' Flawless Magic: every starting spell begins at Mastery 1!'
+									: ''}
+							</p>
+						</div>
+						<button
+							type="button"
+							class="arm-small-btn"
+							onClick={openAddSpell}
+						>
+							+ Add / design spell
+						</button>
+					</div>
+
+					{derived.spells.length === 0 ? (
+						<p class="arm-empty-hint">
+							No starting spells selected yet. Select{' '}
+							<strong>+ Add / design spell</strong> to browse vault spells or
+							design custom formulaic spells.
+						</p>
+					) : (
+						<div class="arm-table-wrap">
+							<table class="arm-table">
+								<thead>
+									<tr>
+										<th>Spell</th>
+										<th>Arts</th>
+										<th class="arm-num-col">Level</th>
+										<th class="arm-num-col">Max</th>
+										<th class="arm-num-col">Mastery XP</th>
+										<th class="arm-num-col">Mastery</th>
+										<th class="arm-action-col" />
+									</tr>
+								</thead>
+								<tbody>
+									{derived.spells.map((sp) => {
+										const check = capCheckByIndex.get(sp.index);
+										const masteryStageXp =
+											creation.allocations.apprenticeshipMastery[sp.ref] ?? 0;
+										return (
+											<tr key={`app-sp-${sp.index}`}>
+												<td>
+													<VaultLink
+														linkRef={sp.ref}
+														sourcePath={sourcePath}
+														displayLabel={sp.displayName}
+													/>
+													{sp.ritual && (
+														<span class="arm-pill arm-pill-subtle">Ritual</span>
+													)}
+												</td>
+												<td class="arm-muted">{sp.arts || '—'}</td>
+												<td class="arm-num-col arm-tabular">
+													{sp.level ?? '—'}
+												</td>
+												<td class="arm-num-col arm-tabular">
+													{check?.maxAllowedLevel ?? '—'}
+													{check?.exceedsCap && (
+														<span class="arm-tag-mini arm-tag-warn">Over</span>
+													)}
+												</td>
+												<td class="arm-num-col">
+													<input
+														type="number"
+														min={0}
+														class="arm-num-input"
+														aria-label={`${sp.displayName} mastery XP`}
+														value={masteryStageXp}
+														onInput={(e) =>
+															setSpellMasteryXp(
+																sp.ref,
+																Math.max(
+																	0,
+																	Math.trunc(
+																		Number(
+																			(e.target as HTMLInputElement).value,
+																		) || 0,
+																	),
+																),
+															)
+														}
+													/>
+												</td>
+												<td class="arm-num-col arm-tabular">
+													{sp.masteryScore}
+												</td>
+												<td class="arm-action-col">
+													<button
+														type="button"
+														class="arm-icon-btn arm-remove-btn"
+														aria-label={`Remove ${sp.displayName}`}
+														onClick={() => removeSpell(sp.index)}
+													>
+														×
+													</button>
+												</td>
+											</tr>
+										);
+									})}
+								</tbody>
+							</table>
+						</div>
+					)}
+				</section>
+			)}
+		</div>
+	);
+}

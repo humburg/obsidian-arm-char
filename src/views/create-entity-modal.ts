@@ -2,6 +2,12 @@ import { App, Modal, Notice, Setting, normalizePath } from 'obsidian';
 import type ArmCharPlugin from '../main';
 import { formatCharacterNoteName } from '../domain/character/defaults';
 import {
+	applyMagusStarterVirtues,
+	createInitialCreationState,
+	syncCharacterFromCreation,
+} from '../domain/character/creation-sync';
+import type { CharacterData } from '../domain/character/types';
+import {
 	CHARACTER_TYPES,
 	HERMETIC_HOUSES,
 	type CharacterType,
@@ -28,6 +34,7 @@ export class CreateCharacterModal extends Modal {
 	private houseSelection = '';
 	private customHouse = '';
 	private folderPath = '';
+	private creationMode: 'guided' | 'blank' = 'guided';
 	private houseSettingEl: HTMLElement | null = null;
 	private customHouseSettingEl: HTMLElement | null = null;
 	private customHouseInputEl: HTMLInputElement | null = null;
@@ -99,6 +106,19 @@ export class CreateCharacterModal extends Modal {
 		this.customHouseSettingEl = customHouseSetting.settingEl;
 
 		this.updateHouseVisibility();
+
+		new Setting(contentEl)
+			.setName('Creation mode')
+			.setDesc(
+				'Step through Ars Magica Definitive Edition creation stages with remaining point tracking, or start with a blank sheet.',
+			)
+			.addDropdown((dropdown) => {
+				dropdown.addOption('guided', 'Guided character creation');
+				dropdown.addOption('blank', 'Blank sheet (manual edit)');
+				dropdown.setValue(this.creationMode).onChange((value) => {
+					this.creationMode = value === 'blank' ? 'blank' : 'guided';
+				});
+			});
 
 		new Setting(contentEl)
 			.setName('Folder')
@@ -183,11 +203,33 @@ export class CreateCharacterModal extends Modal {
 			return;
 		}
 
-		const initialState = def.createDefault({
+		let initialState = def.createDefault({
 			name: trimmedName,
 			characterType: this.characterType,
 			house: resolvedHouse,
-		});
+		}) as CharacterData;
+
+		if (this.creationMode === 'guided') {
+			initialState = {
+				...initialState,
+				creation: createInitialCreationState(
+					this.characterType,
+					resolvedHouse,
+					initialState.characteristics,
+				),
+			};
+			if (this.characterType === 'Magus') {
+				initialState = applyMagusStarterVirtues(
+					initialState,
+					this.plugin.referenceIndex,
+				);
+			}
+			initialState = syncCharacterFromCreation(
+				initialState,
+				this.plugin.referenceIndex,
+			);
+		}
+
 		const derived = def.compute(initialState, this.plugin.referenceIndex, {
 			linkedData: {},
 		});

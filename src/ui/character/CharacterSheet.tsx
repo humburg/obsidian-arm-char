@@ -12,6 +12,7 @@ import { CharacterTab } from './CharacterTab';
 import { CombatSocialTab } from './CombatSocialTab';
 import { MagicTab } from './MagicTab';
 import { SpellsTab } from './SpellsTab';
+import { CharacterCreationWizard } from '../creation/CharacterCreationWizard';
 
 type CharacterSheetTabId = 'character' | 'combat' | 'magic' | 'spells';
 
@@ -43,6 +44,13 @@ export function CharacterSheet({
 	const [sessionAura, setSessionAura] = useState<number>(0);
 	const [sessionAuraType, setSessionAuraType] = useState<Realm>('Magic');
 	const [hideEmptyTeFo, setHideEmptyTeFo] = useState<boolean>(true);
+	const [creationOpen, setCreationOpen] = useState<boolean>(
+		state.creation?.status === 'in_progress',
+	);
+
+	useEffect(() => {
+		setCreationOpen(state.creation?.status === 'in_progress');
+	}, [sourcePath]);
 
 	const isMagus = state.characterType === 'Magus';
 	const auraModifier = computeAuraModifier(
@@ -64,6 +72,22 @@ export function CharacterSheet({
 		? activeTab
 		: 'character';
 
+	if (creationOpen && state.creation) {
+		return (
+			<CharacterCreationWizard
+				state={state}
+				derived={derived}
+				sourcePath={sourcePath}
+				onChange={onChange}
+				onPreviewSheet={() => setCreationOpen(false)}
+				onFinished={() => {
+					setCreationOpen(false);
+					onToggleMode('play');
+				}}
+			/>
+		);
+	}
+
 	return (
 		<div class={`arm-sheet ${mode === 'edit' ? 'is-edit' : 'is-play'}`}>
 			<CharacterHeader
@@ -73,6 +97,9 @@ export function CharacterSheet({
 				sourcePath={sourcePath}
 				onChange={onChange}
 				onToggleMode={onToggleMode}
+				onOpenCreation={
+					state.creation ? () => setCreationOpen(true) : undefined
+				}
 			/>
 
 			<nav class="arm-tab-bar" role="tablist" aria-label="Character sheet tabs">
