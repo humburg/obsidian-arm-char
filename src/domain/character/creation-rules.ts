@@ -369,6 +369,14 @@ export function computeCreationSummary(
 				`${v.displayName}: ${v.prerequisiteWarning}.`,
 			);
 		}
+		v.selectionWarnings.forEach((warning, wIdx) => {
+			addIssue(
+				'virtues-flaws',
+				`compat-virtue-${v.index}-${wIdx}`,
+				'warning',
+				`${v.displayName}: ${warning}.`,
+			);
+		});
 	}
 
 	for (const f of derived.flaws) {
@@ -439,6 +447,14 @@ export function computeCreationSummary(
 				`${f.displayName}: ${f.prerequisiteWarning}.`,
 			);
 		}
+		f.selectionWarnings.forEach((warning, wIdx) => {
+			addIssue(
+				'virtues-flaws',
+				`compat-flaw-${f.index}-${wIdx}`,
+				'warning',
+				`${f.displayName}: ${warning}.`,
+			);
+		});
 	}
 
 	const maxMinorFlaws = isGrog ? 3 : 5;

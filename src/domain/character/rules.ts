@@ -21,6 +21,7 @@ import {
 	type Technique,
 } from '../shared/types';
 import { scoreFromXp, xpToNextScore } from '../shared/xp-pyramid';
+import { applyVirtueFlawCompatibilityChecks } from './virtue-flaw-compatibility';
 import {
 	matchCanonicalArt,
 	matchCanonicalCharacteristicKey,
@@ -692,6 +693,7 @@ function deriveVirtueFlawEntry(
 		targetKind,
 		requiresTarget,
 		isTargetMissing: requiresTarget && !hasTarget,
+		selectionWarnings: [],
 		targetDisplayLabel: presentation.displayLabel,
 		targetLinkRef: presentation.linkRef,
 		notes: entry.notes,
@@ -713,6 +715,14 @@ export function computeCharacterDerived(
 
 	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) =>
 		deriveVirtueFlawEntry(entry, index, refs.getFlaw(entry.ref), refs),
+	);
+
+	applyVirtueFlawCompatibilityChecks(
+		state.virtues,
+		virtues,
+		state.flaws,
+		flaws,
+		refs,
 	);
 
 	const virtuePoints = virtues.reduce((sum, v) => sum + v.points, 0);

@@ -83,6 +83,19 @@
 	border-style: dashed;
 }
 
+.arm-spell-picker-item.is-incompatible {
+	border-color: color-mix(
+		in srgb,
+		var(--text-warning, #e0ac00) 55%,
+		var(--background-modifier-border)
+	);
+	background-color: color-mix(
+		in srgb,
+		var(--text-warning, #e0ac00) 6%,
+		var(--background-primary)
+	);
+}
+
 .arm-spell-picker-item-head {
 	display: flex;
 	justify-content: space-between;

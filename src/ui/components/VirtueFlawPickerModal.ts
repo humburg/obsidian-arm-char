@@ -1,5 +1,6 @@
 import { App, Modal, prepareFuzzySearch } from 'obsidian';
 import { h, render } from 'preact';
+import type { VirtueFlawEntry } from '../../domain/character/types';
 import type {
 	VirtueFlawKind,
 	VirtueFlawPickerSelection,
@@ -12,13 +13,17 @@ import { VirtueFlawPickerView } from './VirtueFlawPickerView';
 export interface VirtueFlawPickerInitialFilters {
 	type?: string;
 	cost?: string;
+	existingVirtues?: readonly VirtueFlawEntry[];
+	existingFlaws?: readonly VirtueFlawEntry[];
 }
 
 /**
  * Obsidian Modal host for picking Virtues or Flaws with individual Type and Cost
- * filters and an integrated option picker for multi-cost or multi-type entries.
+ * filters, compatibility/selection-limit warnings, hover note previews, and an
+ * integrated option picker for multi-cost or multi-type entries.
  */
 export class VirtueFlawPickerModal extends Modal {
+	private readonly referenceIndex: ReferenceIndex;
 	private readonly kind: VirtueFlawKind;
 	private readonly items: VirtueFlawRef[];
 	private readonly initialFilters: VirtueFlawPickerInitialFilters;
@@ -33,6 +38,7 @@ export class VirtueFlawPickerModal extends Modal {
 		initialFilters: VirtueFlawPickerInitialFilters = {},
 	) {
 		super(app);
+		this.referenceIndex = referenceIndex;
 		this.kind = kind;
 		this.items =
 			kind === 'virtue'
@@ -56,6 +62,9 @@ export class VirtueFlawPickerModal extends Modal {
 				items: this.items,
 				initialType: this.initialFilters.type,
 				initialCost: this.initialFilters.cost,
+				existingVirtues: this.initialFilters.existingVirtues,
+				existingFlaws: this.initialFilters.existingFlaws,
+				referenceLookup: this.referenceIndex,
 				linkPreview: this.linkPreview,
 				createScorer: (query) => prepareFuzzySearch(query),
 				onSelect: (selection) => {

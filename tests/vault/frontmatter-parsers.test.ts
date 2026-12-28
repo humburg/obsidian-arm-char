@@ -110,6 +110,55 @@ describe('obsidian-ars-magica frontmatter parsers', () => {
 			expect(curseChoice.typeChoices).toEqual(['General', 'Supernatural']);
 			expect(curseChoice.types).toEqual(['General', 'Supernatural']);
 		}
+
+		// Compendium v1.3.0 selection & incompatibility metadata
+		const puissantArt = parseReferenceFrontmatter(
+			{ path: 'virtues/Puissant-Art.md', basename: 'Puissant-Art' },
+			{
+				name: 'Puissant Art',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['Hermetic'],
+				selection: 'Twice',
+				selection_note: 'different Arts',
+				exclusivity_group: null,
+				incompatible_with: [],
+				incompatibility_note: null,
+			},
+		);
+		expect(puissantArt?.category).toBe('virtue');
+		if (puissantArt?.category === 'virtue') {
+			expect(puissantArt.selection).toBe('twice');
+			expect(puissantArt.selectionNote).toBe('different Arts');
+			expect(puissantArt.exclusivityGroup).toBeUndefined();
+			expect(puissantArt.incompatibleWith).toBeUndefined();
+		}
+
+		const giantBlood = parseReferenceFrontmatter(
+			{ path: 'virtues/Giant-Blood.md', basename: 'Giant-Blood' },
+			{
+				name: 'Giant Blood',
+				category: 'Virtue',
+				cost: 'Major',
+				type: ['General'],
+				selection: 'Once',
+				exclusivity_group: 'Size',
+				incompatible_with: ['[[Dwarf]]', '[[Small-Frame|Small Frame]]'],
+				incompatibility_note: 'Cannot combine with other Size traits',
+			},
+		);
+		expect(giantBlood?.category).toBe('virtue');
+		if (giantBlood?.category === 'virtue') {
+			expect(giantBlood.selection).toBe('once');
+			expect(giantBlood.exclusivityGroup).toBe('Size');
+			expect(giantBlood.incompatibleWith).toEqual([
+				'[[Dwarf]]',
+				'[[Small-Frame|Small Frame]]',
+			]);
+			expect(giantBlood.incompatibilityNote).toBe(
+				'Cannot combine with other Size traits',
+			);
+		}
 	});
 
 	it('parses optional targetType metadata from Virtue and Flaw frontmatter', () => {

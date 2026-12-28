@@ -25,6 +25,7 @@ import {
 } from '../../src/domain/character/creation-sync';
 import { createDefaultCharacter } from '../../src/domain/character/defaults';
 import { computeCharacterDerived } from '../../src/domain/character/rules';
+import { evaluateCandidateCompatibility } from '../../src/domain/character/virtue-flaw-compatibility';
 import {
 	deserializeCharacter,
 	serializeCharacter,
@@ -387,6 +388,136 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		);
 		expect(restored.flaws[1]?.cost).toBe('Minor');
 		expect(restored.flaws[1]?.type).toBe('Supernatural');
+	});
+
+	it('flags duplicate selection limits, duplicate targets, incompatible pairs, and exclusivity groups', () => {
+		const compatRefs = createMockRefs({
+			virtues: [
+				{
+					...makeVirtue('Hermetic Magus', 'Free', ['Social Status']),
+					selection: 'once',
+					incompatibleWith: ['[[Poor]]', '[[Wealthy]]'],
+				},
+				{
+					...makeVirtue('Wealthy', 'Major', ['General']),
+					selection: 'once',
+					exclusivityGroup: 'Wealth',
+					incompatibleWith: ['[[Hermetic-Magus|Hermetic Magus]]', '[[Poor]]'],
+				},
+				{
+					...makeVirtue('Puissant Art', 'Minor', ['Hermetic']),
+					selection: 'twice',
+					selectionNote: 'different Arts',
+				},
+				{
+					...makeVirtue('Gentle Gift', 'Major', ['Hermetic']),
+					selection: 'once',
+					exclusivityGroup: 'Gift Nature',
+				},
+				{
+					...makeVirtue('The Gift', 'Free', ['Special']),
+					selection: 'once',
+					incompatibleWith: ['[[Alluring-to-Beings|Alluring to (Beings)]]'],
+					incompatibilityNote:
+						'May take Alluring to (Beings) only with Gentle Gift or Inoffensive to (Beings)',
+				},
+				{
+					...makeVirtue('Alluring to (Beings)', 'Minor', ['General']),
+					selection: 'once',
+					incompatibleWith: ['[[The-Gift|The Gift]]'],
+				},
+			],
+			flaws: [
+				{
+					...makeFlaw('Blatant Gift', 'Major', ['Hermetic']),
+					selection: 'once',
+					exclusivityGroup: 'Gift Nature',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({
+			name: 'Lucius',
+			characterType: 'Magus',
+			house: 'Flambeau',
+		});
+		ch.creation = createInitialCreationState('Magus', 'Flambeau');
+		ch.virtues = [
+			{ ref: '[[Hermetic-Magus|Hermetic Magus]]' },
+			{ ref: '[[Wealthy]]' }, // Incompatible with Hermetic Magus
+			{ ref: '[[Wealthy]]' }, // Duplicate of Once virtue
+			{ ref: '[[Puissant-Art|Puissant Art]]', target: 'Ignem' },
+			{ ref: '[[Puissant-Art|Puissant Art]]', target: 'Ignem' }, // Duplicate target
+			{ ref: '[[Puissant-Art|Puissant Art]]', target: 'Creo' }, // 3rd pick > Twice
+			{ ref: '[[Gentle-Gift|Gentle Gift]]' }, // Exclusivity group Gift Nature
+			{ ref: '[[The-Gift|The Gift]]' },
+			{ ref: '[[Alluring-to-Beings|Alluring to (Beings)]]' }, // Allowed because Gentle Gift is present!
+		];
+		ch.flaws = [{ ref: '[[Blatant-Gift|Blatant Gift]]' }]; // Conflicts with Gentle Gift via exclusivityGroup
+
+		const derived = computeCharacterDerived(ch, compatRefs, { linkedData: {} });
+		const summary = computeCreationSummary(ch, derived, compatRefs);
+
+		// Hermetic Magus <-> Wealthy flagged symmetrically
+		expect(
+			derived.virtues[0]?.selectionWarnings.some((w) =>
+				w.includes('Incompatible with Wealthy'),
+			),
+		).toBe(true);
+		expect(
+			derived.virtues[1]?.selectionWarnings.some((w) =>
+				w.includes('Incompatible with Hermetic Magus'),
+			),
+		).toBe(true);
+
+		// Duplicate Once Wealthy flagged on 2nd instance
+		expect(derived.virtues[2]?.selectionWarnings).toContain(
+			'May only be taken once',
+		);
+
+		// Puissant Art duplicate Ignem target and 3rd selection (> Twice) flagged
+		expect(
+			derived.virtues[4]?.selectionWarnings.some((w) =>
+				w.includes('Duplicate target (Ignem)'),
+			),
+		).toBe(true);
+		expect(derived.virtues[5]?.selectionWarnings).toContain(
+			'May be taken at most twice',
+		);
+
+		// Exclusivity group Gift Nature flagged between Gentle Gift and Blatant Gift
+		expect(
+			derived.virtues[6]?.selectionWarnings.some((w) =>
+				w.includes('Mutually exclusive (Gift Nature)'),
+			),
+		).toBe(true);
+		expect(
+			derived.flaws[0]?.selectionWarnings.some((w) =>
+				w.includes('Mutually exclusive (Gift Nature)'),
+			),
+		).toBe(true);
+
+		// The Gift + Alluring to (Beings) NOT flagged because Gentle Gift satisfies the exception!
+		expect(derived.virtues[7]?.selectionWarnings).toEqual([]);
+		expect(derived.virtues[8]?.selectionWarnings).toEqual([]);
+
+		// Surfaced in creation issues
+		expect(
+			summary.issuesByStage['virtues-flaws'].some((i) =>
+				i.code.startsWith('compat-'),
+			),
+		).toBe(true);
+
+		// Candidate picker helper flags already-taken Once & incompatible candidates
+		const wealthyRef = compatRefs.getVirtue('Wealthy')!;
+		const pickerIssues = evaluateCandidateCompatibility(
+			wealthyRef,
+			[{ ref: '[[Hermetic-Magus|Hermetic Magus]]' }, { ref: '[[Wealthy]]' }],
+			[],
+			compatRefs,
+		);
+		expect(pickerIssues.some((i) => i.kind === 'limit')).toBe(true);
+		expect(pickerIssues.some((i) => i.kind === 'incompatible')).toBe(true);
 	});
 
 	it('applies Improved Characteristics, Wealthy, Educated, Skilled Parens, and syncs stage XP cleanly', () => {

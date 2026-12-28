@@ -1,5 +1,10 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { VirtueFlawEntry } from '../../domain/character/types';
+import {
+	evaluateCandidateCompatibility,
+	type CandidateCompatibilityIssue,
+} from '../../domain/character/virtue-flaw-compatibility';
 import {
 	extractVirtueFlawCosts,
 	extractVirtueFlawTypes,
@@ -10,7 +15,7 @@ import {
 	type VirtueFlawRef,
 	type VirtueFlawScorerFactory,
 } from '../../domain/character/virtue-flaw-picker';
-
+import type { ReferenceLookup } from '../../vault/reference-types';
 import type { LinkPreviewController } from './LinkPreviewController';
 
 export interface VirtueFlawPickerViewProps {
@@ -18,6 +23,9 @@ export interface VirtueFlawPickerViewProps {
 	items: readonly VirtueFlawRef[];
 	initialType?: string;
 	initialCost?: string;
+	existingVirtues?: readonly VirtueFlawEntry[];
+	existingFlaws?: readonly VirtueFlawEntry[];
+	referenceLookup?: ReferenceLookup;
 	sourcePath?: string;
 	linkPreview?: LinkPreviewController;
 	createScorer?: VirtueFlawScorerFactory;
@@ -34,6 +42,9 @@ export function VirtueFlawPickerView({
 	items,
 	initialType = '',
 	initialCost = '',
+	existingVirtues,
+	existingFlaws,
+	referenceLookup,
 	sourcePath = '',
 	linkPreview,
 	createScorer,
@@ -71,6 +82,27 @@ export function VirtueFlawPickerView({
 	);
 
 	const { options, matchedCount, totalCount } = result;
+
+	const compatibilityByPath = useMemo(() => {
+		const map = new Map<string, CandidateCompatibilityIssue[]>();
+		if (!referenceLookup || (!existingVirtues && !existingFlaws)) {
+			return map;
+		}
+		const vList = existingVirtues ?? [];
+		const fList = existingFlaws ?? [];
+		for (const item of items) {
+			const issues = evaluateCandidateCompatibility(
+				item,
+				vList,
+				fList,
+				referenceLookup,
+			);
+			if (issues.length > 0) {
+				map.set(item.path, issues);
+			}
+		}
+		return map;
+	}, [items, existingVirtues, existingFlaws, referenceLookup]);
 	const clampedIndex =
 		options.length === 0 ? -1 : Math.min(activeIndex, options.length - 1);
 
@@ -338,6 +370,10 @@ export function VirtueFlawPickerView({
 				) : (
 					options.map((option, idx) => {
 						const isActive = idx === clampedIndex;
+						const compatIssues = option.item
+							? (compatibilityByPath.get(option.item.path) ?? [])
+							: [];
+						const hasConflict = compatIssues.length > 0;
 						return (
 							<button
 								key={`${option.ref}-${idx}`}
@@ -347,7 +383,7 @@ export function VirtueFlawPickerView({
 								data-option-index={idx}
 								class={`arm-spell-picker-item ${isActive ? 'is-active' : ''} ${
 									option.isCustom ? 'is-custom' : ''
-								}`}
+								} ${hasConflict ? 'is-incompatible' : ''}`}
 								onMouseEnter={() => setActiveIndex(idx)}
 								onPointerEnter={(e) => {
 									if (e.pointerType === 'touch' || option.isCustom) {
@@ -392,6 +428,19 @@ export function VirtueFlawPickerView({
 										</span>
 									)}
 								</div>
+								{hasConflict && (
+									<div class="arm-spell-picker-item-title-wrap">
+										{compatIssues.map((issue, issueIdx) => (
+											<span
+												key={`${issue.kind}-${issueIdx}`}
+												class="arm-pill arm-pill-warn"
+												title={issue.detail ?? issue.label}
+											>
+												{issue.label}
+											</span>
+										))}
+									</div>
+								)}
 								{option.subtitle && (
 									<div class="arm-picker-subtitle">{option.subtitle}</div>
 								)}

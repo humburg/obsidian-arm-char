@@ -150,7 +150,11 @@ export function VirtuesFlawsStage({
 					],
 				});
 			},
-			state.characterType === 'Grog' ? { cost: 'Minor' } : {},
+			{
+				...(state.characterType === 'Grog' ? { cost: 'Minor' } : {}),
+				existingVirtues: state.virtues,
+				existingFlaws: state.flaws,
+			},
 		).open();
 	};
 
@@ -291,7 +295,11 @@ export function VirtuesFlawsStage({
 					return (
 						<li
 							key={`${kind}-${item.index}`}
-							class={`arm-vf-item ${item.prerequisiteWarning ? 'is-warning' : ''}`}
+							class={`arm-vf-item ${
+								item.prerequisiteWarning || item.selectionWarnings.length > 0
+									? 'is-warning'
+									: ''
+							}`}
 						>
 							<div class="arm-vf-main">
 								<VaultLink
@@ -326,6 +334,23 @@ export function VirtuesFlawsStage({
 										{TARGET_KIND_META[item.targetKind].missingLabel}
 									</span>
 								)}
+								{item.prerequisiteWarning && (
+									<span
+										class="arm-pill arm-pill-warn"
+										title={item.prerequisiteWarning}
+									>
+										{item.prerequisiteWarning}
+									</span>
+								)}
+								{item.selectionWarnings.map((warning, wIdx) => (
+									<span
+										key={`sw-${wIdx}`}
+										class="arm-pill arm-pill-warn"
+										title={warning}
+									>
+										{warning}
+									</span>
+								))}
 								{!isInherentFree && (
 									<button
 										type="button"

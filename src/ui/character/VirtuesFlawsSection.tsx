@@ -83,20 +83,29 @@ export function VirtuesFlawsSection({
 	};
 
 	const openAddVirtueFlaw = (kind: 'virtue' | 'flaw') => {
-		new VirtueFlawPickerModal(app, referenceIndex, kind, (selection) => {
-			const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
-			onChange({
-				...state,
-				[listKey]: [
-					...state[listKey],
-					{
-						ref: selection.option.ref,
-						...(selection.cost ? { cost: selection.cost } : {}),
-						...(selection.type ? { type: selection.type } : {}),
-					},
-				],
-			});
-		}).open();
+		new VirtueFlawPickerModal(
+			app,
+			referenceIndex,
+			kind,
+			(selection) => {
+				const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
+				onChange({
+					...state,
+					[listKey]: [
+						...state[listKey],
+						{
+							ref: selection.option.ref,
+							...(selection.cost ? { cost: selection.cost } : {}),
+							...(selection.type ? { type: selection.type } : {}),
+						},
+					],
+				});
+			},
+			{
+				existingVirtues: state.virtues,
+				existingFlaws: state.flaws,
+			},
+		).open();
 	};
 
 	const renderTargetControl = (
@@ -250,7 +259,11 @@ export function VirtuesFlawsSection({
 				{items.map((item) => (
 					<li
 						key={`${kind}-${item.index}`}
-						class={`arm-vf-item ${item.prerequisiteWarning ? 'is-warning' : ''}`}
+						class={`arm-vf-item ${
+							item.prerequisiteWarning || item.selectionWarnings.length > 0
+								? 'is-warning'
+								: ''
+						}`}
 					>
 						<div class="arm-vf-main">
 							<VaultLink
@@ -302,6 +315,15 @@ export function VirtuesFlawsSection({
 									{item.prerequisiteWarning}
 								</span>
 							)}
+							{item.selectionWarnings.map((warning, wIdx) => (
+								<span
+									key={`sw-${wIdx}`}
+									class="arm-pill arm-pill-warn"
+									title={warning}
+								>
+									{warning}
+								</span>
+							))}
 							{isEdit && (
 								<button
 									type="button"

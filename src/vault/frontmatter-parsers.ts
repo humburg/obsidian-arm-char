@@ -6,6 +6,7 @@ import type {
 	GuidelineRef,
 	ReferenceCategory,
 	SpellRef,
+	VirtueFlawSelectionLimit,
 	VirtueFlawTargetKind,
 	VirtueRef,
 	WeaponKind,
@@ -327,6 +328,37 @@ export function getVirtueFlawCosts(
 	return splitVirtueFlawCosts(base);
 }
 
+function parseSelectionLimit(
+	raw: unknown,
+): VirtueFlawSelectionLimit | undefined {
+	const value = asString(raw)?.toLowerCase();
+	if (value === 'once' || value === 'twice' || value === 'multiple') {
+		return value;
+	}
+	return undefined;
+}
+
+function parseCompatibilityMeta(fm: Record<string, unknown>): {
+	selection?: VirtueFlawSelectionLimit;
+	selectionNote?: string;
+	exclusivityGroup?: string;
+	incompatibleWith?: string[];
+	incompatibilityNote?: string;
+} {
+	const selection = parseSelectionLimit(fm['selection']);
+	const selectionNote = asString(fm['selection_note']) ?? undefined;
+	const exclusivityGroup = asString(fm['exclusivity_group']) ?? undefined;
+	const incompatibleWith = asStringArray(fm['incompatible_with']);
+	const incompatibilityNote = asString(fm['incompatibility_note']) ?? undefined;
+	return {
+		...(selection ? { selection } : {}),
+		...(selectionNote ? { selectionNote } : {}),
+		...(exclusivityGroup ? { exclusivityGroup } : {}),
+		...(incompatibleWith.length > 0 ? { incompatibleWith } : {}),
+		...(incompatibilityNote ? { incompatibilityNote } : {}),
+	};
+}
+
 function parseVirtue(
 	note: NoteIdentity,
 	fm: Record<string, unknown>,
@@ -336,6 +368,7 @@ function parseVirtue(
 	const rawCosts = splitVirtueFlawCosts(asStringArray(fm['cost']));
 	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
 	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
+	const compat = parseCompatibilityMeta(fm);
 	return {
 		...parseBase(note, fm, 'virtue'),
 		category: 'virtue',
@@ -346,6 +379,7 @@ function parseVirtue(
 		typeChoices: parsedTypes.typeChoices,
 		properties,
 		...(targetType ? { targetType } : {}),
+		...compat,
 	};
 }
 
@@ -358,6 +392,7 @@ function parseFlaw(
 	const rawCosts = splitVirtueFlawCosts(asStringArray(fm['cost']));
 	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
 	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
+	const compat = parseCompatibilityMeta(fm);
 	return {
 		...parseBase(note, fm, 'flaw'),
 		category: 'flaw',
@@ -368,6 +403,7 @@ function parseFlaw(
 		typeChoices: parsedTypes.typeChoices,
 		properties,
 		...(targetType ? { targetType } : {}),
+		...compat,
 	};
 }
 
