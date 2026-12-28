@@ -1,6 +1,7 @@
 import type { App, TFile } from 'obsidian';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { computeStartingSpellMaxLevel } from '../../domain/character/creation-rules';
 import {
 	formatHalvingFraction,
 	formatSigned,
@@ -21,7 +22,10 @@ import type {
 	ParsedGuidelineDocument,
 	ParsedGuidelineEntry,
 } from '../../domain/character/spontaneous-guidelines';
-import type { DerivedCharacterSummary } from '../../domain/character/types';
+import type {
+	DerivedCharacterSummary,
+	PotentMagicTier,
+} from '../../domain/character/types';
 import {
 	FORMS,
 	TECHNIQUES,
@@ -52,6 +56,13 @@ export interface SpellPickerDesignContext {
 	auraModifier: number;
 	sourcePath: string;
 	settings: ArmCharSettings;
+	/** When true (Apprenticeship stage), warns when a spell exceeds the starting max spell level. */
+	checkStartingSpellCap?: boolean;
+}
+
+export interface FormulaicSpellCreatedModifiers {
+	magicalFocus?: boolean;
+	potentMagic?: PotentMagicTier;
 }
 
 export interface FormulaicSpellDesignerProps {
@@ -61,9 +72,15 @@ export interface FormulaicSpellDesignerProps {
 	initialName?: string;
 	initialTechnique?: Technique;
 	initialForm?: Form;
+	initialMagicalFocus?: boolean;
+	initialPotentMagicIndex?: number;
 	onBack: () => void;
 	onCloseModal: () => void;
-	onCreated: (ref: string, label: string) => void;
+	onCreated: (
+		ref: string,
+		label: string,
+		modifiers?: FormulaicSpellCreatedModifiers,
+	) => void;
 }
 
 /**
@@ -78,12 +95,16 @@ export function FormulaicSpellDesigner({
 	initialName = '',
 	initialTechnique = 'Creo',
 	initialForm = 'Animal',
+	initialMagicalFocus = false,
+	initialPotentMagicIndex = -1,
 	onBack,
 	onCloseModal,
 	onCreated,
 }: FormulaicSpellDesignerProps): JSX.Element {
 	const { derived, auraRating, auraType, auraModifier, sourcePath, settings } =
 		designContext;
+	const { castingTraits } = derived;
+	const potentMagicList = castingTraits.potentMagic;
 
 	const [spellName, setSpellName] = useState(initialName);
 	const [technique, setTechnique] = useState<Technique>(initialTechnique);
@@ -107,6 +128,15 @@ export function FormulaicSpellDesigner({
 	const [targetName, setTargetName] = useState<string>('Individual');
 	const [additionalMagnitudes, setAdditionalMagnitudes] = useState<number>(0);
 	const [manualRitual, setManualRitual] = useState<boolean>(false);
+	const [applyMagicalFocus, setApplyMagicalFocus] = useState<boolean>(
+		Boolean(initialMagicalFocus && castingTraits.hasMagicalFocus),
+	);
+	const [selectedPotentIndex, setSelectedPotentIndex] = useState<number>(
+		initialPotentMagicIndex >= 0 &&
+			initialPotentMagicIndex < potentMagicList.length
+			? initialPotentMagicIndex
+			: -1,
+	);
 	const [techniqueRequisites, setTechniqueRequisites] = useState<Technique[]>(
 		[],
 	);
@@ -198,6 +228,14 @@ export function FormulaicSpellDesigner({
 		? findTargetOption(selectedGuideline.baseTarget, technique, true)
 		: targetOptions[0]!;
 
+	const selectedPotent =
+		selectedPotentIndex >= 0 ? potentMagicList[selectedPotentIndex] : undefined;
+	const selectedPotentTier: PotentMagicTier | undefined = selectedPotent
+		? selectedPotent.cost === 'Major'
+			? 'major'
+			: 'minor'
+		: undefined;
+
 	const design = computeFormulaicDesign(
 		{
 			baseLevel,
@@ -213,6 +251,8 @@ export function FormulaicSpellDesigner({
 			additionalMagnitudes,
 			techniqueRequisites,
 			formRequisites,
+			applyMagicalFocus: applyMagicalFocus && castingTraits.hasMagicalFocus,
+			potentMagicBonus: selectedPotent?.bonus ?? 0,
 		},
 		context,
 	);
@@ -315,7 +355,12 @@ export function FormulaicSpellDesigner({
 					description,
 				},
 			);
-			onCreated(created.ref, trimmedName);
+			onCreated(created.ref, trimmedName, {
+				...(applyMagicalFocus && castingTraits.hasMagicalFocus
+					? { magicalFocus: true }
+					: {}),
+				...(selectedPotentTier ? { potentMagic: selectedPotentTier } : {}),
+			});
 		} catch (error) {
 			setSaveError(
 				error instanceof Error
@@ -331,16 +376,60 @@ export function FormulaicSpellDesigner({
 		design.techniqueRequisites.length + design.formRequisites.length;
 	const magBreakdown = formatMagnitudeBreakdown(design);
 
-	const combinedIssues: SpellValidationIssue[] = saveError
-		? [
-				{ severity: 'error', code: 'save-error', message: saveError },
-				...design.issues,
-			]
-		: design.issues;
+	const startingSpellCap = useMemo(() => {
+		if (!designContext.checkStartingSpellCap) {
+			return null;
+		}
+		return computeStartingSpellMaxLevel(
+			derived,
+			{
+				technique,
+				form,
+				techniqueRequisites,
+				formRequisites,
+			},
+			{
+				magicalFocus: applyMagicalFocus && castingTraits.hasMagicalFocus,
+				potentMagic: selectedPotentTier,
+			},
+		);
+	}, [
+		designContext.checkStartingSpellCap,
+		derived,
+		technique,
+		form,
+		techniqueRequisites,
+		formRequisites,
+		applyMagicalFocus,
+		castingTraits.hasMagicalFocus,
+		selectedPotentTier,
+	]);
+
+	const exceedsStartingCap = Boolean(
+		startingSpellCap && design.finalLevel > startingSpellCap.maxAllowedLevel,
+	);
+
+	const combinedIssues: SpellValidationIssue[] = [
+		...(saveError
+			? [{ severity: 'error' as const, code: 'save-error', message: saveError }]
+			: []),
+		...(exceedsStartingCap && startingSpellCap
+			? [
+					{
+						severity: 'warning' as const,
+						code: 'apprenticeship-spell-cap',
+						message: `Final level ${design.finalLevel} exceeds apprenticeship maximum of ${startingSpellCap.maxAllowedLevel} (${startingSpellCap.formulaText}).`,
+					},
+				]
+			: []),
+		...design.issues,
+	];
 
 	const ctFormulaParts = [
 		`${technique.slice(0, 2)} ${design.effectiveTechniqueScore}`,
 		`${form.slice(0, 2)} ${design.effectiveFormScore}`,
+		design.magicalFocusBonus > 0 ? `Focus +${design.magicalFocusBonus}` : null,
+		design.potentMagicBonus > 0 ? `Potent +${design.potentMagicBonus}` : null,
 		`Sta ${formatSigned(context.stamina)}`,
 		context.encumbrance > 0 ? `− Enc ${context.encumbrance}` : null,
 		auraRating > 0
@@ -365,6 +454,8 @@ export function FormulaicSpellDesigner({
 		`MT ${context.magicTheory}`,
 		`${technique.slice(0, 2)} ${design.effectiveTechniqueScore}`,
 		`${form.slice(0, 2)} ${design.effectiveFormScore}`,
+		design.magicalFocusBonus > 0 ? `Focus +${design.magicalFocusBonus}` : null,
+		design.potentMagicBonus > 0 ? `Potent +${design.potentMagicBonus}` : null,
 		auraRating > 0
 			? `Aura ${formatSigned(auraModifier)} (${auraType} ${auraRating})`
 			: null,
@@ -548,6 +639,81 @@ export function FormulaicSpellDesigner({
 				</button>
 			</div>
 
+			{(castingTraits.hasMagicalFocus || potentMagicList.length > 0) && (
+				<div class="arm-spell-picker-modifiers">
+					{castingTraits.hasMagicalFocus && (
+						<label
+							class="arm-toggle-label"
+							title="Adds the lowest applicable Art score twice to Casting Total, Lab Total, and starting spell cap"
+						>
+							<input
+								type="checkbox"
+								checked={applyMagicalFocus}
+								onChange={(e) =>
+									setApplyMagicalFocus((e.target as HTMLInputElement).checked)
+								}
+							/>
+							<span>
+								Magical focus
+								{castingTraits.magicalFocusLabel
+									? ` (${castingTraits.magicalFocusLabel})`
+									: ''}
+							</span>
+						</label>
+					)}
+					{potentMagicList.length === 1 && potentMagicList[0] && (
+						<label
+							class="arm-toggle-label"
+							title={`Adds +${potentMagicList[0].bonus} to Casting Total, Lab Total, and starting spell cap`}
+						>
+							<input
+								type="checkbox"
+								checked={selectedPotentIndex === 0}
+								onChange={(e) =>
+									setSelectedPotentIndex(
+										(e.target as HTMLInputElement).checked ? 0 : -1,
+									)
+								}
+							/>
+							<span>
+								Potent magic (
+								{potentMagicList[0].targetLabel
+									? `${potentMagicList[0].targetLabel}, `
+									: `${potentMagicList[0].cost}, `}
+								+{potentMagicList[0].bonus})
+							</span>
+						</label>
+					)}
+					{potentMagicList.length > 1 && (
+						<label class="arm-inline-field">
+							<span class="arm-label">Potent magic</span>
+							<select
+								class="arm-compact-select"
+								aria-label="Covered by potent magic"
+								value={
+									selectedPotentIndex >= 0 ? String(selectedPotentIndex) : ''
+								}
+								onChange={(e) => {
+									const val = (e.target as HTMLSelectElement).value;
+									setSelectedPotentIndex(
+										val === '' ? -1 : Number.parseInt(val, 10),
+									);
+								}}
+							>
+								<option value="">None</option>
+								{potentMagicList.map((pm, idx) => (
+									<option key={`${pm.cost}-${idx}`} value={String(idx)}>
+										{pm.targetLabel
+											? `${pm.cost}: ${pm.targetLabel} (+${pm.bonus})`
+											: `${pm.cost} (+${pm.bonus})`}
+									</option>
+								))}
+							</select>
+						</label>
+					)}
+				</div>
+			)}
+
 			{showRequisites && (
 				<section class="arm-spont-options">
 					<RequisitesChipPicker
@@ -596,17 +762,37 @@ export function FormulaicSpellDesigner({
 			</section>
 
 			<section
-				class={`arm-spont-summary ${design.hasBlockingIssue ? 'is-warning' : ''}`}
+				class={`arm-spont-summary ${design.hasBlockingIssue || exceedsStartingCap ? 'is-warning' : ''}`}
 			>
 				<div class="arm-spont-level-row">
 					<div>
 						<div class="arm-vital-label">Final spell level</div>
-						<div class="arm-tiny arm-muted arm-tabular">{magBreakdown}</div>
+						<div class="arm-tiny arm-muted arm-tabular">
+							{magBreakdown}
+							{startingSpellCap && (
+								<>
+									{' · '}
+									<span title={`Starting max level: ${startingSpellCap.formulaText}`}>
+										Max {startingSpellCap.maxAllowedLevel}
+									</span>
+								</>
+							)}
+						</div>
 					</div>
-					<div
-						class={`arm-spont-level-value arm-tabular ${design.hasBlockingIssue ? 'is-warning' : ''}`}
-					>
-						Level {design.finalLevel}
+					<div class="arm-spell-picker-item-title-wrap">
+						{exceedsStartingCap && startingSpellCap && (
+							<span
+								class="arm-pill arm-pill-warn"
+								title={`Starting max level: ${startingSpellCap.formulaText}`}
+							>
+								Exceeds max ({startingSpellCap.maxAllowedLevel})
+							</span>
+						)}
+						<div
+							class={`arm-spont-level-value arm-tabular ${design.hasBlockingIssue || exceedsStartingCap ? 'is-warning' : ''}`}
+						>
+							Level {design.finalLevel}
+						</div>
 					</div>
 				</div>
 

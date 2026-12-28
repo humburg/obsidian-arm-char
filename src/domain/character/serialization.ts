@@ -32,6 +32,7 @@ import type {
 	CharacterData,
 	DerivedCharacterSummary,
 	PersonalityTraitEntry,
+	PotentMagicTier,
 	ReputationEntry,
 	SpellEntry,
 	VirtueFlawEntry,
@@ -155,9 +156,20 @@ function readSpellList(value: unknown): SpellEntry[] {
 				rawLevel !== undefined && rawLevel >= 1
 					? Math.trunc(rawLevel)
 					: undefined;
+			const magicalFocus = item['magical_focus'] === true;
+			const rawPotent =
+				typeof item['potent_magic'] === 'string'
+					? item['potent_magic'].trim().toLowerCase()
+					: '';
+			const potentMagic: PotentMagicTier | undefined =
+				rawPotent === 'minor' || rawPotent === 'major'
+					? rawPotent
+					: undefined;
 			list.push({
 				ref: item['ref'],
 				...(level !== undefined ? { level } : {}),
+				...(magicalFocus ? { magicalFocus: true } : {}),
+				...(potentMagic ? { potentMagic } : {}),
 				masteryXp: readNum(item['mastery_xp'], 0),
 				masteryAbilities: abilities,
 				notes: readOptStr(item['notes']),
@@ -882,6 +894,8 @@ export function serializeCharacter(
 			spells: state.spells.map((s) => ({
 				ref: s.ref,
 				...(s.level !== undefined ? { level: s.level } : {}),
+				...(s.magicalFocus ? { magical_focus: true } : {}),
+				...(s.potentMagic ? { potent_magic: s.potentMagic } : {}),
 				mastery_xp: s.masteryXp,
 				mastery_abilities: s.masteryAbilities,
 				...(s.notes ? { notes: s.notes } : {}),

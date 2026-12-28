@@ -167,6 +167,8 @@ export interface CoreSpellDesignInput {
 	additionalMagnitudes: number;
 	techniqueRequisites?: readonly Technique[];
 	formRequisites?: readonly Form[];
+	applyMagicalFocus?: boolean;
+	potentMagicBonus?: number;
 }
 
 export interface CoreSpellDesignResult {
@@ -403,6 +405,8 @@ export interface FormulaicDesignInput {
 	additionalMagnitudes: number;
 	techniqueRequisites?: readonly Technique[];
 	formRequisites?: readonly Form[];
+	applyMagicalFocus?: boolean;
+	potentMagicBonus?: number;
 }
 
 export interface FormulaicSpellDesign {
@@ -438,6 +442,8 @@ export interface FormulaicSpellDesign {
 	deficientDivisor: number;
 
 	// Character casting & invention preview
+	magicalFocusBonus: number;
+	potentMagicBonus: number;
 	ritualAbilityBonus: number;
 	unhalvedCastingTotal: number;
 	castingTotal: number;
@@ -532,12 +538,21 @@ export function computeFormulaicDesign(
 	const hasBlockingIssue = issues.some((issue) => issue.severity === 'error');
 
 	// Formulaic Casting Total (matches rules.ts computeSpellCastingTotal)
+	const magicalFocusBonus = input.applyMagicalFocus
+		? core.lowestApplicableArt
+		: 0;
+	const potentMagicBonus =
+		input.potentMagicBonus && input.potentMagicBonus > 0
+			? Math.trunc(input.potentMagicBonus)
+			: 0;
 	const ritualAbilityBonus = isRitual
 		? context.artesLiberales + context.philosophiae
 		: 0;
 	const unhalvedCastingTotal =
 		core.effectiveTechniqueScore +
 		core.effectiveFormScore +
+		magicalFocusBonus +
+		potentMagicBonus +
 		context.stamina -
 		context.encumbrance +
 		context.auraModifier +
@@ -555,6 +570,8 @@ export function computeFormulaicDesign(
 		context.magicTheory +
 		core.effectiveTechniqueScore +
 		core.effectiveFormScore +
+		magicalFocusBonus +
+		potentMagicBonus +
 		context.auraModifier;
 	const labTotal =
 		core.deficientDivisor > 1
@@ -594,6 +611,8 @@ export function computeFormulaicDesign(
 		deficientArts: core.deficientArts,
 		deficientDivisor: core.deficientDivisor,
 
+		magicalFocusBonus,
+		potentMagicBonus,
 		ritualAbilityBonus,
 		unhalvedCastingTotal,
 		castingTotal,

@@ -11,6 +11,7 @@ import type {
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
+	SpellEntry,
 } from '../../domain/character/types';
 import type { Art } from '../../domain/shared/types';
 import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
@@ -152,6 +153,15 @@ export function ApprenticeshipStage({
 		onUpdate({ ...state, abilities: nextAbilities });
 	};
 
+	const updateSpell = (index: number, patch: Partial<SpellEntry>) => {
+		onUpdate({
+			...state,
+			spells: state.spells.map((entry, idx) =>
+				idx === index ? { ...entry, ...patch } : entry,
+			),
+		});
+	};
+
 	const openAddSpell = () => {
 		new SpellPickerModal(
 			app,
@@ -165,6 +175,10 @@ export function ApprenticeshipStage({
 							ref: selection.option.ref,
 							...(selection.level !== undefined
 								? { level: selection.level }
+								: {}),
+							...(selection.magicalFocus ? { magicalFocus: true } : {}),
+							...(selection.potentMagic
+								? { potentMagic: selection.potentMagic }
 								: {}),
 							masteryXp: 0,
 							masteryAbilities: [],
@@ -180,6 +194,7 @@ export function ApprenticeshipStage({
 				auraModifier: 0,
 				sourcePath,
 				settings,
+				checkStartingSpellCap: true,
 			},
 		).open();
 	};
@@ -424,17 +439,92 @@ export function ApprenticeshipStage({
 										const check = capCheckByIndex.get(sp.index);
 										const masteryStageXp =
 											creation.allocations.apprenticeshipMastery[sp.ref] ?? 0;
+										const { castingTraits } = derived;
+										const hasMinorPotent = castingTraits.potentMagic.some(
+											(p) => p.cost === 'Minor',
+										);
+										const hasMajorPotent = castingTraits.potentMagic.some(
+											(p) => p.cost === 'Major',
+										);
+										const showFocusToggle =
+											castingTraits.hasMagicalFocus || sp.magicalFocus;
+										const showPotentToggle =
+											castingTraits.potentMagic.length > 0 ||
+											Boolean(sp.potentMagic);
+										const singlePotentTier =
+											hasMajorPotent && !hasMinorPotent ? 'major' : 'minor';
+										const singlePotentBonus =
+											singlePotentTier === 'major' ? 6 : 3;
+										const cyclePotentMagic = () => {
+											if (hasMinorPotent && hasMajorPotent) {
+												const next =
+													!sp.potentMagic
+														? 'minor'
+														: sp.potentMagic === 'minor'
+															? 'major'
+															: undefined;
+												updateSpell(sp.index, { potentMagic: next });
+											} else {
+												updateSpell(sp.index, {
+													potentMagic: sp.potentMagic
+														? undefined
+														: singlePotentTier,
+												});
+											}
+										};
 										return (
 											<tr key={`app-sp-${sp.index}`}>
 												<td>
-													<VaultLink
-														linkRef={sp.ref}
-														sourcePath={sourcePath}
-														displayLabel={sp.displayName}
-													/>
-													{sp.ritual && (
-														<span class="arm-pill arm-pill-subtle">Ritual</span>
-													)}
+													<div class="arm-spell-picker-item-title-wrap">
+														<VaultLink
+															linkRef={sp.ref}
+															sourcePath={sourcePath}
+															displayLabel={sp.displayName}
+														/>
+														{sp.ritual && (
+															<span class="arm-pill arm-pill-subtle">Ritual</span>
+														)}
+														{showFocusToggle && (
+															<button
+																type="button"
+																class={`arm-mini-toggle ${sp.magicalFocus ? 'is-active' : ''}`}
+																title={
+																	sp.magicalFocus
+																		? `Covered by Magical Focus (+${sp.magicalFocusBonus})`
+																		: 'Mark spell as covered by Magical Focus'
+																}
+																onClick={() =>
+																	updateSpell(sp.index, {
+																		magicalFocus: sp.magicalFocus
+																			? undefined
+																			: true,
+																	})
+																}
+															>
+																Focus
+																{sp.magicalFocus && sp.magicalFocusBonus > 0
+																	? ` +${sp.magicalFocusBonus}`
+																	: ''}
+															</button>
+														)}
+														{showPotentToggle && (
+															<button
+																type="button"
+																class={`arm-mini-toggle ${sp.potentMagic ? 'is-active' : ''}`}
+																title={
+																	sp.potentMagic
+																		? `Covered by Potent Magic (+${sp.potentMagicBonus})`
+																		: `Mark spell as covered by Potent Magic (+${singlePotentBonus})`
+																}
+																onClick={cyclePotentMagic}
+															>
+																Potent
+																{sp.potentMagic && sp.potentMagicBonus > 0
+																	? ` +${sp.potentMagicBonus}`
+																	: ''}
+															</button>
+														)}
+													</div>
 												</td>
 												<td class="arm-muted">{sp.arts || '—'}</td>
 												<td class="arm-num-col arm-tabular">

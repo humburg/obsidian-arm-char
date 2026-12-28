@@ -532,4 +532,68 @@ describe('Ars Magica Definitive Edition spontaneous spell design rules', () => {
 			woundDamageOverSoakAtZeroDie: 9,
 		});
 	});
+
+	it('applies Potent Magic (+3 Minor / +6 Major) to spontaneous Casting Score and stacks with Magical Focus', () => {
+		const ctx = makeContext({
+			castingTraits: {
+				...EMPTY_CASTING_TRAITS,
+				hasMagicalFocus: true,
+				potentMagic: [
+					{ targetLabel: 'Fire', cost: 'Minor', bonus: 3 },
+					{ targetLabel: 'Sun', cost: 'Major', bonus: 6 },
+				],
+			},
+		});
+
+		// Base score: Cr(10) + Ig(15) + Sta(2) = 27
+		// With Focus (+10) + Major Potent (+6) = 43 -> No-Fatigue = floor(43 / 5) = 8, Fatigue base = floor(43 / 2) = 21
+		const withBoth = computeSpontaneousDesign(
+			{
+				baseLevel: 5,
+				range: findRangeOption('Personal'),
+				duration: findDurationOption('Momentary'),
+				target: findTargetOption('Individual', 'Creo'),
+				additionalMagnitudes: 0,
+				applyMagicalFocus: true,
+				potentMagicBonus: 6,
+			},
+			ctx,
+		);
+		expect(withBoth.magicalFocusBonus).toBe(10);
+		expect(withBoth.potentMagicBonus).toBe(6);
+		expect(withBoth.castingScore).toBe(43);
+		expect(withBoth.noFatigueTotal).toBe(8);
+		expect(withBoth.fatigueBaseTotal).toBe(21);
+
+		// Minor Potent (+3) only -> 27 + 3 = 30 -> No-Fatigue = 6
+		const minorOnly = computeSpontaneousDesign(
+			{
+				baseLevel: 5,
+				range: findRangeOption('Personal'),
+				duration: findDurationOption('Momentary'),
+				target: findTargetOption('Individual', 'Creo'),
+				additionalMagnitudes: 0,
+				potentMagicBonus: 3,
+			},
+			ctx,
+		);
+		expect(minorOnly.potentMagicBonus).toBe(3);
+		expect(minorOnly.castingScore).toBe(30);
+		expect(minorOnly.noFatigueTotal).toBe(6);
+
+		// Gated to 0 when character lacks Potent Magic virtue
+		const withoutVirtue = computeSpontaneousDesign(
+			{
+				baseLevel: 5,
+				range: findRangeOption('Personal'),
+				duration: findDurationOption('Momentary'),
+				target: findTargetOption('Individual', 'Creo'),
+				additionalMagnitudes: 0,
+				potentMagicBonus: 6,
+			},
+			makeContext(),
+		);
+		expect(withoutVirtue.potentMagicBonus).toBe(0);
+		expect(withoutVirtue.castingScore).toBe(27);
+	});
 });

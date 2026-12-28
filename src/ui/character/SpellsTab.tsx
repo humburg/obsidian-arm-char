@@ -107,6 +107,10 @@ export function SpellsTab({
 							...(selection.level !== undefined
 								? { level: selection.level }
 								: {}),
+							...(selection.magicalFocus ? { magicalFocus: true } : {}),
+							...(selection.potentMagic
+								? { potentMagic: selection.potentMagic }
+								: {}),
 							masteryXp: 0,
 							masteryAbilities: [],
 						},
@@ -294,6 +298,7 @@ export function SpellsTab({
 								auraRating={auraRating}
 								auraType={auraType}
 								auraModifier={auraModifier}
+								castingTraits={derived.castingTraits}
 								isEdit={isEdit}
 								sourcePath={sourcePath}
 								onUpdateSpell={updateSpell}
@@ -342,6 +347,7 @@ export function SpellsTab({
 												auraRating={auraRating}
 												auraType={auraType}
 												auraModifier={auraModifier}
+												castingTraits={derived.castingTraits}
 												isEdit={isEdit}
 												sourcePath={sourcePath}
 												onUpdate={updateSpell}

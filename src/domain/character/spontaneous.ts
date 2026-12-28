@@ -199,6 +199,7 @@ export const EMPTY_CASTING_TRAITS: DerivedCastingTraits = {
 	mysticalChoreography: false,
 	shortRangedMagic: false,
 	hasMagicalFocus: false,
+	potentMagic: [],
 	cyclicMagicPositive: false,
 	cyclicMagicNegative: false,
 	specialCircumstances: false,
@@ -289,6 +290,7 @@ export interface SpontaneousDesignInput {
 	ceremonialPropBonus?: number;
 	ceremonialSpace?: CeremonialSpaceId;
 	applyMagicalFocus?: boolean;
+	potentMagicBonus?: number;
 	applyCyclicPositive?: boolean;
 	applyCyclicNegative?: boolean;
 	applySpecialCircumstances?: boolean;
@@ -357,6 +359,7 @@ export interface SpontaneousSpellDesign {
 	formVisPawns: number;
 	visBonus: number;
 	magicalFocusBonus: number;
+	potentMagicBonus: number;
 	situationalScoreBonus: number;
 	castingScore: number;
 	castingTotalBonus: number;
@@ -596,6 +599,18 @@ export function computeSpontaneousDesign(
 	// Situational Virtue/Flaw modifiers to Casting Score (divided per DE p. 214)
 	const magicalFocusBonus =
 		traits.hasMagicalFocus && input.applyMagicalFocus ? lowestApplicableArt : 0;
+	const hasMajorPotent = traits.potentMagic.some((p) => p.cost === 'Major');
+	const hasMinorPotent = traits.potentMagic.some((p) => p.cost === 'Minor');
+	const requestedPotent =
+		input.potentMagicBonus && input.potentMagicBonus > 0
+			? Math.trunc(input.potentMagicBonus)
+			: 0;
+	const potentMagicBonus =
+		requestedPotent >= 6 && hasMajorPotent
+			? 6
+			: requestedPotent >= 3 && (hasMinorPotent || hasMajorPotent)
+				? 3
+				: 0;
 	const situationalScoreBonus =
 		(traits.cyclicMagicPositive && input.applyCyclicPositive ? 3 : 0) +
 		(traits.cyclicMagicNegative && input.applyCyclicNegative ? -3 : 0) +
@@ -610,6 +625,7 @@ export function computeSpontaneousDesign(
 		context.auraModifier +
 		context.totalPenalty +
 		magicalFocusBonus +
+		potentMagicBonus +
 		wg.wordsModifier +
 		wg.gesturesModifier +
 		visBonus +
@@ -867,6 +883,7 @@ export function computeSpontaneousDesign(
 		formVisPawns,
 		visBonus,
 		magicalFocusBonus,
+		potentMagicBonus,
 		situationalScoreBonus,
 		castingScore,
 		castingTotalBonus,

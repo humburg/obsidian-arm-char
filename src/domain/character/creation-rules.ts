@@ -2,6 +2,8 @@ import type { AbilityRef, ReferenceLookup } from '../../vault/reference-types';
 import { wikilinkDisplayLabel } from '../../vault/wikilink';
 import {
 	CHARACTERISTIC_KEYS,
+	FORMS,
+	TECHNIQUES,
 	type Art,
 	type Form,
 	type Technique,
@@ -29,6 +31,7 @@ import type {
 	CharacterData,
 	DerivedAbility,
 	DerivedCharacterSummary,
+	PotentMagicTier,
 } from './types';
 import type {
 	CreationVirtueEffects,
@@ -445,6 +448,138 @@ export function getImprovableExistingAbilities(
 	return getPriorStageAbilities(state, derived, stage, refs, virtuePoolSpec).filter(
 		(ab) => !currentKeys.has(normalizeAbilityKeyForLookup(ab.ref, refs)),
 	);
+}
+
+export interface StartingSpellMaxLevelInfo {
+	maxAllowedLevel: number;
+	techniqueScore: number;
+	formScore: number;
+	magicalFocusBonus: number;
+	potentMagicBonus: number;
+	intelligence: number;
+	magicTheory: number;
+	deficientArts: Art[];
+	deficientDivisor: number;
+	formulaText: string;
+}
+
+export interface StartingSpellCapModifiers {
+	magicalFocus?: boolean;
+	potentMagic?: PotentMagicTier;
+}
+
+/**
+ * Computes the maximum starting spell level allowed during Apprenticeship
+ * for a given Technique, Form, optional Requisites, and optional Magical Focus / Potent Magic:
+ * `min(Techniques) + min(Forms) + Focus + Potent + Int + Magic Theory + 3`,
+ * halved (rounding down) for each Deficient Art involved.
+ */
+export function computeStartingSpellMaxLevel(
+	derived: DerivedCharacterSummary,
+	artsSpec: {
+		technique: string;
+		form: string;
+		techniqueRequisites?: readonly string[];
+		formRequisites?: readonly string[];
+	},
+	modifiers?: StartingSpellCapModifiers,
+): StartingSpellMaxLevelInfo | null {
+	const techNames = [artsSpec.technique, ...(artsSpec.techniqueRequisites ?? [])];
+	const matchedTechs: Technique[] = [];
+	for (const raw of techNames) {
+		const lower = raw.trim().toLowerCase();
+		const matched = TECHNIQUES.find((t) => t.toLowerCase() === lower);
+		if (matched && !matchedTechs.includes(matched)) {
+			matchedTechs.push(matched);
+		}
+	}
+
+	const formNames = [artsSpec.form, ...(artsSpec.formRequisites ?? [])];
+	const matchedForms: Form[] = [];
+	for (const raw of formNames) {
+		const lower = raw.trim().toLowerCase();
+		const matched = FORMS.find((f) => f.toLowerCase() === lower);
+		if (matched && !matchedForms.includes(matched)) {
+			matchedForms.push(matched);
+		}
+	}
+
+	if (matchedTechs.length === 0 || matchedForms.length === 0) {
+		return null;
+	}
+
+	const techniqueScore = Math.min(
+		...matchedTechs.map((t) => derived.arts[t].effectiveScore),
+	);
+	const formScore = Math.min(
+		...matchedForms.map((f) => derived.arts[f].effectiveScore),
+	);
+	const magicalFocusBonus =
+		modifiers?.magicalFocus && derived.castingTraits.hasMagicalFocus
+			? Math.min(techniqueScore, formScore)
+			: 0;
+	const hasMajorPotent = derived.castingTraits.potentMagic.some(
+		(p) => p.cost === 'Major',
+	);
+	const hasMinorPotent = derived.castingTraits.potentMagic.some(
+		(p) => p.cost === 'Minor',
+	);
+	const potentMagicBonus = !modifiers?.potentMagic
+		? 0
+		: modifiers.potentMagic === 'major'
+			? hasMajorPotent
+				? 6
+				: hasMinorPotent
+					? 3
+					: 0
+			: hasMinorPotent || hasMajorPotent
+				? 3
+				: 0;
+	const intelligence = derived.characteristics.int.effectiveScore;
+	const magicTheory = derived.hermetic.magicTheory;
+	const rawMax =
+		techniqueScore +
+		formScore +
+		magicalFocusBonus +
+		potentMagicBonus +
+		intelligence +
+		magicTheory +
+		3;
+
+	const deficientArts: Art[] = [...matchedTechs, ...matchedForms].filter(
+		(art) => derived.arts[art].isDeficient,
+	);
+	const deficientDivisor =
+		deficientArts.length > 0 ? 2 ** deficientArts.length : 1;
+	const maxAllowedLevel =
+		deficientDivisor > 1 ? Math.floor(rawMax / deficientDivisor) : rawMax;
+
+	const techLabel = matchedTechs.map((t) => t.slice(0, 2)).join('/');
+	const formLabel = matchedForms.map((f) => f.slice(0, 2)).join('/');
+	const intExpr =
+		intelligence >= 0 ? `+ ${intelligence}` : `− ${Math.abs(intelligence)}`;
+	const focusExpr =
+		magicalFocusBonus > 0 ? ` + Focus ${magicalFocusBonus}` : '';
+	const potentExpr =
+		potentMagicBonus > 0 ? ` + Potent ${potentMagicBonus}` : '';
+	const baseExpr = `${techLabel} ${techniqueScore} + ${formLabel} ${formScore}${focusExpr}${potentExpr} ${intExpr} Int + ${magicTheory} MT + 3`;
+	const formulaText =
+		deficientDivisor > 1
+			? `(${baseExpr}) ÷ ${deficientDivisor} = ${maxAllowedLevel} (Deficient: ${deficientArts.join(', ')})`
+			: `${baseExpr} = ${maxAllowedLevel}`;
+
+	return {
+		maxAllowedLevel,
+		techniqueScore,
+		formScore,
+		magicalFocusBonus,
+		potentMagicBonus,
+		intelligence,
+		magicTheory,
+		deficientArts,
+		deficientDivisor,
+		formulaText,
+	};
 }
 
 /**
@@ -1159,23 +1294,15 @@ export function computeCreationSummary(
 		}
 	}
 
-	// Starting spell max level checks: Te + Fo + Int + Magic Theory + 3 (halved per Deficient Art)
+	// Starting spell max level checks: Te + Fo + Focus + Potent + Int + Magic Theory + 3 (halved per Deficient Art)
 	const spellCapChecks: StartingSpellCapCheck[] = [];
 	if (isMagus) {
-		const intScore = derived.characteristics.int.effectiveScore;
-		const magicTheory = derived.hermetic.magicTheory;
 		for (const sp of derived.spells) {
-			const techKey = sp.technique as Technique;
-			const formKey = sp.form as Form;
-			const teInfo = derived.arts[techKey];
-			const foInfo = derived.arts[formKey];
-			let maxAllowedLevel: number | null = null;
-			if (teInfo && foInfo) {
-				const rawMax = teInfo.effectiveScore + foInfo.effectiveScore + intScore + magicTheory + 3;
-				const defCount = sp.deficientArts.length;
-				maxAllowedLevel =
-					defCount > 0 ? Math.floor(rawMax / 2 ** defCount) : rawMax;
-			}
+			const capInfo = computeStartingSpellMaxLevel(derived, sp, {
+				magicalFocus: sp.magicalFocus,
+				potentMagic: sp.potentMagic,
+			});
+			const maxAllowedLevel = capInfo?.maxAllowedLevel ?? null;
 			const exceedsCap =
 				sp.level !== null &&
 				maxAllowedLevel !== null &&
@@ -1192,7 +1319,7 @@ export function computeCreationSummary(
 					'apprenticeship',
 					`spell-cap-${sp.index}`,
 					'warning',
-					`${sp.displayName} (Lvl ${sp.level}) exceeds starting spell cap ${maxAllowedLevel} (${sp.technique} + ${sp.form} + Int + MT + 3).`,
+					`${sp.displayName} (Lvl ${sp.level}) exceeds starting spell cap ${maxAllowedLevel} (${capInfo?.formulaText ?? `${sp.technique} + ${sp.form} + Int + MT + 3`}).`,
 				);
 			}
 		}

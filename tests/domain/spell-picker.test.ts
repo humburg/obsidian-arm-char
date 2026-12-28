@@ -360,4 +360,61 @@ describe('spell-picker filtering, ranking, and formatting', () => {
 		expect(evaluateGeneralSpellLevel(deo, '0', true).valid).toBe(false);
 		expect(evaluateGeneralSpellLevel(deo, '12.5', true).valid).toBe(false);
 	});
+
+	it('flags General guideline spells that exceed an apprenticeship starting spell cap', () => {
+		const deo = makeSpell({
+			name: "Demon's Eternal Oblivion",
+			technique: 'Perdo',
+			form: 'Vim',
+			arts: 'PeVi',
+			level: null,
+			isGeneral: true,
+			ritual: false,
+			range: 'Voice',
+			duration: 'Momentary',
+			target: 'Individual',
+			rangeMagnitude: 2,
+			durationMagnitude: 0,
+			targetMagnitude: 0,
+			additionalMagnitudes: 0,
+			totalMagnitudes: 2,
+		});
+
+		const cap = {
+			maxAllowedLevel: 18,
+			formulaText: 'Pe 5 + Vi 5 + 2 Int + 3 MT + 3 = 18',
+		};
+
+		// Base 5 + 2 mag -> Total 15 <= 18 (within cap)
+		const withinCap = evaluateGeneralSpellLevel(deo, '5', true, cap);
+		expect(withinCap.valid).toBe(true);
+		expect(withinCap.totalLevel).toBe(15);
+		expect(withinCap.exceedsMaxLevel).toBe(false);
+		expect(withinCap.warnings).toEqual([]);
+
+		// Base 10 + 2 mag -> Total 20 > 18 (exceeds cap, non-blocking warning)
+		const overCapWithRdt = evaluateGeneralSpellLevel(deo, '10', true, cap);
+		expect(overCapWithRdt.valid).toBe(true);
+		expect(overCapWithRdt.totalLevel).toBe(20);
+		expect(overCapWithRdt.exceedsMaxLevel).toBe(true);
+		expect(overCapWithRdt.warnings).toHaveLength(1);
+		expect(overCapWithRdt.warnings[0]).toContain('Total level 20');
+		expect(overCapWithRdt.warnings[0]).toContain('maximum of 18');
+
+		// Same input (10) with R/D/T unchecked -> Total 10 <= 18 (clears warning)
+		const underCapDirect = evaluateGeneralSpellLevel(deo, '10', false, cap);
+		expect(underCapDirect.totalLevel).toBe(10);
+		expect(underCapDirect.exceedsMaxLevel).toBe(false);
+		expect(underCapDirect.warnings).toEqual([]);
+
+		// Direct level 20 with R/D/T unchecked -> Total 20 > 18 (flags warning)
+		const overCapDirect = evaluateGeneralSpellLevel(deo, '20', false, cap);
+		expect(overCapDirect.totalLevel).toBe(20);
+		expect(overCapDirect.exceedsMaxLevel).toBe(true);
+		expect(overCapDirect.warnings[0]).toContain('maximum of 18');
+
+		// Exactly at cap (18 direct) -> not over cap
+		const atCap = evaluateGeneralSpellLevel(deo, '18', false, cap);
+		expect(atCap.exceedsMaxLevel).toBe(false);
+	});
 });

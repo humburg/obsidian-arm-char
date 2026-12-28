@@ -268,6 +268,7 @@ function collectCastingTraits(
 		mysticalChoreography: false,
 		shortRangedMagic: false,
 		hasMagicalFocus: false,
+		potentMagic: [],
 		cyclicMagicPositive: false,
 		cyclicMagicNegative: false,
 		specialCircumstances: false,
@@ -320,18 +321,42 @@ function collectCastingTraits(
 			traits.mysticalChoreography = true;
 		} else if (
 			lower.startsWith('major magical focus') ||
-			lower.startsWith('minor magical focus')
+			lower.startsWith('minor magical focus') ||
+			lower === 'mythic blood'
 		) {
 			traits.hasMagicalFocus = true;
 			const label =
 				raw.target?.trim() ||
-				derived.displayName
-					.replace(/^(?:major|minor)\s+magical\s+focus\s*/i, '')
-					.replace(/^\((.+)\)$/, '$1')
-					.trim();
+				(lower === 'mythic blood'
+					? ''
+					: derived.displayName
+							.replace(/^(?:major|minor)\s+magical\s+focus\s*/i, '')
+							.replace(/^\((.+)\)$/, '$1')
+							.trim());
 			if (label && !traits.magicalFocusLabel) {
 				traits.magicalFocusLabel = label;
 			}
+		} else if (
+			lower.startsWith('potent magic') ||
+			lower.startsWith('minor potent magic') ||
+			lower.startsWith('major potent magic')
+		) {
+			const isMajor =
+				lower.startsWith('major potent magic') ||
+				(derived.cost ?? '').trim().toLowerCase() === 'major' ||
+				derived.points >= 3;
+			const targetLabel =
+				raw.target?.trim() ||
+				derived.displayName
+					.replace(/^(?:(?:major|minor)\s+)?potent\s+magic\s*/i, '')
+					.replace(/^\((.+)\)$/, '$1')
+					.trim() ||
+				undefined;
+			traits.potentMagic.push({
+				...(targetLabel ? { targetLabel } : {}),
+				cost: isMajor ? 'Major' : 'Minor',
+				bonus: isMajor ? 6 : 3,
+			});
 		} else if (lower.startsWith('cyclic magic')) {
 			if (!lower.includes('negative')) {
 				traits.cyclicMagicPositive = true;
@@ -1049,6 +1074,12 @@ export function computeCharacterDerived(
 	};
 
 	// Spells
+	const hasMajorPotent = castingTraits.potentMagic.some(
+		(p) => p.cost === 'Major',
+	);
+	const hasMinorPotent = castingTraits.potentMagic.some(
+		(p) => p.cost === 'Minor',
+	);
 	const spells: DerivedSpell[] = state.spells.map((entry, index) => {
 		const refNote = refs.getSpell(entry.ref);
 		const masteryScore = scoreFromXp(entry.masteryXp, 5);
@@ -1059,6 +1090,19 @@ export function computeCharacterDerived(
 			entry.level >= 1
 				? Math.trunc(entry.level)
 				: null;
+		const magicalFocus = Boolean(entry.magicalFocus);
+		const potentMagic = entry.potentMagic;
+		const potentMagicBonus = !potentMagic
+			? 0
+			: potentMagic === 'major'
+				? hasMajorPotent
+					? 6
+					: hasMinorPotent
+						? 3
+						: 0
+				: hasMinorPotent || hasMajorPotent
+					? 3
+					: 0;
 
 		if (!refNote) {
 			return {
@@ -1082,6 +1126,10 @@ export function computeCharacterDerived(
 				masteryAbilities: entry.masteryAbilities,
 				techniqueScore: null,
 				formScore: null,
+				magicalFocus,
+				magicalFocusBonus: 0,
+				...(potentMagic ? { potentMagic } : {}),
+				potentMagicBonus,
 				isDeficient: false,
 				deficientArts: [],
 				unhalvedBaseCastingTotal: null,
@@ -1110,6 +1158,14 @@ export function computeCharacterDerived(
 		const formScores = matchedForms.map((f) => arts[f].effectiveScore);
 		const formScore = formScores.length > 0 ? Math.min(...formScores) : null;
 
+		const magicalFocusBonus =
+			magicalFocus &&
+			castingTraits.hasMagicalFocus &&
+			techniqueScore !== null &&
+			formScore !== null
+				? Math.min(techniqueScore, formScore)
+				: 0;
+
 		const deficientArts = Array.from(
 			new Set<Art>(
 				[...matchedTechs, ...matchedForms].filter((art) =>
@@ -1124,6 +1180,8 @@ export function computeCharacterDerived(
 			techniqueScore !== null && formScore !== null
 				? techniqueScore +
 					formScore +
+					magicalFocusBonus +
+					potentMagicBonus +
 					sta -
 					encumbrance +
 					totalPenalty +
@@ -1156,6 +1214,10 @@ export function computeCharacterDerived(
 			masteryAbilities: entry.masteryAbilities,
 			techniqueScore,
 			formScore,
+			magicalFocus,
+			magicalFocusBonus,
+			...(potentMagic ? { potentMagic } : {}),
+			potentMagicBonus,
 			isDeficient,
 			deficientArts,
 			unhalvedBaseCastingTotal,

@@ -14,6 +14,7 @@ import {
 	characteristicPointCost,
 	characteristicStepCost,
 	computeCreationSummary,
+	computeStartingSpellMaxLevel,
 	getImprovableExistingAbilities,
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
@@ -814,6 +815,73 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		expect(summary.apprenticeship.spellCapChecks[0]?.exceedsCap).toBe(false);
 		expect(summary.apprenticeship.spellCapChecks[1]?.maxAllowedLevel).toBe(32);
 		expect(summary.apprenticeship.spellCapChecks[1]?.exceedsCap).toBe(true);
+
+		// computeStartingSpellMaxLevel handles standard Te+Fo, requisites (min Art), and Deficient Arts
+		const crIgMax = computeStartingSpellMaxLevel(derived, {
+			technique: 'Creo',
+			form: 'Ignem',
+		});
+		expect(crIgMax?.maxAllowedLevel).toBe(32);
+		expect(crIgMax?.deficientDivisor).toBe(1);
+
+		// Form requisite Auram (score 0) lowers effective Form from 13 to 0 -> 10 + 0 + 3 + 3 + 3 = 19
+		const crIgAuReq = computeStartingSpellMaxLevel(derived, {
+			technique: 'Creo',
+			form: 'Ignem',
+			formRequisites: ['Auram'],
+		});
+		expect(crIgAuReq?.formScore).toBe(0);
+		expect(crIgAuReq?.maxAllowedLevel).toBe(19);
+
+		// Deficient Perdo halves total: (Pe 0 + Ig 13 + Int 3 + MT 3 + 3 = 22) / 2 = 11
+		const peIgMax = computeStartingSpellMaxLevel(derived, {
+			technique: 'Perdo',
+			form: 'Ignem',
+		});
+		expect(peIgMax?.deficientArts).toEqual(['Perdo']);
+		expect(peIgMax?.deficientDivisor).toBe(2);
+		expect(peIgMax?.maxAllowedLevel).toBe(11);
+
+		// Deficient requisite Perdo also lowers Tech to 0 and halves: (0 + 13 + 3 + 3 + 3 = 22) / 2 = 11
+		const crIgPeReq = computeStartingSpellMaxLevel(derived, {
+			technique: 'Creo',
+			form: 'Ignem',
+			techniqueRequisites: ['Perdo'],
+		});
+		expect(crIgPeReq?.techniqueScore).toBe(0);
+		expect(crIgPeReq?.deficientArts).toEqual(['Perdo']);
+		expect(crIgPeReq?.maxAllowedLevel).toBe(11);
+
+		// Invalid Technique/Form returns null
+		expect(
+			computeStartingSpellMaxLevel(derived, { technique: '', form: 'Ignem' }),
+		).toBeNull();
+
+		// Magical Focus and Potent Magic raise starting max spell level
+		magus.virtues.push(
+			{ ref: '[[Minor-Magical-Focus|Minor Magical Focus]]', target: 'Fire' },
+			{ ref: '[[Potent-Magic|Potent Magic]]', cost: 'Minor', target: 'Flames' },
+		);
+		magus.spells[1] = {
+			...magus.spells[1]!,
+			magicalFocus: true,
+			potentMagic: 'minor',
+		};
+		const focusDerived = computeCharacterDerived(magus, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const focusSummary = computeCreationSummary(
+			magus,
+			focusDerived,
+			STANDARD_REFS,
+		);
+		// Cr 10 + Ig 13 + Focus 10 + Potent 3 + Int 3 + MT 3 + 3 = 45 -> Ball (35) is now legal!
+		expect(focusSummary.apprenticeship.spellCapChecks[1]?.maxAllowedLevel).toBe(
+			45,
+		);
+		expect(focusSummary.apprenticeship.spellCapChecks[1]?.exceedsCap).toBe(
+			false,
+		);
 	});
 });
 

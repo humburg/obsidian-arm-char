@@ -1,6 +1,10 @@
 import type { App } from 'obsidian';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+	computeStartingSpellMaxLevel,
+	type StartingSpellMaxLevelInfo,
+} from '../../domain/character/creation-rules';
 import { formatSigned } from '../../domain/character/rules';
 import {
 	evaluateGeneralSpellLevel,
@@ -15,6 +19,7 @@ import {
 	type SpellPickerSelection,
 	type SpellScorerFactory,
 } from '../../domain/character/spell-picker';
+import type { PotentMagicTier } from '../../domain/character/types';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
 import type { ReferenceIndex } from '../../vault/reference-index';
 import type { SpellRef } from '../../vault/reference-types';
@@ -70,6 +75,20 @@ export function SpellPickerView({
 	const [isDesigningNew, setIsDesigningNew] = useState(false);
 	const [levelInput, setLevelInput] = useState('5');
 	const [includeRdtMagnitudes, setIncludeRdtMagnitudes] = useState(true);
+	const [applyMagicalFocus, setApplyMagicalFocus] = useState(false);
+	const [selectedPotentIndex, setSelectedPotentIndex] = useState(-1);
+
+	const castingTraits = designContext?.derived.castingTraits;
+	const hasMagicalFocus = Boolean(castingTraits?.hasMagicalFocus);
+	const potentMagicList = castingTraits?.potentMagic ?? [];
+	const selectedPotentEntry =
+		selectedPotentIndex >= 0 ? potentMagicList[selectedPotentIndex] : undefined;
+	const selectedPotentTier: PotentMagicTier | undefined = selectedPotentEntry
+		? selectedPotentEntry.cost === 'Major'
+			? 'major'
+			: 'minor'
+		: undefined;
+	const showSpellModifiers = hasMagicalFocus || potentMagicList.length > 0;
 
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const levelInputRef = useRef<HTMLInputElement>(null);
@@ -133,7 +152,61 @@ export function SpellPickerView({
 		activeEl?.scrollIntoView({ block: 'nearest' });
 	}, [clampedIndex, pendingGeneralOption, isDesigningNew]);
 
+	const checkStartingCap = Boolean(
+		designContext?.checkStartingSpellCap && designContext?.derived,
+	);
+	const startingCapDerived = checkStartingCap
+		? designContext?.derived
+		: undefined;
+
+	const maxLevelByPath = useMemo(() => {
+		const map = new Map<string, StartingSpellMaxLevelInfo>();
+		if (!startingCapDerived) {
+			return map;
+		}
+		const modifiers = {
+			magicalFocus: applyMagicalFocus && hasMagicalFocus,
+			potentMagic: selectedPotentTier,
+		};
+		for (const spell of spells) {
+			const info = computeStartingSpellMaxLevel(
+				startingCapDerived,
+				spell,
+				modifiers,
+			);
+			if (info) {
+				map.set(spell.path, info);
+			}
+		}
+		return map;
+	}, [
+		spells,
+		startingCapDerived,
+		applyMagicalFocus,
+		hasMagicalFocus,
+		selectedPotentTier,
+	]);
+
 	const pendingSpell = pendingGeneralOption?.spell ?? null;
+	const pendingMaxInfo = useMemo(() => {
+		if (!pendingSpell || !startingCapDerived) {
+			return null;
+		}
+		return (
+			maxLevelByPath.get(pendingSpell.path) ??
+			computeStartingSpellMaxLevel(startingCapDerived, pendingSpell, {
+				magicalFocus: applyMagicalFocus && hasMagicalFocus,
+				potentMagic: selectedPotentTier,
+			})
+		);
+	}, [
+		pendingSpell,
+		startingCapDerived,
+		maxLevelByPath,
+		applyMagicalFocus,
+		hasMagicalFocus,
+		selectedPotentTier,
+	]);
 	const pendingTotalMagnitudes = pendingSpell
 		? getSpellTotalMagnitudes(pendingSpell)
 		: 0;
@@ -148,8 +221,91 @@ export function SpellPickerView({
 			pendingSpell,
 			levelInput,
 			includeRdtMagnitudes,
+			pendingMaxInfo,
 		);
-	}, [pendingSpell, levelInput, includeRdtMagnitudes]);
+	}, [pendingSpell, levelInput, includeRdtMagnitudes, pendingMaxInfo]);
+
+	const renderSpellModifiers = () => {
+		if (!showSpellModifiers) {
+			return null;
+		}
+		const singlePotent =
+			potentMagicList.length === 1 ? potentMagicList[0] : undefined;
+		return (
+			<div class="arm-spell-picker-modifiers">
+				{hasMagicalFocus && (
+					<label
+						class="arm-toggle-label"
+						title="Adds the lowest applicable Art score twice to Casting Total, Lab Total, and starting spell cap"
+					>
+						<input
+							type="checkbox"
+							checked={applyMagicalFocus}
+							onChange={(e) =>
+								setApplyMagicalFocus((e.target as HTMLInputElement).checked)
+							}
+						/>
+						<span>
+							Magical focus
+							{castingTraits?.magicalFocusLabel
+								? ` (${castingTraits.magicalFocusLabel})`
+								: ''}
+						</span>
+					</label>
+				)}
+				{singlePotent && (
+					<label
+						class="arm-toggle-label"
+						title={`Adds +${singlePotent.bonus} to Casting Total, Lab Total, and starting spell cap`}
+					>
+						<input
+							type="checkbox"
+							checked={selectedPotentIndex === 0}
+							onChange={(e) =>
+								setSelectedPotentIndex(
+									(e.target as HTMLInputElement).checked ? 0 : -1,
+								)
+							}
+						/>
+						<span>
+							Potent magic (
+							{singlePotent.targetLabel
+								? `${singlePotent.targetLabel}, `
+								: `${singlePotent.cost}, `}
+							+{singlePotent.bonus})
+						</span>
+					</label>
+				)}
+				{potentMagicList.length > 1 && (
+					<label class="arm-inline-field">
+						<span class="arm-label">Potent magic</span>
+						<select
+							class="arm-compact-select"
+							aria-label="Covered by potent magic"
+							value={
+								selectedPotentIndex >= 0 ? String(selectedPotentIndex) : ''
+							}
+							onChange={(e) => {
+								const val = (e.target as HTMLSelectElement).value;
+								setSelectedPotentIndex(
+									val === '' ? -1 : Number.parseInt(val, 10),
+								);
+							}}
+						>
+							<option value="">None</option>
+							{potentMagicList.map((pm, idx) => (
+								<option key={`${pm.cost}-${idx}`} value={String(idx)}>
+									{pm.targetLabel
+										? `${pm.cost}: ${pm.targetLabel} (+${pm.bonus})`
+										: `${pm.cost} (+${pm.bonus})`}
+								</option>
+							))}
+						</select>
+					</label>
+				)}
+			</div>
+		);
+	};
 
 	if (isDesigningNew && app && referenceIndex && designContext) {
 		return (
@@ -160,9 +316,11 @@ export function SpellPickerView({
 				initialName={query.trim()}
 				initialTechnique={techFilter || 'Creo'}
 				initialForm={formFilter || 'Animal'}
+				initialMagicalFocus={applyMagicalFocus}
+				initialPotentMagicIndex={selectedPotentIndex}
 				onBack={() => setIsDesigningNew(false)}
 				onCloseModal={() => onCloseModal?.()}
-				onCreated={(ref, label) => {
+				onCreated={(ref, label, modifiers) => {
 					onSelect({
 						option: {
 							ref,
@@ -173,6 +331,10 @@ export function SpellPickerView({
 							isGeneral: false,
 							isCustom: false,
 						},
+						...(modifiers?.magicalFocus ? { magicalFocus: true } : {}),
+						...(modifiers?.potentMagic
+							? { potentMagic: modifiers.potentMagic }
+							: {}),
 					});
 				}}
 			/>
@@ -191,7 +353,11 @@ export function SpellPickerView({
 			setPendingGeneralOption(option);
 			return;
 		}
-		onSelect({ option });
+		onSelect({
+			option,
+			...(applyMagicalFocus && hasMagicalFocus ? { magicalFocus: true } : {}),
+			...(selectedPotentTier ? { potentMagic: selectedPotentTier } : {}),
+		});
 	};
 
 	if (pendingGeneralOption && pendingSpell && levelEval) {
@@ -217,6 +383,8 @@ export function SpellPickerView({
 			onSelect({
 				option: pendingGeneralOption,
 				level: levelEval.totalLevel,
+				...(applyMagicalFocus && hasMagicalFocus ? { magicalFocus: true } : {}),
+				...(selectedPotentTier ? { potentMagic: selectedPotentTier } : {}),
 			});
 		};
 
@@ -316,10 +484,34 @@ export function SpellPickerView({
 						</div>
 					)}
 
-					<div class="arm-spell-picker-level-summary">
-						<span class="arm-label">Total spell level</span>
+					{renderSpellModifiers()}
+
+					<div
+						class={`arm-spell-picker-level-summary ${levelEval.exceedsMaxLevel ? 'is-warning' : ''}`}
+					>
+						<div class="arm-spell-picker-summary-head">
+							<span class="arm-label">Total spell level</span>
+							{pendingMaxInfo &&
+								(levelEval.exceedsMaxLevel ? (
+									<span
+										class="arm-pill arm-pill-warn"
+										title={`Starting max level: ${pendingMaxInfo.formulaText}`}
+									>
+										Exceeds max ({pendingMaxInfo.maxAllowedLevel})
+									</span>
+								) : (
+									<span
+										class="arm-section-meta arm-tabular"
+										title={`Starting max level: ${pendingMaxInfo.formulaText}`}
+									>
+										Max {pendingMaxInfo.maxAllowedLevel}
+									</span>
+								))}
+						</div>
 						<span class="arm-spell-picker-total-wrap">
-							<strong class="arm-spell-picker-total-value arm-tabular">
+							<strong
+								class={`arm-spell-picker-total-value arm-tabular ${levelEval.exceedsMaxLevel ? 'is-warning' : ''}`}
+							>
 								{levelEval.totalLevel !== null
 									? `Level ${levelEval.totalLevel}`
 									: '—'}
@@ -475,6 +667,8 @@ export function SpellPickerView({
 				)}
 			</div>
 
+			{renderSpellModifiers()}
+
 			<div
 				ref={listRef}
 				class="arm-spell-picker-list"
@@ -490,6 +684,17 @@ export function SpellPickerView({
 				) : (
 					options.map((option, index) => {
 						const isActive = index === clampedIndex;
+						const capInfo =
+							checkStartingCap && option.spell
+								? (maxLevelByPath.get(option.spell.path) ?? null)
+								: null;
+						const exceedsCap = Boolean(
+							capInfo !== null &&
+								option.spell &&
+								!option.isGeneral &&
+								option.spell.level !== null &&
+								option.spell.level > capInfo.maxAllowedLevel,
+						);
 						return (
 							<button
 								key={option.isCustom ? `__custom__:${option.label}` : option.ref}
@@ -499,7 +704,7 @@ export function SpellPickerView({
 								data-option-index={index}
 								class={`arm-spell-picker-item ${isActive ? 'is-active' : ''} ${
 									option.isCustom ? 'is-custom' : ''
-								}`}
+								} ${exceedsCap ? 'is-incompatible' : ''}`}
 								onMouseEnter={() => setActiveIndex(index)}
 								onPointerEnter={(e) => {
 									if (e.pointerType === 'touch' || option.isCustom) {
@@ -528,11 +733,29 @@ export function SpellPickerView({
 										{option.ritual && (
 											<span class="arm-pill arm-pill-major">Ritual</span>
 										)}
+										{option.isGeneral && capInfo && (
+											<span
+												class="arm-pill arm-pill-subtle"
+												title={`Starting max level: ${capInfo.formulaText}`}
+											>
+												Max {capInfo.maxAllowedLevel}
+											</span>
+										)}
 									</span>
 									{option.artsBadge && (
 										<span class="arm-spell-tefo">{option.artsBadge}</span>
 									)}
 								</div>
+								{exceedsCap && capInfo && (
+									<div class="arm-spell-picker-item-title-wrap">
+										<span
+											class="arm-pill arm-pill-warn"
+											title={`Starting max level: ${capInfo.formulaText}`}
+										>
+											Exceeds max level ({capInfo.maxAllowedLevel})
+										</span>
+									</div>
+								)}
 								{option.subtitle && (
 									<div class="arm-picker-subtitle">{option.subtitle}</div>
 								)}

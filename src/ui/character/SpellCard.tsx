@@ -4,7 +4,12 @@ import {
 	formatHalvingFraction,
 	formatSigned,
 } from '../../domain/character/rules';
-import type { DerivedSpell, SpellEntry } from '../../domain/character/types';
+import type {
+	DerivedCastingTraits,
+	DerivedSpell,
+	PotentMagicTier,
+	SpellEntry,
+} from '../../domain/character/types';
 import type { Realm } from '../../domain/shared/types';
 import { VaultLink } from '../components/VaultLink';
 
@@ -18,6 +23,7 @@ export interface SpellCardProps {
 	auraRating: number;
 	auraType: Realm;
 	auraModifier: number;
+	castingTraits?: DerivedCastingTraits;
 	isEdit: boolean;
 	sourcePath: string;
 	onUpdate: (index: number, patch: Partial<SpellEntry>) => void;
@@ -38,6 +44,7 @@ export function SpellCard({
 	auraRating,
 	auraType,
 	auraModifier,
+	castingTraits,
 	isEdit,
 	sourcePath,
 	onUpdate,
@@ -59,7 +66,13 @@ export function SpellCard({
 		spell.deficientArts.length > 0 ? 2 ** spell.deficientArts.length : 1;
 	const rawBreakdown =
 		spell.techniqueScore !== null && spell.formScore !== null
-			? `Te ${spell.techniqueScore} + Fo ${spell.formScore} + Sta ${formatSigned(staminaScore)}${
+			? `Te ${spell.techniqueScore} + Fo ${spell.formScore}${
+					spell.magicalFocusBonus > 0
+						? ` + Focus ${spell.magicalFocusBonus}`
+						: ''
+				}${
+					spell.potentMagicBonus > 0 ? ` + Potent ${spell.potentMagicBonus}` : ''
+				} + Sta ${formatSigned(staminaScore)}${
 					encumbrance > 0 ? ` − Enc ${encumbrance}` : ''
 				}${totalPenalty !== 0 ? ` + Penalties ${formatSigned(totalPenalty)}` : ''}${
 					spell.masteryScore > 0 ? ` + Mastery ${spell.masteryScore}` : ''
@@ -90,6 +103,22 @@ export function SpellCard({
 					/>
 					{spell.ritual && (
 						<span class="arm-pill arm-pill-major">Ritual</span>
+					)}
+					{spell.magicalFocus && spell.magicalFocusBonus > 0 && (
+						<span
+							class="arm-pill arm-pill-subtle"
+							title={`Magical Focus: +${spell.magicalFocusBonus} (lowest applicable Art)`}
+						>
+							Focus +{spell.magicalFocusBonus}
+						</span>
+					)}
+					{spell.potentMagic && spell.potentMagicBonus > 0 && (
+						<span
+							class="arm-pill arm-pill-subtle"
+							title={`Potent Magic (${spell.potentMagic === 'major' ? 'Major' : 'Minor'}): +${spell.potentMagicBonus}`}
+						>
+							Potent +{spell.potentMagicBonus}
+						</span>
 					)}
 					{spell.isDeficient && (
 						<span
@@ -160,6 +189,90 @@ export function SpellCard({
 
 			{isEdit ? (
 				<div class="arm-spell-edit">
+					{(castingTraits?.hasMagicalFocus ||
+						spell.magicalFocus ||
+						(castingTraits?.potentMagic.length ?? 0) > 0 ||
+						Boolean(spell.potentMagic)) && (
+						<div class="arm-spell-picker-modifiers arm-span-full">
+							{(castingTraits?.hasMagicalFocus || spell.magicalFocus) && (
+								<label class="arm-toggle-label">
+									<input
+										type="checkbox"
+										checked={spell.magicalFocus}
+										onChange={(e) =>
+											onUpdate(spell.index, {
+												magicalFocus: (e.target as HTMLInputElement).checked
+													? true
+													: undefined,
+											})
+										}
+									/>
+									<span>
+										Magical focus
+										{castingTraits?.magicalFocusLabel
+											? ` (${castingTraits.magicalFocusLabel})`
+											: ''}
+									</span>
+								</label>
+							)}
+							{((castingTraits?.potentMagic.length ?? 0) > 0 ||
+								Boolean(spell.potentMagic)) && (() => {
+								const list = castingTraits?.potentMagic ?? [];
+								const hasMinor = list.some((p) => p.cost === 'Minor');
+								const hasMajor = list.some((p) => p.cost === 'Major');
+								const singleOnly =
+									!(hasMinor && hasMajor) &&
+									(!spell.potentMagic ||
+										(spell.potentMagic === 'major' ? hasMajor : hasMinor));
+								if (singleOnly) {
+									const tier: PotentMagicTier = hasMajor ? 'major' : 'minor';
+									const bonus = tier === 'major' ? 6 : 3;
+									return (
+										<label class="arm-toggle-label">
+											<input
+												type="checkbox"
+												checked={Boolean(spell.potentMagic)}
+												onChange={(e) =>
+													onUpdate(spell.index, {
+														potentMagic: (e.target as HTMLInputElement).checked
+															? tier
+															: undefined,
+													})
+												}
+											/>
+											<span>Potent magic (+{bonus})</span>
+										</label>
+									);
+								}
+								return (
+									<label class="arm-inline-field">
+										<span class="arm-label">Potent magic</span>
+										<select
+											class="arm-compact-select"
+											value={spell.potentMagic ?? ''}
+											onChange={(e) => {
+												const val = (e.target as HTMLSelectElement).value;
+												onUpdate(spell.index, {
+													potentMagic:
+														val === 'minor' || val === 'major'
+															? val
+															: undefined,
+												});
+											}}
+										>
+											<option value="">None</option>
+											{(hasMinor || spell.potentMagic === 'minor') && (
+												<option value="minor">Minor (+3)</option>
+											)}
+											{(hasMajor || spell.potentMagic === 'major') && (
+												<option value="major">Major (+6)</option>
+											)}
+										</select>
+									</label>
+								);
+							})()}
+						</div>
+					)}
 					{spell.isGeneral && (
 						<label class="arm-inline-field arm-span-full">
 							<span class="arm-label">Spell level</span>

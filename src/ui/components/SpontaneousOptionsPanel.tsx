@@ -28,6 +28,7 @@ export interface SpontaneousOptionsPanelProps {
 	ceremonialPropBonus: number;
 	ceremonialSpace: CeremonialSpaceId;
 	applyMagicalFocus: boolean;
+	selectedPotentIndex: number;
 	applyCyclicPositive: boolean;
 	applyCyclicNegative: boolean;
 	applySpecialCircumstances: boolean;
@@ -46,6 +47,7 @@ export interface SpontaneousOptionsPanelProps {
 	onCeremonialPropChange: (bonus: number) => void;
 	onCeremonialSpaceChange: (space: CeremonialSpaceId) => void;
 	onToggleMagicalFocus: (next: boolean) => void;
+	onSelectPotentIndex: (index: number) => void;
 	onToggleCyclicPositive: (next: boolean) => void;
 	onToggleCyclicNegative: (next: boolean) => void;
 	onToggleSpecialCircumstances: (next: boolean) => void;
@@ -74,6 +76,7 @@ export function SpontaneousOptionsPanel({
 	ceremonialPropBonus,
 	ceremonialSpace,
 	applyMagicalFocus,
+	selectedPotentIndex,
 	applyCyclicPositive,
 	applyCyclicNegative,
 	applySpecialCircumstances,
@@ -92,6 +95,7 @@ export function SpontaneousOptionsPanel({
 	onCeremonialPropChange,
 	onCeremonialSpaceChange,
 	onToggleMagicalFocus,
+	onSelectPotentIndex,
 	onToggleCyclicPositive,
 	onToggleCyclicNegative,
 	onToggleSpecialCircumstances,
@@ -105,6 +109,7 @@ export function SpontaneousOptionsPanel({
 
 	const hasSituationalTraits =
 		traits.hasMagicalFocus ||
+		traits.potentMagic.length > 0 ||
 		traits.cyclicMagicPositive ||
 		traits.cyclicMagicNegative ||
 		traits.specialCircumstances ||
@@ -492,6 +497,55 @@ export function SpontaneousOptionsPanel({
 									: ''}{' '}
 								(+{design.lowestApplicableArt})
 							</span>
+						</label>
+					)}
+
+					{traits.potentMagic.length === 1 && traits.potentMagic[0] && (
+						<label class="arm-toggle-label">
+							<input
+								type="checkbox"
+								checked={selectedPotentIndex === 0}
+								onChange={(e) =>
+									onSelectPotentIndex(
+										(e.target as HTMLInputElement).checked ? 0 : -1,
+									)
+								}
+							/>
+							<span>
+								Potent magic (
+								{traits.potentMagic[0].targetLabel
+									? `${traits.potentMagic[0].targetLabel}, `
+									: `${traits.potentMagic[0].cost}, `}
+								+{traits.potentMagic[0].bonus})
+							</span>
+						</label>
+					)}
+
+					{traits.potentMagic.length > 1 && (
+						<label class="arm-spont-inline-num">
+							<span class="arm-label">Potent magic</span>
+							<select
+								class="arm-compact-select"
+								aria-label="Potent magic"
+								value={
+									selectedPotentIndex >= 0 ? String(selectedPotentIndex) : ''
+								}
+								onChange={(e) => {
+									const val = (e.target as HTMLSelectElement).value;
+									onSelectPotentIndex(
+										val === '' ? -1 : Number.parseInt(val, 10),
+									);
+								}}
+							>
+								<option value="">None</option>
+								{traits.potentMagic.map((pm, idx) => (
+									<option key={`${pm.cost}-${idx}`} value={String(idx)}>
+										{pm.targetLabel
+											? `${pm.cost}: ${pm.targetLabel} (+${pm.bonus})`
+											: `${pm.cost} (+${pm.bonus})`}
+									</option>
+								))}
+							</select>
 						</label>
 					)}
 

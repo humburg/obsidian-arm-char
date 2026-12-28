@@ -3,6 +3,7 @@ import { formatWikilink } from '../../vault/wikilink';
 import { FORMS, TECHNIQUES, type Form, type Technique } from '../shared/types';
 import { formatSigned } from './rules';
 import { addMagnitudes } from './spell-design';
+import type { PotentMagicTier } from './types';
 
 export interface SpellPickerFilters {
 	query: string;
@@ -32,12 +33,19 @@ export interface SpellPickerOption {
 export interface SpellPickerSelection {
 	option: SpellPickerOption;
 	level?: number;
+	magicalFocus?: boolean;
+	potentMagic?: PotentMagicTier;
 }
 
 export interface SpellPickerResult {
 	options: SpellPickerOption[];
 	matchedCount: number;
 	totalCount: number;
+}
+
+export interface GeneralSpellCapContext {
+	maxAllowedLevel: number;
+	formulaText?: string;
 }
 
 export interface GeneralSpellLevelEvaluation {
@@ -47,6 +55,7 @@ export interface GeneralSpellLevelEvaluation {
 	totalLevel: number | null;
 	isRitual: boolean;
 	autoRitual: boolean;
+	exceedsMaxLevel: boolean;
 	error: string | null;
 	warnings: string[];
 }
@@ -188,6 +197,7 @@ export function evaluateGeneralSpellLevel(
 	spell: SpellRef,
 	rawInput: string,
 	includeRdtMagnitudes: boolean,
+	capContext?: GeneralSpellCapContext | null,
 ): GeneralSpellLevelEvaluation {
 	const appliedMagnitudes = includeRdtMagnitudes
 		? getSpellTotalMagnitudes(spell)
@@ -201,6 +211,7 @@ export function evaluateGeneralSpellLevel(
 			totalLevel: null,
 			isRitual: spell.ritual,
 			autoRitual: false,
+			exceedsMaxLevel: false,
 			error: 'Enter a whole number of 1 or higher.',
 			warnings: [],
 		};
@@ -215,6 +226,7 @@ export function evaluateGeneralSpellLevel(
 			totalLevel: null,
 			isRitual: spell.ritual,
 			autoRitual: false,
+			exceedsMaxLevel: false,
 			error: 'Enter a whole number of 1 or higher.',
 			warnings: [],
 		};
@@ -226,8 +238,20 @@ export function evaluateGeneralSpellLevel(
 			: inputLevel;
 	const autoRitual = !spell.ritual && totalLevel > 50;
 	const isRitual = spell.ritual || totalLevel > 50;
+	const exceedsMaxLevel =
+		capContext !== undefined &&
+		capContext !== null &&
+		totalLevel > capContext.maxAllowedLevel;
 	const warnings: string[] = [];
 
+	if (exceedsMaxLevel && capContext) {
+		const formulaDetail = capContext.formulaText
+			? ` (${capContext.formulaText})`
+			: '';
+		warnings.push(
+			`Total level ${totalLevel} exceeds apprenticeship maximum of ${capContext.maxAllowedLevel}${formulaDetail}.`,
+		);
+	}
 	if (isRitual && totalLevel < 20) {
 		warnings.push(
 			`Ritual spells are normally at least level 20 (total level is ${totalLevel}).`,
@@ -251,6 +275,7 @@ export function evaluateGeneralSpellLevel(
 		totalLevel,
 		isRitual,
 		autoRitual,
+		exceedsMaxLevel,
 		error: null,
 		warnings,
 	};

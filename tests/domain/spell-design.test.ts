@@ -310,4 +310,31 @@ describe('Shared spell parameters & formulaic/ritual spell design', () => {
 		expect(design.labTotal).toBe(6);
 		expect(design.seasonsToInvent).toBeNull();
 	});
+
+	it('applies Magical Focus and Potent Magic to both Casting Total and Lab Total', () => {
+		const design = computeFormulaicDesign(
+			{
+				baseLevel: 10,
+				range: findRangeOption('Voice'),
+				duration: findDurationOption('Momentary', true),
+				target: findTargetOption('Individual', 'Creo', true),
+				additionalMagnitudes: 0,
+				applyMagicalFocus: true,
+				potentMagicBonus: 6,
+			},
+			makeContext({
+				arts: makeArts({
+					Creo: { score: 8 },
+					Ignem: { score: 12 },
+				}),
+			}),
+		);
+
+		expect(design.magicalFocusBonus).toBe(8);
+		expect(design.potentMagicBonus).toBe(6);
+		// CT = Cr 8 + Ig 12 + Focus 8 + Potent 6 + Sta 2 + Aura 3 = 39
+		expect(design.castingTotal).toBe(39);
+		// Lab Total = Int 3 + MT 5 + Cr 8 + Ig 12 + Focus 8 + Potent 6 + Aura 3 = 45
+		expect(design.labTotal).toBe(45);
+	});
 });

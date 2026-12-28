@@ -33,6 +33,17 @@
 	gap: var(--size-4-2, 8px);
 }
 
+.arm-spell-picker-modifiers {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--size-4-3, 12px);
+	padding: 6px 10px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+}
+
 .arm-spell-picker-search {
 	flex: 1 1 220px;
 	min-width: 160px;
@@ -160,6 +171,26 @@
 	flex-wrap: wrap;
 }
 
+.arm-spell-picker-level-summary.is-warning {
+	border-color: color-mix(
+		in srgb,
+		var(--text-warning, #e0ac00) 60%,
+		transparent
+	);
+	background-color: color-mix(
+		in srgb,
+		var(--text-warning, #e0ac00) 8%,
+		var(--background-secondary)
+	);
+}
+
+.arm-spell-picker-summary-head {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
 .arm-spell-picker-total-wrap {
 	display: inline-flex;
 	align-items: baseline;
@@ -171,6 +202,10 @@
 	font-family: var(--font-serif, Georgia, 'Times New Roman', serif);
 	font-size: 1.15em;
 	color: var(--text-normal);
+}
+
+.arm-spell-picker-total-value.is-warning {
+	color: var(--text-warning, #b58300);
 }
 
 .arm-spell-picker-actions {

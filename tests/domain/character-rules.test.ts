@@ -1111,4 +1111,95 @@ describe('Ars Magica derived character rules', () => {
 		expect(highDeo?.ritual).toBe(true);
 		expect(highDeo?.baseCastingTotal).toBe(25);
 	});
+
+	it('applies Magical Focus and Potent Magic bonuses to spell Casting Totals (and recognizes Mythic Blood)', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Potent-Magic.md',
+					basename: 'Potent-Magic',
+					name: 'Potent Magic',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor or Major',
+					costs: ['Minor', 'Major'],
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			spells: [
+				{
+					path: 'spells/Pilum-of-Fire.md',
+					basename: 'Pilum-of-Fire',
+					name: 'Pilum of Fire',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Creo',
+					form: 'Ignem',
+					arts: 'CrIg',
+					level: 20,
+					isGeneral: false,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: null,
+					rangeMagnitude: null,
+					durationMagnitude: null,
+					targetMagnitude: null,
+					additionalMagnitudes: null,
+					totalMagnitudes: null,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Flambeau Focus Magus' });
+		ch.characteristics.sta.score = 2;
+		ch.arts.Creo = { xp: 36 }; // Score 8
+		ch.arts.Ignem = { xp: 78 }; // Score 12
+		ch.virtues = [
+			{ ref: '[[Mythic-Blood|Mythic Blood]]' },
+			{ ref: '[[Potent-Magic|Potent Magic]]', cost: 'Minor', target: 'Flames' },
+			{ ref: '[[Potent-Magic|Potent Magic]]', cost: 'Major', target: 'Sun' },
+		];
+		ch.spells = [
+			{
+				ref: '[[Pilum-of-Fire]]',
+				magicalFocus: true,
+				potentMagic: 'minor',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Pilum-of-Fire]]',
+				potentMagic: 'major',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(derived.castingTraits.hasMagicalFocus).toBe(true);
+		expect(derived.castingTraits.potentMagic).toEqual([
+			{ targetLabel: 'Flames', cost: 'Minor', bonus: 3 },
+			{ targetLabel: 'Sun', cost: 'Major', bonus: 6 },
+		]);
+
+		// Focus (+min(8,12) = +8) + Minor Potent (+3) + Cr 8 + Ig 12 + Sta 2 = 33
+		expect(derived.spells[0]?.magicalFocus).toBe(true);
+		expect(derived.spells[0]?.magicalFocusBonus).toBe(8);
+		expect(derived.spells[0]?.potentMagic).toBe('minor');
+		expect(derived.spells[0]?.potentMagicBonus).toBe(3);
+		expect(derived.spells[0]?.baseCastingTotal).toBe(33);
+
+		// Major Potent (+6) only: Cr 8 + Ig 12 + 6 + Sta 2 = 28
+		expect(derived.spells[1]?.magicalFocusBonus).toBe(0);
+		expect(derived.spells[1]?.potentMagicBonus).toBe(6);
+		expect(derived.spells[1]?.baseCastingTotal).toBe(28);
+	});
 });

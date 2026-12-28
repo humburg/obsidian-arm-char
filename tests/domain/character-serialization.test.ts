@@ -280,4 +280,45 @@ describe('Character defaults and serialization', () => {
 		expect(restored.spells[0]?.level).toBeUndefined();
 		expect(restored.spells[1]?.level).toBe(25);
 	});
+
+	it('round-trips optional magicalFocus and potentMagic flags on SpellEntry', () => {
+		const magus = createDefaultCharacter({ name: 'Marius' });
+		magus.spells = [
+			{
+				ref: '[[Pilum-of-Fire]]',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Ball-of-Abysmal-Flame]]',
+				magicalFocus: true,
+				potentMagic: 'major',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		const derived = computeCharacterSummary(magus, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const serialized = serializeCharacter(magus, derived);
+		const serializedSpells = serialized.data['spells'] as Record<
+			string,
+			unknown
+		>[];
+
+		expect('magical_focus' in (serializedSpells[0] ?? {})).toBe(false);
+		expect('potent_magic' in (serializedSpells[0] ?? {})).toBe(false);
+		expect(serializedSpells[1]?.['magical_focus']).toBe(true);
+		expect(serializedSpells[1]?.['potent_magic']).toBe('major');
+
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.spells[0]?.magicalFocus).toBeUndefined();
+		expect(restored.spells[0]?.potentMagic).toBeUndefined();
+		expect(restored.spells[1]?.magicalFocus).toBe(true);
+		expect(restored.spells[1]?.potentMagic).toBe('major');
+	});
 });
