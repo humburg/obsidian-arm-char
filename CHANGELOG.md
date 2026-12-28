@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/humburg/obsidian-arm-char/compare/0.3.0...0.4.0) (2026-12-28)
+
+
+### Features
+
+* Spell designer ([#10](https://github.com/humburg/obsidian-arm-char/issues/10)) ([120f9da](https://github.com/humburg/obsidian-arm-char/commit/120f9da6e8d90ff85d3f194a22771d2a5b8f8079))
+
 ## [0.3.0](https://github.com/humburg/obsidian-arm-char/compare/0.2.0...0.3.0) (2026-12-27)
 
 
