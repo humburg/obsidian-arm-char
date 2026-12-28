@@ -755,6 +755,9 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 
 		expect(summary.apprenticeship.xpBudget).toBe(300);
 		expect(summary.apprenticeship.xpSpent).toBe(145);
+		expect(summary.apprenticeship.abilitiesXpSpent).toBe(35);
+		expect(summary.apprenticeship.artsXpSpent).toBe(110);
+		expect(summary.apprenticeship.masteryXpSpent).toBe(0);
 		expect(summary.apprenticeship.xpRemaining).toBe(155);
 		expect(summary.apprenticeship.spellLevelsTotalBudget).toBe(150);
 		expect(summary.apprenticeship.spellLevelsSpent).toBe(55);

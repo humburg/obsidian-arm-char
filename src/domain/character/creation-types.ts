@@ -300,6 +300,9 @@ export interface CreationSummary {
 		years: number;
 		xpBudget: number;
 		xpSpent: number;
+		abilitiesXpSpent: number;
+		artsXpSpent: number;
+		masteryXpSpent: number;
 		xpRemaining: number;
 		spellLevelsBudget: number;
 		spellLevelsFromApprenticeship: number;

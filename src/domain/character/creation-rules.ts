@@ -939,11 +939,19 @@ export function computeCreationSummary(
 			: Math.max(0, 120 + virtueEffects.apprenticeshipSpellLevelsModifier)
 		: 0;
 
-	const apprenticeshipXpSpent = isMagus
-		? sumXpRecord(creation.allocations.apprenticeshipAbilities) +
-			sumArtRecord(creation.allocations.apprenticeshipArts) +
-			sumXpRecord(creation.allocations.apprenticeshipMastery)
+	const apprenticeshipAbilitiesXpSpent = isMagus
+		? sumXpRecord(creation.allocations.apprenticeshipAbilities)
 		: 0;
+	const apprenticeshipArtsXpSpent = isMagus
+		? sumArtRecord(creation.allocations.apprenticeshipArts)
+		: 0;
+	const apprenticeshipMasteryXpSpent = isMagus
+		? sumXpRecord(creation.allocations.apprenticeshipMastery)
+		: 0;
+	const apprenticeshipXpSpent =
+		apprenticeshipAbilitiesXpSpent +
+		apprenticeshipArtsXpSpent +
+		apprenticeshipMasteryXpSpent;
 	const apprenticeshipXpRemaining =
 		apprenticeshipXpBudget - apprenticeshipXpSpent;
 
@@ -1465,6 +1473,9 @@ export function computeCreationSummary(
 			years: apprenticeshipYears,
 			xpBudget: apprenticeshipXpBudget,
 			xpSpent: apprenticeshipXpSpent,
+			abilitiesXpSpent: apprenticeshipAbilitiesXpSpent,
+			artsXpSpent: apprenticeshipArtsXpSpent,
+			masteryXpSpent: apprenticeshipMasteryXpSpent,
 			xpRemaining: apprenticeshipXpRemaining,
 			spellLevelsBudget: apprenticeshipSpellLevelsBudget,
 			spellLevelsFromApprenticeship: apprenticeshipSpellLevelsBudget,

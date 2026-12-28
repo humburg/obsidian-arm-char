@@ -233,6 +233,22 @@ export function ApprenticeshipStage({
 									: 'accent',
 					},
 					{
+						label: 'Abilities XP',
+						value: `${appSummary.abilitiesXpSpent} XP`,
+					},
+					{
+						label: 'Arts XP',
+						value: `${appSummary.artsXpSpent} XP`,
+					},
+					...(appSummary.masteryXpSpent > 0
+						? [
+								{
+									label: 'Mastery XP',
+									value: `${appSummary.masteryXpSpent} XP`,
+								},
+							]
+						: []),
+					{
 						label: 'Spell levels left',
 						value:
 							appSummary.spellLevelsRemaining >= 0
@@ -298,14 +314,14 @@ export function ApprenticeshipStage({
 					class={`arm-choice-chip ${subTab === 'abilities' ? 'is-active' : ''}`}
 					onClick={() => setSubTab('abilities')}
 				>
-					Abilities
+					Abilities ({appSummary.abilitiesXpSpent} XP)
 				</button>
 				<button
 					type="button"
 					class={`arm-choice-chip ${subTab === 'arts' ? 'is-active' : ''}`}
 					onClick={() => setSubTab('arts')}
 				>
-					Magical arts
+					Magical arts ({appSummary.artsXpSpent} XP)
 				</button>
 				<button
 					type="button"
@@ -313,7 +329,11 @@ export function ApprenticeshipStage({
 					onClick={() => setSubTab('spells')}
 				>
 					Starting spells ({appSummary.spellLevelsSpent} /{' '}
-					{appSummary.spellLevelsTotalBudget} lvls)
+					{appSummary.spellLevelsTotalBudget} lvls
+					{appSummary.masteryXpSpent > 0
+						? ` · ${appSummary.masteryXpSpent} XP`
+						: ''}
+					)
 				</button>
 			</div>
 
