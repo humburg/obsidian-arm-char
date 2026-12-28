@@ -19,6 +19,7 @@ import {
 	isAbilityEligibleForStage,
 	maxCreationAbilityScore,
 	minRawXpForScore,
+	rawXpReductionForPrevScore,
 } from '../../src/domain/character/creation-rules';
 import {
 	applyMagusStarterVirtues,
@@ -232,6 +233,16 @@ describe('DE character creation math helpers', () => {
 		expect(minRawXpForScore(1, 5, true)).toBe(3); // ceil(3 * 1.5) = 5
 		expect(additionalRawXpForNextScore(0, 5, false)).toBe(5);
 		expect(additionalRawXpForNextScore(0, 5, true)).toBe(3);
+
+		// Previous-score XP reductions (with & without Affinity, and clamped to stageXp)
+		expect(rawXpReductionForPrevScore(15, 15, 5, false)).toBe(10); // Score 2 (15) -> Score 1 (5)
+		expect(rawXpReductionForPrevScore(20, 20, 5, false)).toBe(15); // Score 2 (20) -> Score 1 (5)
+		expect(rawXpReductionForPrevScore(30, 15, 5, false)).toBe(15); // Score 3 (30, 15 prior + 15 stage) -> Score 2 (15)
+		expect(rawXpReductionForPrevScore(18, 3, 5, false)).toBe(3); // Clamped to stageXp (3)
+		expect(rawXpReductionForPrevScore(15, 0, 5, false)).toBe(0); // No stage XP to reduce
+		expect(rawXpReductionForPrevScore(33, 33, 5, true)).toBe(13); // Affinity Ability Score 4 (33) -> Score 3 (20)
+		expect(rawXpReductionForPrevScore(15, 15, 1, false)).toBe(5); // Art Score 5 (15) -> Score 4 (10)
+		expect(rawXpReductionForPrevScore(10, 10, 1, true)).toBe(3); // Affinity Art Score 5 (10) -> Score 4 (7)
 	});
 
 	it('computes age-based creation ability score caps including Affinity +2', () => {

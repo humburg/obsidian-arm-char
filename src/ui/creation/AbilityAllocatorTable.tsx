@@ -2,6 +2,7 @@ import type { JSX } from 'preact';
 import {
 	additionalRawXpForNextScore,
 	maxCreationAbilityScore,
+	rawXpReductionForPrevScore,
 } from '../../domain/character/creation-rules';
 import type {
 	CharacterData,
@@ -226,6 +227,12 @@ export function AbilityAllocatorTable({
 									5,
 									hasAffinity,
 								);
+								const prevStepXp = rawXpReductionForPrevScore(
+									totalXp,
+									row.stageXp,
+									5,
+									hasAffinity,
+								);
 								const cap = maxCreationAbilityScore(age, hasAffinity);
 								const overCap = baseScore > cap;
 								const listId = `arm-create-spec-${idx}-${row.key.replace(/[^a-z0-9]/gi, '')}`;
@@ -294,6 +301,25 @@ export function AbilityAllocatorTable({
 										</td>
 										<td class="arm-num-col">
 											<div class="arm-xp-stepper">
+												<button
+													type="button"
+													class="arm-next-score-btn"
+													disabled={prevStepXp <= 0}
+													title={
+														prevStepXp > 0
+															? `Reduce by ${prevStepXp} XP to reach base score ${Math.max(0, baseScore - 1)}`
+															: 'No stage XP to reduce'
+													}
+													aria-label={`Reduce ${displayName} to previous score`}
+													onClick={() =>
+														onChangeAllocation(
+															row.ref,
+															Math.max(0, row.stageXp - prevStepXp),
+														)
+													}
+												>
+													{prevStepXp > 0 ? `Prev (−${prevStepXp})` : 'Prev'}
+												</button>
 												<button
 													type="button"
 													class="arm-icon-btn"

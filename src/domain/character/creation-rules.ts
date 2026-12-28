@@ -128,6 +128,29 @@ export function additionalRawXpForNextScore(
 }
 
 /**
+ * Computes exact raw XP to subtract from `stageXp` to drop `currentTotalRawXp`
+ * to the minimum raw XP required for the next lowest score (clamped to `stageXp`
+ * so earlier-stage XP is never removed).
+ */
+export function rawXpReductionForPrevScore(
+	currentTotalRawXp: number,
+	stageXp: number,
+	multiplier: XpMultiplier,
+	hasAffinity: boolean,
+): number {
+	const availableStageXp = Math.max(0, Math.floor(stageXp));
+	if (availableStageXp <= 0) {
+		return 0;
+	}
+	const total = Math.max(0, Math.floor(currentTotalRawXp));
+	const currentScore = scoreFromXp(total, multiplier, hasAffinity);
+	const targetScore = Math.max(0, currentScore - 1);
+	const targetTotalRaw = minRawXpForScore(targetScore, multiplier, hasAffinity);
+	const neededReduction = Math.max(0, total - targetTotalRaw);
+	return Math.min(availableStageXp, neededReduction);
+}
+
+/**
  * ArM5 / DE maximum Ability score allowed during character creation based on age.
  * Affinity raises the cap by +2 (Puissant adds on top of base score and does not count against this cap).
  */

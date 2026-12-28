@@ -1,5 +1,8 @@
 import type { JSX } from 'preact';
-import { additionalRawXpForNextScore } from '../../domain/character/creation-rules';
+import {
+	additionalRawXpForNextScore,
+	rawXpReductionForPrevScore,
+} from '../../domain/character/creation-rules';
 import type { DerivedCharacterSummary } from '../../domain/character/types';
 import { FORMS, TECHNIQUES, type Art } from '../../domain/shared/types';
 
@@ -45,6 +48,12 @@ export function ArtsAllocatorGrid({
 							1,
 							info.hasAffinity,
 						);
+						const prevStep = rawXpReductionForPrevScore(
+							info.xp,
+							stageXp,
+							1,
+							info.hasAffinity,
+						);
 
 						return (
 							<tr key={art}>
@@ -76,6 +85,22 @@ export function ArtsAllocatorGrid({
 								</td>
 								<td class="arm-num-col">
 									<div class="arm-xp-stepper">
+										<button
+											type="button"
+											class="arm-next-score-btn"
+											disabled={prevStep <= 0}
+											title={
+												prevStep > 0
+													? `Reduce by ${prevStep} XP to reach ${art} base score ${Math.max(0, info.baseScore - 1)}`
+													: 'No stage XP to reduce'
+											}
+											aria-label={`Reduce ${art} to previous score`}
+											onClick={() =>
+												onChangeArtXp(art, Math.max(0, stageXp - prevStep))
+											}
+										>
+											{prevStep > 0 ? `−${prevStep}` : '−'}
+										</button>
 										<input
 											type="number"
 											min={0}
@@ -103,6 +128,7 @@ export function ArtsAllocatorGrid({
 											type="button"
 											class="arm-next-score-btn"
 											title={`Add ${nextStep} XP to reach ${art} base score ${info.baseScore + 1}`}
+											aria-label={`Increase ${art} to next score`}
 											onClick={() => onChangeArtXp(art, stageXp + nextStep)}
 										>
 											+{nextStep}
