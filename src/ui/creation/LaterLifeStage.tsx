@@ -1,11 +1,16 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import {
+	getPriorStageAbilities,
+	isAbilityEligibleForStage,
+} from '../../domain/character/creation-rules';
 import type { CreationSummary } from '../../domain/character/creation-types';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
 import { wikilinkDisplayLabel } from '../../vault/wikilink';
+import { usePluginContext } from '../context/plugin-context';
 import { AbilityAllocatorTable } from './AbilityAllocatorTable';
 import { CreationBudgetBanner, type BudgetMetricPill } from './CreationBudgetBanner';
 
@@ -31,6 +36,7 @@ export function LaterLifeStage({
 	sourcePath,
 	onUpdate,
 }: LaterLifeStageProps): JSX.Element {
+	const { referenceIndex } = usePluginContext();
 	const [selectedPoolId, setSelectedPoolId] = useState<string>(MAIN_POOL_ID);
 	const creation = state.creation;
 	if (!creation) {
@@ -125,6 +131,28 @@ export function LaterLifeStage({
 	const unlockedList = Array.from(summary.virtueEffects.unlockedCategories).join(
 		', ',
 	);
+	const magusLaterLifeNote =
+		state.characterType === 'Magus' &&
+		(!summary.virtueEffects.unlockedCategories.has('Academic') ||
+			!summary.virtueEffects.unlockedCategories.has('Arcane'))
+			? ' Academic and Arcane abilities unlock during Apprenticeship (Stage 6).'
+			: '';
+
+	const priorMain = getPriorStageAbilities(
+		state,
+		derived,
+		'later-life',
+		referenceIndex,
+	);
+	const priorPool = activeVirtuePool
+		? getPriorStageAbilities(
+				state,
+				derived,
+				'later-life',
+				referenceIndex,
+				activeVirtuePool.spec,
+			)
+		: [];
 
 	return (
 		<div class="arm-tab-stack">
@@ -134,7 +162,7 @@ export function LaterLifeStage({
 						? `Stage 5: Later life before apprenticeship (${ll.years} yrs)`
 						: `Stage 5: Later life (${ll.years} yrs)`
 				}
-				subtitle={`Unlocked ability categories: ${unlockedList}. Maximum starting base score at age ${state.age} is ${summary.abilityCapForAge} (+2 with Affinity; Puissant stacks on top).`}
+				subtitle={`Unlocked ability categories: ${unlockedList}.${magusLaterLifeNote} Maximum starting base score at age ${state.age} is ${summary.abilityCapForAge} (+2 with Affinity; Puissant stacks on top).`}
 				metrics={metrics}
 				issues={summary.issuesByStage['later-life']}
 			/>
@@ -180,7 +208,10 @@ export function LaterLifeStage({
 					derived={derived}
 					sourcePath={sourcePath}
 					age={state.age}
-					showExistingChips={true}
+					priorAbilities={priorMain}
+					abilityFilter={(ab) =>
+						isAbilityEligibleForStage(ab, 'later-life', summary.virtueEffects)
+					}
 					onChangeAllocation={setMainXp}
 					onUpdateSpecialty={updateSpecialty}
 				/>
@@ -201,7 +232,15 @@ export function LaterLifeStage({
 						derived={derived}
 						sourcePath={sourcePath}
 						age={state.age}
-						showExistingChips={true}
+						priorAbilities={priorPool}
+						abilityFilter={(ab) =>
+							isAbilityEligibleForStage(
+								ab,
+								'later-life',
+								summary.virtueEffects,
+								activeVirtuePool.spec,
+							)
+						}
 						onChangeAllocation={(ref, xp) =>
 							setVirtuePoolXp(activeVirtuePool.spec.id, ref, xp)
 						}

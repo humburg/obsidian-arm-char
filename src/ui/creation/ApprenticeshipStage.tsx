@@ -1,5 +1,9 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import {
+	getPriorStageAbilities,
+	isAbilityEligibleForStage,
+} from '../../domain/character/creation-rules';
 import type {
 	CreationSummary,
 	MandatoryMilestoneStatus,
@@ -31,7 +35,6 @@ const APPRENTICESHIP_QUICK_ABILITIES: readonly string[] = [
 	'Latin',
 	'Artes Liberales',
 	'Magic Theory',
-	'Parma Magica',
 	'Finesse',
 	'Concentration',
 	'Penetration',
@@ -203,6 +206,12 @@ export function ApprenticeshipStage({
 	const capCheckByIndex = new Map(
 		appSummary.spellCapChecks.map((c) => [c.spellIndex, c]),
 	);
+	const priorApprenticeship = getPriorStageAbilities(
+		state,
+		derived,
+		'apprenticeship',
+		referenceIndex,
+	);
 
 	return (
 		<div class="arm-tab-stack">
@@ -319,7 +328,14 @@ export function ApprenticeshipStage({
 					sourcePath={sourcePath}
 					age={state.age}
 					quickAddNames={APPRENTICESHIP_QUICK_ABILITIES}
-					showExistingChips={true}
+					priorAbilities={priorApprenticeship}
+					abilityFilter={(ab) =>
+						isAbilityEligibleForStage(
+							ab,
+							'apprenticeship',
+							summary.virtueEffects,
+						)
+					}
 					onChangeAllocation={setAbilityXp}
 					onUpdateSpecialty={updateSpecialty}
 				/>

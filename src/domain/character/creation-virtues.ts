@@ -18,7 +18,6 @@ const ACADEMIC_UNLOCKERS = new Set([
 	'educated',
 	'clerk',
 	'magister in artibus',
-	'hermetic magus',
 	'privileged upbringing',
 	'noble',
 	'landed noble',
@@ -48,7 +47,6 @@ const MARTIAL_UNLOCKERS = new Set([
 
 const ARCANE_UNLOCKERS = new Set([
 	'arcane lore',
-	'hermetic magus',
 	'failed apprentice',
 	'faerie friend',
 	'magic sensitivity',
@@ -84,11 +82,6 @@ export function analyzeCreationVirtues(
 	let unaging = false;
 	const callouts: VirtueEffectCallout[] = [];
 
-	if (state.characterType === 'Magus') {
-		unlockedCategories.add('Academic');
-		unlockedCategories.add('Arcane');
-	}
-
 	const poolCounts = new Map<string, number>();
 	const addBonusPool = (
 		baseId: string,
@@ -115,12 +108,7 @@ export function analyzeCreationVirtues(
 		const name = normalize(v.displayName);
 		const typesLower = v.types.map((t) => normalize(t));
 
-		if (
-			typesLower.includes('supernatural') ||
-			name === 'the gift' ||
-			name === 'gentle gift' ||
-			name === 'blatant gift'
-		) {
+		if (typesLower.includes('supernatural')) {
 			unlockedCategories.add('Supernatural');
 		}
 		if (ACADEMIC_UNLOCKERS.has(name)) {
@@ -328,12 +316,21 @@ export function analyzeCreationVirtues(
 		}
 	}
 
+	const apprenticeshipUnlockedCategories = new Set<AbilityCategoryKey>(
+		unlockedCategories,
+	);
+	if (state.characterType === 'Magus') {
+		apprenticeshipUnlockedCategories.add('Academic');
+		apprenticeshipUnlockedCategories.add('Arcane');
+	}
+
 	return {
 		characteristicPointModifier,
 		laterLifeXpRate,
 		laterLifeRateSource,
 		bonusXpPools,
 		unlockedCategories,
+		apprenticeshipUnlockedCategories,
 		apprenticeshipXpModifier,
 		apprenticeshipSpellLevelsModifier,
 		flawlessMagic,

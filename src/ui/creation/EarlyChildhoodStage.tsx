@@ -1,5 +1,8 @@
 import type { JSX } from 'preact';
-import { EARLY_CHILDHOOD_ABILITIES } from '../../domain/character/creation-rules';
+import {
+	EARLY_CHILDHOOD_ABILITIES,
+	isAbilityEligibleForStage,
+} from '../../domain/character/creation-rules';
 import type { CreationSummary } from '../../domain/character/creation-types';
 import type {
 	CharacterData,
@@ -185,6 +188,9 @@ export function EarlyChildhoodStage({
 				sourcePath={sourcePath}
 				age={state.age}
 				quickAddNames={EARLY_CHILDHOOD_ABILITIES}
+				abilityFilter={(ab) =>
+					isAbilityEligibleForStage(ab, 'early-childhood', summary.virtueEffects)
+				}
 				onChangeAllocation={setChildhoodXp}
 				onUpdateSpecialty={updateSpecialty}
 			/>

@@ -151,7 +151,10 @@ export interface CreationVirtueEffects {
 	laterLifeXpRate: number;
 	laterLifeRateSource?: string;
 	bonusXpPools: VirtueBonusPoolSpec[];
+	/** Ability categories unlocked before Apprenticeship (used in Stage 5 Later Life). */
 	unlockedCategories: Set<AbilityCategoryKey>;
+	/** Ability categories unlocked during Apprenticeship and Post-Gauntlet (adds Academic & Arcane for Magi). */
+	apprenticeshipUnlockedCategories: Set<AbilityCategoryKey>;
 	apprenticeshipXpModifier: number;
 	apprenticeshipSpellLevelsModifier: number;
 	flawlessMagic: boolean;

@@ -1,4 +1,4 @@
-import type { ReferenceLookup } from '../../vault/reference-types';
+import type { AbilityRef, ReferenceLookup } from '../../vault/reference-types';
 import { wikilinkDisplayLabel } from '../../vault/wikilink';
 import {
 	CHARACTERISTIC_KEYS,
@@ -25,7 +25,15 @@ import {
 } from './creation-types';
 import { analyzeCreationVirtues } from './creation-virtues';
 import { ALL_ARTS } from './rules';
-import type { CharacterData, DerivedCharacterSummary } from './types';
+import type {
+	CharacterData,
+	DerivedAbility,
+	DerivedCharacterSummary,
+} from './types';
+import type {
+	CreationVirtueEffects,
+	VirtueBonusPoolSpec,
+} from './creation-types';
 
 export const EARLY_CHILDHOOD_ABILITIES: readonly string[] = [
 	'Area Lore',
@@ -224,6 +232,196 @@ function isAbilityAllowedInPool(
 	}
 	const cat = normalizeCategory(abilityType);
 	return allowedCategories.includes(cat);
+}
+
+function indefiniteArticle(word: string): string {
+	return /^[aeiou]/i.test(word.trim()) ? 'an' : 'a';
+}
+
+function normalizeAbilityKeyForLookup(
+	ref: string,
+	refs: ReferenceLookup,
+): string {
+	const resolved = refs.getAbility(ref);
+	if (resolved) {
+		return resolved.path.toLowerCase();
+	}
+	return normalizeName(ref);
+}
+
+/**
+ * Returns whether a vault Ability is legally accessible in the Add Ability modal
+ * for a given character creation stage (and optional Virtue bonus pool):
+ * - Early Childhood: standard 11 childhood abilities only
+ * - Later Life: pre-Apprenticeship unlocked categories only (or Virtue pool restrictions); excludes Parma Magica
+ * - Apprenticeship: Magus Apprenticeship unlocked categories (adds Academic & Arcane); excludes Parma Magica
+ * - Post-Gauntlet: Apprenticeship unlocked categories; includes Parma Magica
+ */
+export function isAbilityEligibleForStage(
+	ability: Pick<AbilityRef, 'name' | 'abilityType'>,
+	stage: 'early-childhood' | 'later-life' | 'apprenticeship' | 'post-gauntlet',
+	virtueEffects: Pick<
+		CreationVirtueEffects,
+		'unlockedCategories' | 'apprenticeshipUnlockedCategories'
+	>,
+	virtuePoolSpec?: VirtueBonusPoolSpec,
+): boolean {
+	const normName = normalizeName(ability.name);
+	if (stage !== 'post-gauntlet' && normName === 'parma magica') {
+		return false;
+	}
+	if (stage === 'early-childhood') {
+		return isEarlyChildhoodAbility(ability.name);
+	}
+	if (stage === 'later-life' && virtuePoolSpec) {
+		return isAbilityAllowedInPool(
+			ability.name,
+			ability.abilityType,
+			virtuePoolSpec.allowedCategories,
+			virtuePoolSpec.allowedAbilityNames,
+		);
+	}
+	const cat = normalizeCategory(ability.abilityType);
+	if (stage === 'later-life') {
+		return virtueEffects.unlockedCategories.has(cat);
+	}
+	return virtueEffects.apprenticeshipUnlockedCategories.has(cat);
+}
+
+/**
+ * Returns all abilities from chronologically earlier stages that should appear
+ * in the current stage's ability table (whether or not XP has been spent on them
+ * in the current stage yet):
+ * - Strictly chronological (never includes abilities first selected at later stages)
+ * - Enforces stage-specific category unlocks (Academic/Arcane unlock at Apprenticeship for Magi)
+ * - Excludes Parma Magica until Stage 7 (Post-Gauntlet)
+ */
+export function getPriorStageAbilities(
+	state: CharacterData,
+	derived: DerivedCharacterSummary,
+	stage: 'later-life' | 'apprenticeship' | 'post-gauntlet',
+	refs: ReferenceLookup,
+	virtuePoolSpec?: VirtueBonusPoolSpec,
+): DerivedAbility[] {
+	const creation = state.creation;
+	if (!creation) {
+		return [];
+	}
+
+	const virtueEffects = analyzeCreationVirtues(state, derived);
+	const priorKeys = new Set<string>();
+
+	const addMapKeys = (
+		target: Set<string>,
+		map: Record<string, number> | undefined,
+	) => {
+		if (!map) return;
+		for (const [ref, xp] of Object.entries(map)) {
+			if (xp > 0) {
+				target.add(normalizeAbilityKeyForLookup(ref, refs));
+			}
+		}
+	};
+
+	const addNativeLanguage = (target: Set<string>) => {
+		if (creation.nativeLanguageRef?.trim()) {
+			target.add(normalizeAbilityKeyForLookup(creation.nativeLanguageRef, refs));
+		}
+	};
+
+	if (stage === 'later-life') {
+		addNativeLanguage(priorKeys);
+		addMapKeys(priorKeys, creation.allocations.childhood);
+		if (virtuePoolSpec) {
+			addMapKeys(priorKeys, creation.allocations.laterLife);
+		}
+	} else if (stage === 'apprenticeship') {
+		addNativeLanguage(priorKeys);
+		addMapKeys(priorKeys, creation.allocations.childhood);
+		addMapKeys(priorKeys, creation.allocations.laterLife);
+		for (const poolMap of Object.values(creation.allocations.virtuePools)) {
+			addMapKeys(priorKeys, poolMap);
+		}
+	} else {
+		// post-gauntlet
+		addNativeLanguage(priorKeys);
+		addMapKeys(priorKeys, creation.allocations.childhood);
+		addMapKeys(priorKeys, creation.allocations.laterLife);
+		for (const poolMap of Object.values(creation.allocations.virtuePools)) {
+			addMapKeys(priorKeys, poolMap);
+		}
+		addMapKeys(priorKeys, creation.allocations.apprenticeshipAbilities);
+		if (state.characterType === 'Magus') {
+			priorKeys.add(normalizeAbilityKeyForLookup('Parma Magica', refs));
+		}
+	}
+
+	const allowedCats =
+		stage === 'later-life'
+			? virtueEffects.unlockedCategories
+			: virtueEffects.apprenticeshipUnlockedCategories;
+
+	return derived.abilities.filter((ab) => {
+		const key = normalizeAbilityKeyForLookup(ab.ref, refs);
+		if (!priorKeys.has(key)) {
+			return false;
+		}
+		if (
+			stage !== 'post-gauntlet' &&
+			normalizeName(ab.displayName) === 'parma magica'
+		) {
+			return false;
+		}
+		if (virtuePoolSpec) {
+			return isAbilityAllowedInPool(
+				ab.displayName,
+				ab.abilityType,
+				virtuePoolSpec.allowedCategories,
+				virtuePoolSpec.allowedAbilityNames,
+			);
+		}
+		const cat = normalizeCategory(ab.abilityType);
+		return allowedCats.has(cat);
+	});
+}
+
+/**
+ * Returns the character's prior-stage abilities that do not yet have XP allocated
+ * in the current stage/pool.
+ */
+export function getImprovableExistingAbilities(
+	state: CharacterData,
+	derived: DerivedCharacterSummary,
+	stage: 'later-life' | 'apprenticeship' | 'post-gauntlet',
+	refs: ReferenceLookup,
+	virtuePoolSpec?: VirtueBonusPoolSpec,
+): DerivedAbility[] {
+	const creation = state.creation;
+	if (!creation) {
+		return [];
+	}
+
+	const currentMap =
+		stage === 'later-life'
+			? virtuePoolSpec
+				? creation.allocations.virtuePools[virtuePoolSpec.id]
+				: creation.allocations.laterLife
+			: stage === 'apprenticeship'
+				? creation.allocations.apprenticeshipAbilities
+				: creation.allocations.postGauntletAbilities;
+
+	const currentKeys = new Set<string>();
+	if (currentMap) {
+		for (const [ref, xp] of Object.entries(currentMap)) {
+			if (xp > 0) {
+				currentKeys.add(normalizeAbilityKeyForLookup(ref, refs));
+			}
+		}
+	}
+
+	return getPriorStageAbilities(state, derived, stage, refs, virtuePoolSpec).filter(
+		(ab) => !currentKeys.has(normalizeAbilityKeyForLookup(ab.ref, refs)),
+	);
 }
 
 /**
@@ -686,18 +884,22 @@ export function computeCreationSummary(
 		return { spec, spent, remaining };
 	});
 
-	// Category unlock advisory for Later Life abilities
+	// Category unlock advisory for Later Life abilities (Magi do not gain Academic/Arcane until Apprenticeship)
 	for (const [ref, xp] of Object.entries(creation.allocations.laterLife)) {
 		if (xp <= 0) continue;
 		const abRef = refs.getAbility(ref);
 		if (!abRef) continue;
 		const cat = normalizeCategory(abRef.abilityType);
 		if (!virtueEffects.unlockedCategories.has(cat)) {
+			const magusHint =
+				isMagus && (cat === 'Academic' || cat === 'Arcane')
+					? ` Magi cannot access ${cat} Abilities until Apprenticeship unless unlocked by a pre-Apprenticeship Virtue.`
+					: ' Normally requires an unlocking Virtue or Social Status.';
 			addIssue(
 				'later-life',
 				`locked-cat-${normalizeName(abRef.name)}`,
 				'warning',
-				`${abRef.name} is an ${cat} Ability; normally requires an unlocking Virtue or Social Status.`,
+				`${abRef.name} is ${indefiniteArticle(cat)} ${cat} Ability.${magusHint}`,
 			);
 		}
 	}
@@ -764,6 +966,81 @@ export function computeCreationSummary(
 			'spell-levels-overspent',
 			'warning',
 			`Starting spell levels overspent by ${Math.abs(spellLevelsRemaining)} (${spellLevelsSpent} / ${spellLevelsTotalBudget}).`,
+		);
+	}
+
+	// Category unlock advisory for Apprenticeship & Post-Gauntlet abilities
+	if (isMagus) {
+		for (const [ref, xp] of Object.entries(
+			creation.allocations.apprenticeshipAbilities,
+		)) {
+			if (xp <= 0) continue;
+			const abRef = refs.getAbility(ref);
+			if (!abRef) continue;
+			const cat = normalizeCategory(abRef.abilityType);
+			if (!virtueEffects.apprenticeshipUnlockedCategories.has(cat)) {
+				addIssue(
+					'apprenticeship',
+					`locked-app-cat-${normalizeName(abRef.name)}`,
+					'warning',
+					`${abRef.name} is ${indefiniteArticle(cat)} ${cat} Ability; normally requires an unlocking Virtue or Social Status.`,
+				);
+			}
+		}
+
+		for (const [ref, xp] of Object.entries(
+			creation.allocations.postGauntletAbilities,
+		)) {
+			if (xp <= 0) continue;
+			const abRef = refs.getAbility(ref);
+			if (!abRef) continue;
+			const cat = normalizeCategory(abRef.abilityType);
+			if (!virtueEffects.apprenticeshipUnlockedCategories.has(cat)) {
+				addIssue(
+					'post-gauntlet',
+					`locked-post-cat-${normalizeName(abRef.name)}`,
+					'warning',
+					`${abRef.name} is ${indefiniteArticle(cat)} ${cat} Ability; normally requires an unlocking Virtue or Social Status.`,
+				);
+			}
+		}
+	}
+
+	// Parma Magica cannot be raised above Score 1 before completing Apprenticeship
+	const hasParmaAllocation = (map: Record<string, number> | undefined): boolean => {
+		if (!map) return false;
+		for (const [ref, xp] of Object.entries(map)) {
+			if (xp <= 0) continue;
+			const abRef = refs.getAbility(ref);
+			const name = normalizeName(abRef?.name ?? ref);
+			if (name === 'parma magica') {
+				return true;
+			}
+		}
+		return false;
+	};
+
+	const parmaPreGauntletStages: CreationStageId[] = [];
+	if (hasParmaAllocation(creation.allocations.childhood)) {
+		parmaPreGauntletStages.push('early-childhood');
+	}
+	if (
+		hasParmaAllocation(creation.allocations.laterLife) ||
+		Object.values(creation.allocations.virtuePools).some((pool) =>
+			hasParmaAllocation(pool),
+		)
+	) {
+		parmaPreGauntletStages.push('later-life');
+	}
+	if (isMagus && hasParmaAllocation(creation.allocations.apprenticeshipAbilities)) {
+		parmaPreGauntletStages.push('apprenticeship');
+	}
+	for (const stageId of parmaPreGauntletStages) {
+		addIssue(
+			stageId,
+			`parma-before-gauntlet-${stageId}`,
+			'warning',
+			'Parma Magica cannot exceed Score 1 before completing Apprenticeship (raise it in Stage 7 Post-Gauntlet instead).',
 		);
 	}
 

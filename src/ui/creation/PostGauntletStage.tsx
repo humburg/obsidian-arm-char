@@ -4,6 +4,10 @@ import {
 	rollSimpleDie,
 	rollStressDieNoBotch,
 } from '../../domain/character/creation-aging';
+import {
+	getPriorStageAbilities,
+	isAbilityEligibleForStage,
+} from '../../domain/character/creation-rules';
 import type {
 	CreationAgingConfig,
 	CreationAgingYearEntry,
@@ -20,6 +24,7 @@ import type {
 } from '../../domain/character/types';
 import type { Art, CharacteristicKey } from '../../domain/shared/types';
 import { wikilinkDisplayLabel } from '../../vault/wikilink';
+import { usePluginContext } from '../context/plugin-context';
 import { AbilityAllocatorTable } from './AbilityAllocatorTable';
 import { ArtsAllocatorGrid } from './ArtsAllocatorGrid';
 import { CreationBudgetBanner, type BudgetMetricPill } from './CreationBudgetBanner';
@@ -48,6 +53,7 @@ export function PostGauntletStage({
 	sourcePath,
 	onUpdate,
 }: PostGauntletStageProps): JSX.Element {
+	const { referenceIndex } = usePluginContext();
 	const pg = summary.postGauntlet;
 	const hasPostXp = state.characterType === 'Magus' && pg.years > 0;
 	const [subTab, setSubTab] = useState<PostSubTab>(
@@ -645,7 +651,19 @@ export function PostGauntletStage({
 					derived={derived}
 					sourcePath={sourcePath}
 					age={state.age}
-					showExistingChips={true}
+					priorAbilities={getPriorStageAbilities(
+						state,
+						derived,
+						'post-gauntlet',
+						referenceIndex,
+					)}
+					abilityFilter={(ab) =>
+						isAbilityEligibleForStage(
+							ab,
+							'post-gauntlet',
+							summary.virtueEffects,
+						)
+					}
 					onChangeAllocation={setPostAbilityXp}
 					onUpdateSpecialty={updateSpecialty}
 				/>

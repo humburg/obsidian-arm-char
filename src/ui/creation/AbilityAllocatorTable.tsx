@@ -8,6 +8,7 @@ import type {
 	DerivedAbility,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
+import type { AbilityRef } from '../../vault/reference-types';
 import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
@@ -23,15 +24,26 @@ export interface AbilityAllocatorTableProps {
 	sourcePath: string;
 	age: number;
 	quickAddNames?: readonly string[];
-	showExistingChips?: boolean;
+	/** Abilities from chronologically earlier stages shown directly in this stage's table. */
+	priorAbilities?: readonly DerivedAbility[];
+	/** Optional stage filter restricting which vault Abilities appear in the Add ability modal. */
+	abilityFilter?: (ability: AbilityRef) => boolean;
 	addButtonLabel?: string;
 	onChangeAllocation: (ref: string, nextXp: number) => void;
 	onUpdateSpecialty: (ref: string, specialty: string | undefined) => void;
 }
 
+interface AllocatorRow {
+	key: string;
+	ref: string;
+	stageXp: number;
+	isFromPriorStage: boolean;
+}
+
 /**
- * Reusable stage-scoped Ability XP allocator table with live prior-XP awareness,
- * Affinity-aware "Next score" quick buttons, speciality suggestions, and age-cap badges.
+ * Reusable stage-scoped Ability XP allocator table displaying all eligible abilities
+ * from previous stages alongside any new abilities selected in the current stage,
+ * with Affinity-aware "Next score" buttons, speciality suggestions, and age-cap badges.
  */
 export function AbilityAllocatorTable({
 	title,
@@ -42,7 +54,8 @@ export function AbilityAllocatorTable({
 	sourcePath,
 	age,
 	quickAddNames = [],
-	showExistingChips = false,
+	priorAbilities = [],
+	abilityFilter,
 	addButtonLabel = '+ Add ability',
 	onChangeAllocation,
 	onUpdateSpecialty,
@@ -65,9 +78,44 @@ export function AbilityAllocatorTable({
 	const allocatedEntries = Object.entries(allocations).filter(
 		([, xp]) => typeof xp === 'number' && xp > 0,
 	);
-	const allocatedKeys = new Set(
-		allocatedEntries.map(([ref]) => normalizeKey(ref)),
-	);
+	const allocatedByKey = new Map<string, { ref: string; xp: number }>();
+	for (const [ref, xp] of allocatedEntries) {
+		const key = normalizeKey(ref);
+		const prev = allocatedByKey.get(key);
+		if (prev) {
+			prev.xp += xp;
+		} else {
+			allocatedByKey.set(key, { ref, xp });
+		}
+	}
+
+	const rows: AllocatorRow[] = [];
+	const seenRowKeys = new Set<string>();
+
+	for (const ab of priorAbilities) {
+		const key = normalizeKey(ab.ref);
+		if (seenRowKeys.has(key)) continue;
+		seenRowKeys.add(key);
+		const alloc = allocatedByKey.get(key);
+		rows.push({
+			key,
+			ref: alloc?.ref ?? ab.ref,
+			stageXp: alloc?.xp ?? 0,
+			isFromPriorStage: true,
+		});
+	}
+
+	for (const [ref, xp] of allocatedEntries) {
+		const key = normalizeKey(ref);
+		if (seenRowKeys.has(key)) continue;
+		seenRowKeys.add(key);
+		rows.push({
+			key,
+			ref,
+			stageXp: xp,
+			isFromPriorStage: false,
+		});
+	}
 
 	const resolveQuickRef = (name: string): string => {
 		const found = referenceIndex.getAbility(name);
@@ -75,26 +123,27 @@ export function AbilityAllocatorTable({
 	};
 
 	const openAddAbility = () => {
-		new ReferencePickerModal(app, referenceIndex, 'ability', (item) => {
-			const existingEntry = allocatedEntries.find(
-				([ref]) => normalizeKey(ref) === normalizeKey(item.ref),
-			);
-			if (existingEntry) {
-				onChangeAllocation(existingEntry[0], existingEntry[1] + 5);
-			} else {
-				const derivedAb = derivedByKey.get(normalizeKey(item.ref));
-				const step = derivedAb
-					? additionalRawXpForNextScore(derivedAb.xp, 5, derivedAb.hasAffinity)
-					: 5;
-				const grant = remainingXp > 0 ? Math.min(step, remainingXp) : 5;
-				onChangeAllocation(item.ref, Math.max(1, grant));
-			}
-		}).open();
+		new ReferencePickerModal(
+			app,
+			referenceIndex,
+			'ability',
+			(item) => {
+				const key = normalizeKey(item.ref);
+				const existingAlloc = allocatedByKey.get(key);
+				if (existingAlloc) {
+					onChangeAllocation(existingAlloc.ref, existingAlloc.xp + 5);
+				} else {
+					const derivedAb = derivedByKey.get(key);
+					const step = derivedAb
+						? additionalRawXpForNextScore(derivedAb.xp, 5, derivedAb.hasAffinity)
+						: 5;
+					const grant = remainingXp > 0 ? Math.min(step, remainingXp) : 5;
+					onChangeAllocation(item.ref, Math.max(1, grant));
+				}
+			},
+			abilityFilter ? { abilityFilter } : undefined,
+		).open();
 	};
-
-	const existingUnallocated = showExistingChips
-		? derived.abilities.filter((ab) => !allocatedKeys.has(normalizeKey(ab.ref)))
-		: [];
 
 	return (
 		<section class="arm-card">
@@ -114,18 +163,17 @@ export function AbilityAllocatorTable({
 					<div class="arm-quick-chips">
 						{quickAddNames.map((name) => {
 							const ref = resolveQuickRef(name);
-							const alreadyAdded = allocatedKeys.has(normalizeKey(ref));
+							const key = normalizeKey(ref);
+							const alreadyAdded = allocatedByKey.has(key);
 							return (
 								<button
 									key={name}
 									type="button"
 									class={`arm-quick-chip ${alreadyAdded ? 'is-active' : ''}`}
 									onClick={() => {
-										const existing = allocatedEntries.find(
-											([r]) => normalizeKey(r) === normalizeKey(ref),
-										);
+										const existing = allocatedByKey.get(key);
 										if (existing) {
-											onChangeAllocation(existing[0], existing[1] + 5);
+											onChangeAllocation(existing.ref, existing.xp + 5);
 										} else {
 											onChangeAllocation(ref, 5);
 										}
@@ -139,36 +187,11 @@ export function AbilityAllocatorTable({
 				</div>
 			)}
 
-			{existingUnallocated.length > 0 && (
-				<div class="arm-field">
-					<span class="arm-label">Improve existing abilities</span>
-					<div class="arm-quick-chips">
-						{existingUnallocated.map((ab) => {
-							const nextCost = additionalRawXpForNextScore(
-								ab.xp,
-								5,
-								ab.hasAffinity,
-							);
-							return (
-								<button
-									key={`existing-${ab.index}`}
-									type="button"
-									class="arm-quick-chip"
-									title={`Current score ${ab.baseScore} (${ab.xp} XP). Click to invest ${nextCost} XP toward score ${ab.baseScore + 1}.`}
-									onClick={() => onChangeAllocation(ab.ref, nextCost)}
-								>
-									+ {ab.displayName} ({ab.baseScore})
-								</button>
-							);
-						})}
-					</div>
-				</div>
-			)}
-
-			{allocatedEntries.length === 0 ? (
+			{rows.length === 0 ? (
 				<p class="arm-empty-hint">
-					No XP spent in this pool yet. Use the quick-add chips or{' '}
-					<strong>{addButtonLabel}</strong> to allocate XP.
+					No abilities in this stage yet. Use{' '}
+					{quickAddNames.length > 0 ? 'the quick-add chips or ' : ''}
+					<strong>{addButtonLabel}</strong> to add an ability.
 				</p>
 			) : (
 				<div class="arm-table-wrap">
@@ -177,7 +200,10 @@ export function AbilityAllocatorTable({
 							<tr>
 								<th>Ability</th>
 								<th>Speciality</th>
-								<th class="arm-num-col" title="XP from other stages or free grants">
+								<th
+									class="arm-num-col"
+									title="XP from other stages or free grants"
+								>
 									Other XP
 								</th>
 								<th class="arm-num-col">Stage XP</th>
@@ -186,12 +212,12 @@ export function AbilityAllocatorTable({
 							</tr>
 						</thead>
 						<tbody>
-							{allocatedEntries.map(([ref, stageXp], idx) => {
-								const key = normalizeKey(ref);
-								const ab = derivedByKey.get(key);
-								const displayName = ab?.displayName ?? wikilinkDisplayLabel(ref);
-								const totalXp = ab?.xp ?? stageXp;
-								const otherXp = Math.max(0, totalXp - stageXp);
+							{rows.map((row, idx) => {
+								const ab = derivedByKey.get(row.key);
+								const displayName =
+									ab?.displayName ?? wikilinkDisplayLabel(row.ref);
+								const totalXp = ab?.xp ?? row.stageXp;
+								const otherXp = Math.max(0, totalXp - row.stageXp);
 								const hasAffinity = ab?.hasAffinity ?? false;
 								const baseScore = ab?.baseScore ?? 0;
 								const puissantBonus = ab?.puissantBonus ?? 0;
@@ -202,14 +228,14 @@ export function AbilityAllocatorTable({
 								);
 								const cap = maxCreationAbilityScore(age, hasAffinity);
 								const overCap = baseScore > cap;
-								const listId = `arm-create-spec-${idx}-${key.replace(/[^a-z0-9]/gi, '')}`;
+								const listId = `arm-create-spec-${idx}-${row.key.replace(/[^a-z0-9]/gi, '')}`;
 
 								return (
-									<tr key={ref}>
+									<tr key={row.key}>
 										<td>
 											<div class="arm-ability-cell">
 												<VaultLink
-													linkRef={ref}
+													linkRef={row.ref}
 													sourcePath={sourcePath}
 													displayLabel={displayName}
 												/>
@@ -250,7 +276,7 @@ export function AbilityAllocatorTable({
 												placeholder="Speciality"
 												onInput={(e) =>
 													onUpdateSpecialty(
-														ref,
+														row.ref,
 														(e.target as HTMLInputElement).value || undefined,
 													)
 												}
@@ -271,9 +297,13 @@ export function AbilityAllocatorTable({
 												<button
 													type="button"
 													class="arm-icon-btn"
+													disabled={row.stageXp <= 0}
 													aria-label={`Remove 5 XP from ${displayName}`}
 													onClick={() =>
-														onChangeAllocation(ref, Math.max(0, stageXp - 5))
+														onChangeAllocation(
+															row.ref,
+															Math.max(0, row.stageXp - 5),
+														)
 													}
 												>
 													−5
@@ -283,10 +313,10 @@ export function AbilityAllocatorTable({
 													min={0}
 													class="arm-num-input"
 													aria-label={`${displayName} stage XP`}
-													value={stageXp}
+													value={row.stageXp}
 													onInput={(e) =>
 														onChangeAllocation(
-															ref,
+															row.ref,
 															Math.max(
 																0,
 																Math.trunc(
@@ -301,7 +331,9 @@ export function AbilityAllocatorTable({
 													type="button"
 													class="arm-icon-btn"
 													aria-label={`Add 5 XP to ${displayName}`}
-													onClick={() => onChangeAllocation(ref, stageXp + 5)}
+													onClick={() =>
+														onChangeAllocation(row.ref, row.stageXp + 5)
+													}
 												>
 													+5
 												</button>
@@ -310,7 +342,7 @@ export function AbilityAllocatorTable({
 													class="arm-next-score-btn"
 													title={`Spend ${nextStepXp} XP to reach base score ${baseScore + 1}`}
 													onClick={() =>
-														onChangeAllocation(ref, stageXp + nextStepXp)
+														onChangeAllocation(row.ref, row.stageXp + nextStepXp)
 													}
 												>
 													Next (+{nextStepXp})
@@ -336,14 +368,25 @@ export function AbilityAllocatorTable({
 											)}
 										</td>
 										<td class="arm-action-col">
-											<button
-												type="button"
-												class="arm-icon-btn arm-remove-btn"
-												aria-label={`Remove ${displayName} from this stage`}
-												onClick={() => onChangeAllocation(ref, 0)}
-											>
-												×
-											</button>
+											{row.stageXp > 0 && (
+												<button
+													type="button"
+													class="arm-icon-btn arm-remove-btn"
+													title={
+														row.isFromPriorStage
+															? `Reset stage XP for ${displayName} to 0`
+															: `Remove ${displayName} from this stage`
+													}
+													aria-label={
+														row.isFromPriorStage
+															? `Reset stage XP for ${displayName}`
+															: `Remove ${displayName} from this stage`
+													}
+													onClick={() => onChangeAllocation(row.ref, 0)}
+												>
+													×
+												</button>
+											)}
 										</td>
 									</tr>
 								);

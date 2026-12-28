@@ -116,6 +116,11 @@ const PICKER_PLACEHOLDERS: Record<PickerKind, string> = {
 	weapon: 'Select a weapon or type a custom name...',
 };
 
+export interface ReferencePickerOptions {
+	/** Optional filter restricting which Ability notes are displayed in the picker. */
+	abilityFilter?: (ability: AbilityRef) => boolean;
+}
+
 /**
  * Native Obsidian fuzzy-search picker for adding vault reference notes (with custom entry fallback).
  */
@@ -128,15 +133,21 @@ export class ReferencePickerModal extends FuzzySuggestModal<ReferencePickerItem>
 		referenceIndex: ReferenceIndex,
 		kind: PickerKind,
 		onSelect: (item: ReferencePickerItem) => void,
+		options?: ReferencePickerOptions,
 	) {
 		super(app);
 		this.onSelect = onSelect;
 		this.setPlaceholder(PICKER_PLACEHOLDERS[kind]);
 
 		switch (kind) {
-			case 'ability':
-				this.items = referenceIndex.listAbilities().map(formatAbilityOption);
+			case 'ability': {
+				const abilities = referenceIndex.listAbilities();
+				const filtered = options?.abilityFilter
+					? abilities.filter(options.abilityFilter)
+					: abilities;
+				this.items = filtered.map(formatAbilityOption);
 				break;
+			}
 			case 'virtue':
 				this.items = referenceIndex.listVirtues().map(formatVirtueFlawOption);
 				break;

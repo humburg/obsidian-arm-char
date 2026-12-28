@@ -14,6 +14,9 @@ import {
 	characteristicPointCost,
 	characteristicStepCost,
 	computeCreationSummary,
+	getImprovableExistingAbilities,
+	getPriorStageAbilities,
+	isAbilityEligibleForStage,
 	maxCreationAbilityScore,
 	minRawXpForScore,
 } from '../../src/domain/character/creation-rules';
@@ -520,6 +523,147 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		expect(pickerIssues.some((i) => i.kind === 'incompatible')).toBe(true);
 	});
 
+	it('gates Magus Academic/Arcane access until Apprenticeship and keeps improvable existing abilities strictly chronological', () => {
+		let magus = createDefaultCharacter({
+			name: 'Valerius',
+			characterType: 'Magus',
+			house: 'Bonisagus',
+		});
+		magus.age = 30;
+		magus.creation = createInitialCreationState('Magus', 'Bonisagus');
+		magus = applyMagusStarterVirtues(magus, STANDARD_REFS);
+
+		const c = magus.creation!;
+		// Stage 4 (Childhood): Awareness (General)
+		c.allocations.childhood['[[Awareness|Awareness]]'] = 15;
+		// Stage 5 (Later Life): Athletics (General) + illegal Latin (Academic) & Magic Theory (Arcane) without Educated/Arcane Lore
+		c.allocations.laterLife['[[Athletics|Athletics]]'] = 15;
+		c.allocations.laterLife['[[Latin|Latin]]'] = 15;
+		c.allocations.laterLife['[[Magic-Theory|Magic Theory]]'] = 15;
+		// Stage 6 (Apprenticeship): Artes Liberales (Academic - valid!) + Single Weapon (Martial - locked!)
+		c.allocations.apprenticeshipAbilities['[[Artes-Liberales|Artes Liberales]]'] = 5;
+		c.allocations.apprenticeshipAbilities['[[Single-Weapon|Single Weapon]]'] = 5;
+		// Stage 7 (Post-Gauntlet): Intrigue (General - first learned in Stage 7!)
+		c.allocations.postGauntletAbilities['[[Intrigue]]'] = 5;
+
+		magus = syncCharacterFromCreation(magus, STANDARD_REFS);
+		const derived = computeCharacterDerived(magus, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const summary = computeCreationSummary(magus, derived, STANDARD_REFS);
+
+		// Stage 5 flags Academic (Latin) and Arcane (Magic Theory) before Apprenticeship
+		expect(
+			summary.issuesByStage['later-life'].some(
+				(i) => i.code === 'locked-cat-latin',
+			),
+		).toBe(true);
+		expect(
+			summary.issuesByStage['later-life'].some(
+				(i) => i.code === 'locked-cat-magic theory',
+			),
+		).toBe(true);
+
+		// Stage 6 allows Academic (Artes Liberales) but flags Martial (Single Weapon)
+		expect(
+			summary.issuesByStage.apprenticeship.some(
+				(i) => i.code === 'locked-app-cat-artes liberales',
+			),
+		).toBe(false);
+		expect(
+			summary.issuesByStage.apprenticeship.some(
+				(i) => i.code === 'locked-app-cat-single weapon',
+			),
+		).toBe(true);
+
+		// Chronological improvable existing abilities per stage:
+		// Stage 5 (Later Life): ONLY Childhood's Awareness (not Athletics already in Later Life, not Stage 6/7 abilities, not Parma Magica!)
+		const laterLifePrior = getPriorStageAbilities(
+			magus,
+			derived,
+			'later-life',
+			STANDARD_REFS,
+		).map((a) => a.displayName);
+		expect(laterLifePrior).toEqual(['Awareness']);
+
+		const laterLifeImprovable = getImprovableExistingAbilities(
+			magus,
+			derived,
+			'later-life',
+			STANDARD_REFS,
+		).map((a) => a.displayName);
+		expect(laterLifeImprovable).toEqual(['Awareness']);
+
+		// Stage 6 (Apprenticeship): Childhood + Later Life abilities (Awareness, Athletics, Latin, Magic Theory) — NOT Stage 7 Intrigue and NOT Parma Magica!
+		const appImprovable = getImprovableExistingAbilities(
+			magus,
+			derived,
+			'apprenticeship',
+			STANDARD_REFS,
+		).map((a) => a.displayName);
+		expect(appImprovable).toEqual([
+			'Awareness',
+			'Athletics',
+			'Latin',
+			'Magic Theory',
+		]);
+
+		// Stage 7 (Post-Gauntlet): Includes Parma Magica & earlier stages (excluding Single Weapon which is Martial/locked, and excluding Intrigue already in Post-Gauntlet)
+		const postImprovable = getImprovableExistingAbilities(
+			magus,
+			derived,
+			'post-gauntlet',
+			STANDARD_REFS,
+		).map((a) => a.displayName);
+		expect(postImprovable).toContain('Parma Magica');
+		expect(postImprovable).toContain('Artes Liberales');
+		expect(postImprovable).toContain('Awareness');
+		expect(postImprovable).not.toContain('Intrigue');
+		expect(postImprovable).not.toContain('Single Weapon');
+
+		// Add Ability modal eligibility filter per stage:
+		const allAbilities = STANDARD_REFS.listAbilities();
+		const eligibleNames = (
+			stage:
+				| 'early-childhood'
+				| 'later-life'
+				| 'apprenticeship'
+				| 'post-gauntlet',
+		) =>
+			allAbilities
+				.filter((ab) =>
+					isAbilityEligibleForStage(ab, stage, summary.virtueEffects),
+				)
+				.map((ab) => ab.name);
+
+		// Stage 4: Only Early Childhood abilities
+		expect(eligibleNames('early-childhood')).toEqual([
+			'Awareness',
+			'Athletics',
+			'Living Language',
+		]);
+		// Stage 5 (Magus without Educated/Arcane Lore): General only (no Latin, no Magic Theory, no Parma, no Martial)
+		expect(eligibleNames('later-life')).toEqual([
+			'Awareness',
+			'Athletics',
+			'Living Language',
+			'Intrigue',
+		]);
+		// Stage 6 (Apprenticeship): General + Academic + Arcane, excluding Parma Magica and Martial
+		expect(eligibleNames('apprenticeship')).toEqual([
+			'Awareness',
+			'Athletics',
+			'Living Language',
+			'Latin',
+			'Artes Liberales',
+			'Magic Theory',
+			'Intrigue',
+		]);
+		// Stage 7 (Post-Gauntlet): Same as Apprenticeship + Parma Magica
+		expect(eligibleNames('post-gauntlet')).toContain('Parma Magica');
+		expect(eligibleNames('post-gauntlet')).not.toContain('Single Weapon');
+	});
+
 	it('applies Improved Characteristics, Wealthy, Educated, Skilled Parens, and syncs stage XP cleanly', () => {
 		let magus = createDefaultCharacter({
 			name: 'Ignatius',
@@ -610,6 +754,47 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		const parma = derived.abilities.find((a) => a.displayName === 'Parma Magica');
 		expect(parma?.xp).toBe(5);
 		expect(parma?.baseScore).toBe(1);
+		expect(
+			summary.issues.some((i) => i.code.startsWith('parma-before-gauntlet')),
+		).toBe(false);
+
+		// Spending Apprenticeship XP on Parma Magica triggers a pre-Gauntlet warning
+		magus.creation!.allocations.apprenticeshipAbilities['[[Parma-Magica|Parma Magica]]'] = 10;
+		magus = syncCharacterFromCreation(magus, STANDARD_REFS);
+		const parmaWarnDerived = computeCharacterDerived(magus, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const parmaWarnSummary = computeCreationSummary(
+			magus,
+			parmaWarnDerived,
+			STANDARD_REFS,
+		);
+		expect(
+			parmaWarnSummary.issues.some(
+				(i) => i.code === 'parma-before-gauntlet-apprenticeship',
+			),
+		).toBe(true);
+
+		// Moving that XP to Post-Gauntlet (Stage 7) on an older Magus is legal
+		delete magus.creation!.allocations.apprenticeshipAbilities[
+			'[[Parma-Magica|Parma Magica]]'
+		];
+		magus.age = 30;
+		magus.creation!.allocations.postGauntletAbilities[
+			'[[Parma-Magica|Parma Magica]]'
+		] = 10;
+		magus = syncCharacterFromCreation(magus, STANDARD_REFS);
+		const postDerived = computeCharacterDerived(magus, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const postSummary = computeCreationSummary(magus, postDerived, STANDARD_REFS);
+		expect(
+			postSummary.issues.some((i) => i.code.startsWith('parma-before-gauntlet')),
+		).toBe(false);
+		expect(
+			postDerived.abilities.find((a) => a.displayName === 'Parma Magica')
+				?.baseScore,
+		).toBe(2);
 
 		// Spell cap check flags Ball of Abysmal Flame (35 > 32)
 		expect(summary.apprenticeship.spellCapChecks[0]?.exceedsCap).toBe(false);
