@@ -66,6 +66,7 @@ If no GitHub release is published yet, or if you want the latest development bui
 Open **Settings → Ars Magica Character Sheet** (under **Community plugins**) to configure how the plugin interacts with your vault:
 
 - **Reference notes folder**: Optional path to the vault folder containing your Ars Magica reference notes (such as abilities, virtues, flaws, spells, guidelines, armor, and weapons). Leave this blank to discover reference notes anywhere in your vault using their frontmatter category.
+- **Designed spells folder**: Optional override folder where newly designed spell notes are saved by default (for example, `Homebrew/Spells` to keep custom spells separate from downloaded compendium notes). Leave this blank to save into your reference notes `spells` subfolder. Notes in this folder are automatically indexed as spells.
 - **Compendium notes**: Select **Download compendium** to download the latest Ars Magica compendium release into your vault.
 - **Automatically open sheet view**: When enabled (default), notes with an `arm_sheet` frontmatter property open directly in the interactive sheet view.
 - **Default sheet mode**: Choose whether sheets open in **Edit mode** (default) or **Play mode**.
@@ -98,7 +99,23 @@ The character sheet uses a persistent header (name, type, House, Covenant, Labor
 - **Character**: Characteristics (with optional descriptions and aging points), Abilities (scores computed from the 5× XP pyramid with specialty suggestions), Virtues & flaws (with point totals and automatic **Affinity** and **Puissant** bonuses), Decrepitude & warping, and optional Identity & background details.
 - **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.
 - **Magic** *(Magus only)*: Magic resistance breakdown, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
-- **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire displaying Arts & Level, R/D/T, Requisites, Mastery score & abilities, and live Casting Totals (including a transient session **Aura** control shared with the **Magic** tab).
+- **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire organized by Form and Technique, displaying per-TeFo casting and spontaneous totals, **Guidelines** previews, a **Spont** spontaneous spell designer, spell cards (Arts & Level, R/D/T, Requisites, Mastery score & abilities, live Casting Totals), and a transient session **Aura** control shared with the **Magic** tab.
+
+#### Designing and adding spells
+
+1. **Adding existing and General spells**: In **Edit mode** on the **Spells** tab, select **+ Add spell**. The modal opens with **Technique** and **Form** filters pre-filled from the **Spells** tab's active filters.
+   - Fixed-level spells are added immediately on selection.
+   - **General** guideline spells (marked `Gen`, such as *Aegis of the Hearth* or *Demon's Eternal Oblivion*) open a **Set spell level** step where you enter your desired level, toggle **Include R/D/T magnitudes** (uncheck for guidelines that already bake in their R/D/T), and review non-blocking level warnings before adding. You can also adjust a General spell's level later on its card in **Edit mode**.
+   - Any spell above Level 50 is automatically tagged as a **Ritual** (including Artes Liberales and Philosophiae in its Casting Total).
+2. **Designing a new formulaic or ritual spell**: Inside the **Add spell** modal, select **+ Design new spell** (any search text is carried over as the initial **Spell name**, and active Technique/Form filters set the initial Arts).
+   - Select **Technique** and **Form** to browse and apply a matching vault **Guideline** (or enter a **Base level** manually).
+   - Configure **Range**, **Duration** (including Ritual-only **Year**), **Target** (including Ritual-only **Boundary** and Intellego-only sensory targets), **Additional magnitudes**, optional **Requisites**, and **Description**.
+   - Toggle **Ritual** manually for effects such as permanent Momentary Creo spells. **Year** duration, **Boundary** target, Ritual guidelines, and spells above Level 50 automatically mark the spell as a **Ritual**, and any Ritual below Level 20 is automatically raised to **Level 20**.
+   - Check the live **Final spell level**, **Casting total**, and **Basic lab total** (with estimated seasons to invent) in the summary.
+   - Confirm or adjust **Save note to folder** (pre-filled from **Settings → Ars Magica Character Sheet → Designed spells folder**, or `<Reference notes folder>/spells` if blank), then select **Create & add spell**. The plugin creates a compendium-compatible Markdown spell note in your vault and immediately adds it to the character's grimoire.
+3. **Designing a spontaneous spell**: On the **Spells** tab (in either **Play mode** or **Edit mode**), select **Spont** on any Technique/Form section (uncheck **Hide empty** to view all 50 combinations).
+   - Pick a **Guideline** or enter a **Base level**, choose spontaneous-legal **Range**, **Duration**, **Target**, and **Additional magnitudes**, and optionally expand **Casting options** (Standard / Fast cast / Ceremonial mode, Words & Gestures, Raw Vis, Requisites, Penetration, and character Virtues/Flaws).
+   - Review the live **No fatigue** and **With fatigue** casting feasibility, required stress die, and botch dice.
 
 #### Play mode vs. edit mode
 
