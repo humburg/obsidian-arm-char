@@ -3,10 +3,12 @@ import {
 	formatHalvingFraction,
 	formatSigned,
 } from '../../domain/character/rules';
+import { formatMagnitudeBreakdown } from '../../domain/character/spell-design';
 import type {
 	SpontaneousCastingContext,
 	SpontaneousSpellDesign,
 } from '../../domain/character/spontaneous';
+import { ValidationIssuesList } from './ValidationIssuesList';
 
 export interface SpontaneousResultsPanelProps {
 	context: SpontaneousCastingContext;
@@ -42,35 +44,7 @@ export function SpontaneousResultsPanel({
 }: SpontaneousResultsPanelProps): JSX.Element {
 	const traits = context.castingTraits;
 
-	const hasCustomBase =
-		design.baseRange.name !== 'Personal' ||
-		design.baseDuration.name !== 'Momentary' ||
-		design.baseTarget.name !== 'Individual';
-
-	const breakdownParts: string[] = [
-		hasCustomBase
-			? `Base ${design.baseLevel} (${design.baseRange.name}/${design.baseDuration.name}/${design.baseTarget.name})`
-			: `Base ${design.baseLevel}`,
-	];
-	if (design.rangeDeltaMag !== 0) {
-		breakdownParts.push(
-			`${formatSigned(design.rangeDeltaMag)} ${design.range.name}`,
-		);
-	}
-	if (design.durationDeltaMag !== 0) {
-		breakdownParts.push(
-			`${formatSigned(design.durationDeltaMag)} ${design.duration.name}`,
-		);
-	}
-	if (design.targetDeltaMag !== 0) {
-		breakdownParts.push(
-			`${formatSigned(design.targetDeltaMag)} ${design.target.name}`,
-		);
-	}
-	if (design.additionalMagnitudes !== 0) {
-		breakdownParts.push(`${formatSigned(design.additionalMagnitudes)} add.`);
-	}
-	const magBreakdown = `${breakdownParts.join(' · ')} (${formatSigned(design.totalMagnitudes)} mag, Mag ${design.finalMagnitude})`;
+	const magBreakdown = formatMagnitudeBreakdown(design);
 
 	const castingScoreParts: string[] = [
 		`${context.technique.slice(0, 2)} ${design.effectiveTechniqueScore}`,
@@ -126,9 +100,6 @@ export function SpontaneousResultsPanel({
 	const diedneNfFormulaTitle = `(${design.castingScore} + stress die) ÷ ${design.diedneNoFatigueDivisor}${
 		design.castingTotalBonus > 0 ? ` + ${design.castingTotalBonus}` : ''
 	} ≥ ${design.targetCastingTotal}`;
-
-	const errors = design.issues.filter((i) => i.severity === 'error');
-	const warnings = design.issues.filter((i) => i.severity === 'warning');
 
 	return (
 		<section
@@ -209,21 +180,7 @@ export function SpontaneousResultsPanel({
 				)}
 			</div>
 
-			{errors.length > 0 && (
-				<ul class="arm-spont-issues arm-spont-issues-error">
-					{errors.map((issue) => (
-						<li key={issue.code}>{issue.message}</li>
-					))}
-				</ul>
-			)}
-
-			{warnings.length > 0 && (
-				<ul class="arm-spont-issues arm-spont-issues-warn">
-					{warnings.map((issue) => (
-						<li key={issue.code}>{issue.message}</li>
-					))}
-				</ul>
-			)}
+			<ValidationIssuesList issues={design.issues} />
 
 			{!design.hasBlockingIssue && (
 				<div class="arm-spont-feasibility-grid">

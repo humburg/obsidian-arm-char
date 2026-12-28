@@ -1,9 +1,6 @@
 import { App, Modal, TFile } from 'obsidian';
 import { h, render } from 'preact';
-import {
-	parseGuidelineEntries,
-	type ParsedGuidelineDocument,
-} from '../../domain/character/spontaneous';
+import type { ParsedGuidelineDocument } from '../../domain/character/spontaneous';
 import type { DerivedCharacterSummary } from '../../domain/character/types';
 import type {
 	Form,
@@ -12,6 +9,7 @@ import type {
 	Technique,
 } from '../../domain/shared/types';
 import { openNoteLink } from '../../vault/link-actions';
+import { loadParsedGuidelineDoc } from '../../vault/spell-note-actions';
 import { formatWikilink } from '../../vault/wikilink';
 import { SpontaneousSpellDesigner } from './SpontaneousSpellDesigner';
 
@@ -80,13 +78,7 @@ export class SpontaneousSpellModal extends Modal {
 	}
 
 	private async loadGuidelines(file: TFile): Promise<void> {
-		let parsed: ParsedGuidelineDocument | null = null;
-		try {
-			const rawContent = await this.app.vault.cachedRead(file);
-			parsed = parseGuidelineEntries(rawContent);
-		} catch {
-			parsed = null;
-		}
+		const parsed = await loadParsedGuidelineDoc(this.app, file);
 
 		if (this.isClosed) {
 			return;

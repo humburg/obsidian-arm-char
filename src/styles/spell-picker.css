@@ -19,6 +19,13 @@
 	flex-wrap: wrap;
 }
 
+.arm-spell-picker-header-title {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
 .arm-spell-picker-controls {
 	display: flex;
 	flex-wrap: wrap;
@@ -159,4 +166,32 @@
 	gap: var(--size-4-2, 8px);
 	padding-top: var(--size-4-2, 8px);
 	border-top: 1px solid var(--background-modifier-border);
+}
+
+/* Formulaic Spell Designer inside Add Spell Modal */
+.arm-formulaic-identity-row {
+	display: grid;
+	grid-template-columns: minmax(200px, 2fr) repeat(2, minmax(120px, 1fr));
+	gap: var(--size-4-2, 8px);
+	align-items: end;
+}
+
+.arm-formulaic-options-bar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
+.arm-formulaic-details-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--size-4-2, 8px);
+}
+
+@media (max-width: 560px) {
+	.arm-formulaic-identity-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
 }

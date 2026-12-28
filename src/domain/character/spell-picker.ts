@@ -2,7 +2,7 @@ import type { SpellRef } from '../../vault/reference-types';
 import { formatWikilink } from '../../vault/wikilink';
 import { FORMS, TECHNIQUES, type Form, type Technique } from '../shared/types';
 import { formatSigned } from './rules';
-import { addMagnitudes } from './spontaneous';
+import { addMagnitudes } from './spell-design';
 
 export interface SpellPickerFilters {
 	query: string;

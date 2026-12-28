@@ -1,3 +1,4 @@
+import type { App } from 'obsidian';
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { formatSigned } from '../../domain/character/rules';
@@ -15,26 +16,42 @@ import {
 	type SpellScorerFactory,
 } from '../../domain/character/spell-picker';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
+import type { ReferenceIndex } from '../../vault/reference-index';
 import type { SpellRef } from '../../vault/reference-types';
+import {
+	FormulaicSpellDesigner,
+	type SpellPickerDesignContext,
+} from './FormulaicSpellDesigner';
 
 export interface SpellPickerViewProps {
+	app?: App;
+	referenceIndex?: ReferenceIndex;
 	spells: readonly SpellRef[];
 	initialTechnique?: string;
 	initialForm?: string;
+	designContext?: SpellPickerDesignContext;
 	createScorer?: SpellScorerFactory;
+	onDesignModeChange?: (isDesigning: boolean) => void;
+	onCloseModal?: () => void;
 	onSelect: (selection: SpellPickerSelection) => void;
 }
 
 /**
  * Interactive Preact body for the Add spell modal with fuzzy search,
- * Technique/Form filters matching the Spells tab toolbar, and a level
- * configuration step for General guideline spells.
+ * Technique/Form filters matching the Spells tab toolbar, a level
+ * configuration step for General guideline spells, and an integrated
+ * formulaic/ritual spell designer.
  */
 export function SpellPickerView({
+	app,
+	referenceIndex,
 	spells,
 	initialTechnique = '',
 	initialForm = '',
+	designContext,
 	createScorer,
+	onDesignModeChange,
+	onCloseModal,
 	onSelect,
 }: SpellPickerViewProps): JSX.Element {
 	const [query, setQuery] = useState('');
@@ -47,6 +64,7 @@ export function SpellPickerView({
 	const [activeIndex, setActiveIndex] = useState(0);
 	const [pendingGeneralOption, setPendingGeneralOption] =
 		useState<SpellPickerOption | null>(null);
+	const [isDesigningNew, setIsDesigningNew] = useState(false);
 	const [levelInput, setLevelInput] = useState('5');
 	const [includeRdtMagnitudes, setIncludeRdtMagnitudes] = useState(true);
 
@@ -54,14 +72,23 @@ export function SpellPickerView({
 	const levelInputRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 
+	const canDesignNew = Boolean(app && referenceIndex && designContext);
+
 	useEffect(() => {
+		onDesignModeChange?.(isDesigningNew);
+	}, [isDesigningNew, onDesignModeChange]);
+
+	useEffect(() => {
+		if (isDesigningNew) {
+			return;
+		}
 		if (pendingGeneralOption) {
 			levelInputRef.current?.focus();
 			levelInputRef.current?.select();
 		} else {
 			searchInputRef.current?.focus();
 		}
-	}, [pendingGeneralOption]);
+	}, [pendingGeneralOption, isDesigningNew]);
 
 	const result = useMemo(
 		() =>
@@ -86,28 +113,19 @@ export function SpellPickerView({
 	}, [query, techFilter, formFilter]);
 
 	useEffect(() => {
-		if (pendingGeneralOption || clampedIndex < 0 || !listRef.current) {
+		if (
+			isDesigningNew ||
+			pendingGeneralOption ||
+			clampedIndex < 0 ||
+			!listRef.current
+		) {
 			return;
 		}
 		const activeEl = listRef.current.querySelector<HTMLElement>(
 			`[data-option-index="${clampedIndex}"]`,
 		);
 		activeEl?.scrollIntoView({ block: 'nearest' });
-	}, [clampedIndex, pendingGeneralOption]);
-
-	const handleChooseOption = (option: SpellPickerOption) => {
-		if (option.isGeneral && option.spell) {
-			const hasMagnitudes = getSpellTotalMagnitudes(option.spell) !== 0;
-			const defaultInclude = hasMagnitudes;
-			setIncludeRdtMagnitudes(defaultInclude);
-			setLevelInput(
-				String(getDefaultGeneralSpellInputLevel(option.spell, defaultInclude)),
-			);
-			setPendingGeneralOption(option);
-			return;
-		}
-		onSelect({ option });
-	};
+	}, [clampedIndex, pendingGeneralOption, isDesigningNew]);
 
 	const pendingSpell = pendingGeneralOption?.spell ?? null;
 	const pendingTotalMagnitudes = pendingSpell
@@ -126,6 +144,48 @@ export function SpellPickerView({
 			includeRdtMagnitudes,
 		);
 	}, [pendingSpell, levelInput, includeRdtMagnitudes]);
+
+	if (isDesigningNew && app && referenceIndex && designContext) {
+		return (
+			<FormulaicSpellDesigner
+				app={app}
+				referenceIndex={referenceIndex}
+				designContext={designContext}
+				initialName={query.trim()}
+				initialTechnique={techFilter || 'Creo'}
+				initialForm={formFilter || 'Animal'}
+				onBack={() => setIsDesigningNew(false)}
+				onCloseModal={() => onCloseModal?.()}
+				onCreated={(ref, label) => {
+					onSelect({
+						option: {
+							ref,
+							label,
+							artsBadge: '',
+							subtitle: '',
+							ritual: false,
+							isGeneral: false,
+							isCustom: false,
+						},
+					});
+				}}
+			/>
+		);
+	}
+
+	const handleChooseOption = (option: SpellPickerOption) => {
+		if (option.isGeneral && option.spell) {
+			const hasMagnitudes = getSpellTotalMagnitudes(option.spell) !== 0;
+			const defaultInclude = hasMagnitudes;
+			setIncludeRdtMagnitudes(defaultInclude);
+			setLevelInput(
+				String(getDefaultGeneralSpellInputLevel(option.spell, defaultInclude)),
+			);
+			setPendingGeneralOption(option);
+			return;
+		}
+		onSelect({ option });
+	};
 
 	if (pendingGeneralOption && pendingSpell && levelEval) {
 		const artsLabel = formatSpellArtsLabel(pendingSpell);
@@ -337,8 +397,19 @@ export function SpellPickerView({
 	return (
 		<div class="arm-spell-picker">
 			<div class="arm-spell-picker-header">
-				<h2 class="arm-section-title">Add spell</h2>
-				<span class="arm-section-meta arm-tabular">{countLabel}</span>
+				<div class="arm-spell-picker-header-title">
+					<h2 class="arm-section-title">Add spell</h2>
+					<span class="arm-section-meta arm-tabular">{countLabel}</span>
+				</div>
+				{canDesignNew && (
+					<button
+						type="button"
+						class="arm-small-btn"
+						onClick={() => setIsDesigningNew(true)}
+					>
+						+ Design new spell
+					</button>
+				)}
 			</div>
 
 			<div class="arm-spell-picker-controls">
@@ -406,7 +477,7 @@ export function SpellPickerView({
 				{options.length === 0 ? (
 					<p class="arm-empty-hint arm-spell-picker-empty">
 						{totalCount === 0
-							? 'No spell notes indexed in your vault. Type a spell name above to add a custom entry.'
+							? 'No spell notes indexed in your vault. Type a spell name above or design a new spell.'
 							: 'No spells match the current filters.'}
 					</p>
 				) : (

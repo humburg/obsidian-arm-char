@@ -1,0 +1,664 @@
+import type { App, TFile } from 'obsidian';
+import type { JSX } from 'preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+	formatHalvingFraction,
+	formatSigned,
+} from '../../domain/character/rules';
+import {
+	SPELL_DURATIONS,
+	SPELL_RANGES,
+	computeFormulaicDesign,
+	createFormulaicContext,
+	findDurationOption,
+	findRangeOption,
+	findTargetOption,
+	formatMagnitudeBreakdown,
+	getSpellTargets,
+	type SpellValidationIssue,
+} from '../../domain/character/spell-design';
+import type {
+	ParsedGuidelineDocument,
+	ParsedGuidelineEntry,
+} from '../../domain/character/spontaneous-guidelines';
+import type { DerivedCharacterSummary } from '../../domain/character/types';
+import {
+	FORMS,
+	TECHNIQUES,
+	formatTeFoCode,
+	type Form,
+	type Realm,
+	type Technique,
+} from '../../domain/shared/types';
+import type { ArmCharSettings } from '../../settings/types';
+import { openNoteLink } from '../../vault/link-actions';
+import type { ReferenceIndex } from '../../vault/reference-index';
+import {
+	createDesignedSpellNote,
+	loadParsedGuidelineDoc,
+	resolveGuidelineFileForTeFo,
+} from '../../vault/spell-note-actions';
+import { resolveDefaultSpellsFolder } from '../../vault/spell-note-format';
+import { formatWikilink } from '../../vault/wikilink';
+import { GuidelinePickerSection } from './GuidelinePickerSection';
+import { RequisitesChipPicker } from './RequisitesChipPicker';
+import { SpellParametersGrid } from './SpellParametersGrid';
+import { ValidationIssuesList } from './ValidationIssuesList';
+
+export interface SpellPickerDesignContext {
+	derived: DerivedCharacterSummary;
+	auraRating: number;
+	auraType: Realm;
+	auraModifier: number;
+	sourcePath: string;
+	settings: ArmCharSettings;
+}
+
+export interface FormulaicSpellDesignerProps {
+	app: App;
+	referenceIndex: ReferenceIndex;
+	designContext: SpellPickerDesignContext;
+	initialName?: string;
+	initialTechnique?: Technique;
+	initialForm?: Form;
+	onBack: () => void;
+	onCloseModal: () => void;
+	onCreated: (ref: string, label: string) => void;
+}
+
+/**
+ * Interactive Ars Magica Definitive Edition formulaic & ritual spell designer,
+ * reusing shared guideline, parameter, requisite, and validation components with
+ * the spontaneous spell designer and saving the result as a vault spell note.
+ */
+export function FormulaicSpellDesigner({
+	app,
+	referenceIndex,
+	designContext,
+	initialName = '',
+	initialTechnique = 'Creo',
+	initialForm = 'Animal',
+	onBack,
+	onCloseModal,
+	onCreated,
+}: FormulaicSpellDesignerProps): JSX.Element {
+	const { derived, auraRating, auraType, auraModifier, sourcePath, settings } =
+		designContext;
+
+	const [spellName, setSpellName] = useState(initialName);
+	const [technique, setTechnique] = useState<Technique>(initialTechnique);
+	const [form, setForm] = useState<Form>(initialForm);
+	const [guidelineQuery, setGuidelineQuery] = useState('');
+	const [selectedGuidelineId, setSelectedGuidelineId] = useState<string | null>(
+		null,
+	);
+	const [guidelineFile, setGuidelineFile] = useState<TFile | null>(null);
+	const [guidelineDoc, setGuidelineDoc] =
+		useState<ParsedGuidelineDocument | null>(null);
+	const [isLoadingGuidelines, setIsLoadingGuidelines] = useState(false);
+
+	const [baseLevel, setBaseLevel] = useState<number>(1);
+	const [rangeName, setRangeName] = useState<string>(
+		SPELL_RANGES[0]?.name ?? 'Personal',
+	);
+	const [durationName, setDurationName] = useState<string>(
+		SPELL_DURATIONS[0]?.name ?? 'Momentary',
+	);
+	const [targetName, setTargetName] = useState<string>('Individual');
+	const [additionalMagnitudes, setAdditionalMagnitudes] = useState<number>(0);
+	const [manualRitual, setManualRitual] = useState<boolean>(false);
+	const [techniqueRequisites, setTechniqueRequisites] = useState<Technique[]>(
+		[],
+	);
+	const [formRequisites, setFormRequisites] = useState<Form[]>([]);
+	const [showRequisites, setShowRequisites] = useState<boolean>(false);
+	const [description, setDescription] = useState<string>('');
+	const [folderPath, setFolderPath] = useState<string>(() =>
+		resolveDefaultSpellsFolder(settings),
+	);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const [isSaving, setIsSaving] = useState<boolean>(false);
+
+	const nameInputRef = useRef<HTMLInputElement>(null);
+	const baseLevelInputRef = useRef<HTMLInputElement>(null);
+
+	useEffect(() => {
+		nameInputRef.current?.focus();
+	}, []);
+
+	const guidelines = useMemo(
+		() => referenceIndex.listGuidelines(),
+		[referenceIndex],
+	);
+
+	useEffect(() => {
+		let cancelled = false;
+		const resolvedFile = resolveGuidelineFileForTeFo(
+			app,
+			guidelines,
+			technique,
+			form,
+			sourcePath,
+		);
+		setGuidelineFile(resolvedFile);
+		setSelectedGuidelineId(null);
+		setGuidelineQuery('');
+
+		if (!resolvedFile) {
+			setGuidelineDoc(null);
+			setIsLoadingGuidelines(false);
+			return;
+		}
+
+		setIsLoadingGuidelines(true);
+		void loadParsedGuidelineDoc(app, resolvedFile).then((doc) => {
+			if (cancelled) {
+				return;
+			}
+			setGuidelineDoc(doc);
+			setIsLoadingGuidelines(false);
+		});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [app, guidelines, technique, form, sourcePath]);
+
+	const targetOptions = useMemo(
+		() => getSpellTargets(technique, true),
+		[technique],
+	);
+
+	const context = useMemo(
+		() => createFormulaicContext(technique, form, derived, auraModifier),
+		[technique, form, derived, auraModifier],
+	);
+
+	const selectedGuideline: ParsedGuidelineEntry | null = useMemo(() => {
+		if (!selectedGuidelineId || !guidelineDoc) {
+			return null;
+		}
+		return (
+			guidelineDoc.entries.find((entry) => entry.id === selectedGuidelineId) ??
+			null
+		);
+	}, [guidelineDoc, selectedGuidelineId]);
+
+	const selectedRange = findRangeOption(rangeName);
+	const selectedDuration = findDurationOption(durationName, true);
+	const selectedTarget = findTargetOption(targetName, technique, true);
+
+	const baseRange = selectedGuideline
+		? findRangeOption(selectedGuideline.baseRange)
+		: SPELL_RANGES[0]!;
+	const baseDuration = selectedGuideline
+		? findDurationOption(selectedGuideline.baseDuration, true)
+		: SPELL_DURATIONS[0]!;
+	const baseTarget = selectedGuideline
+		? findTargetOption(selectedGuideline.baseTarget, technique, true)
+		: targetOptions[0]!;
+
+	const design = computeFormulaicDesign(
+		{
+			baseLevel,
+			baseRange,
+			baseDuration,
+			baseTarget,
+			guidelineRequiresRitual: selectedGuideline?.requiresRitual ?? false,
+			isGeneralGuideline: selectedGuideline?.isGeneral ?? false,
+			isRitual: manualRitual,
+			range: selectedRange,
+			duration: selectedDuration,
+			target: selectedTarget,
+			additionalMagnitudes,
+			techniqueRequisites,
+			formRequisites,
+		},
+		context,
+	);
+
+	const handleTechniqueChange = (nextTech: Technique) => {
+		setTechnique(nextTech);
+		setTechniqueRequisites((prev) => prev.filter((t) => t !== nextTech));
+		const nextTargets = getSpellTargets(nextTech, true);
+		if (!nextTargets.some((opt) => opt.name === targetName)) {
+			setTargetName('Individual');
+		}
+	};
+
+	const handleFormChange = (nextForm: Form) => {
+		setForm(nextForm);
+		setFormRequisites((prev) => prev.filter((f) => f !== nextForm));
+	};
+
+	const handleSelectGuideline = (entry: ParsedGuidelineEntry) => {
+		if (selectedGuidelineId === entry.id) {
+			setSelectedGuidelineId(null);
+			return;
+		}
+		setSelectedGuidelineId(entry.id);
+		if (entry.hasCustomBaseRdt) {
+			setRangeName(entry.baseRange);
+			setDurationName(entry.baseDuration);
+			setTargetName(entry.baseTarget);
+		}
+		if (entry.level !== null) {
+			setBaseLevel(entry.level);
+		} else {
+			baseLevelInputRef.current?.focus();
+			baseLevelInputRef.current?.select();
+		}
+	};
+
+	const handleBaseLevelInput = (raw: string) => {
+		const parsed = Math.max(1, Math.trunc(Number(raw) || 1));
+		setBaseLevel(parsed);
+		if (
+			selectedGuideline &&
+			selectedGuideline.level !== null &&
+			selectedGuideline.level !== parsed
+		) {
+			setSelectedGuidelineId(null);
+		}
+	};
+
+	const toggleTechniqueRequisite = (tech: Technique) => {
+		setTechniqueRequisites((prev) =>
+			prev.includes(tech) ? prev.filter((t) => t !== tech) : [...prev, tech],
+		);
+	};
+
+	const toggleFormRequisite = (f: Form) => {
+		setFormRequisites((prev) =>
+			prev.includes(f) ? prev.filter((item) => item !== f) : [...prev, f],
+		);
+	};
+
+	const handleCreate = async (event?: Event) => {
+		event?.preventDefault();
+		if (isSaving || design.hasBlockingIssue) {
+			return;
+		}
+		const trimmedName = spellName.trim();
+		if (!trimmedName) {
+			setSaveError('Please enter a spell name.');
+			nameInputRef.current?.focus();
+			return;
+		}
+
+		setSaveError(null);
+		setIsSaving(true);
+		try {
+			const created = await createDesignedSpellNote(
+				app,
+				referenceIndex,
+				folderPath,
+				{
+					name: trimmedName,
+					technique,
+					form,
+					level: design.finalLevel,
+					techniqueRequisites: design.techniqueRequisites,
+					formRequisites: design.formRequisites,
+					range: design.range.name,
+					duration: design.duration.name,
+					target: design.target.name,
+					ritual: design.isRitual,
+					baseLevel: design.baseLevel,
+					isGeneralGuideline: selectedGuideline?.isGeneral ?? false,
+					rangeMagnitude: design.rangeDeltaMag,
+					durationMagnitude: design.durationDeltaMag,
+					targetMagnitude: design.targetDeltaMag,
+					additionalMagnitudes: design.additionalMagnitudes,
+					totalMagnitudes: design.totalMagnitudes,
+					guidelineNoteBasename: guidelineFile?.basename ?? null,
+					description,
+				},
+			);
+			onCreated(created.ref, trimmedName);
+		} catch (error) {
+			setSaveError(
+				error instanceof Error
+					? error.message
+					: 'Unable to create the spell note.',
+			);
+			setIsSaving(false);
+		}
+	};
+
+	const code = formatTeFoCode(technique, form);
+	const reqCount =
+		design.techniqueRequisites.length + design.formRequisites.length;
+	const magBreakdown = formatMagnitudeBreakdown(design);
+
+	const combinedIssues: SpellValidationIssue[] = saveError
+		? [
+				{ severity: 'error', code: 'save-error', message: saveError },
+				...design.issues,
+			]
+		: design.issues;
+
+	const ctFormulaParts = [
+		`${technique.slice(0, 2)} ${design.effectiveTechniqueScore}`,
+		`${form.slice(0, 2)} ${design.effectiveFormScore}`,
+		`Sta ${formatSigned(context.stamina)}`,
+		context.encumbrance > 0 ? `− Enc ${context.encumbrance}` : null,
+		auraRating > 0
+			? `Aura ${formatSigned(auraModifier)} (${auraType} ${auraRating})`
+			: null,
+		context.totalPenalty !== 0
+			? `Penalties ${formatSigned(context.totalPenalty)}`
+			: null,
+		design.isRitual
+			? `AL ${context.artesLiberales} + Phil ${context.philosophiae}`
+			: null,
+	]
+		.filter(Boolean)
+		.join(' + ');
+	const ctTooltip =
+		design.deficientDivisor > 1
+			? `(${ctFormulaParts}) ÷ ${design.deficientDivisor} = ${design.castingTotal} (Deficient: ${design.deficientArts.join(', ')})`
+			: `${ctFormulaParts} = ${design.castingTotal}`;
+
+	const labFormulaParts = [
+		`Int ${formatSigned(context.intelligence)}`,
+		`MT ${context.magicTheory}`,
+		`${technique.slice(0, 2)} ${design.effectiveTechniqueScore}`,
+		`${form.slice(0, 2)} ${design.effectiveFormScore}`,
+		auraRating > 0
+			? `Aura ${formatSigned(auraModifier)} (${auraType} ${auraRating})`
+			: null,
+	]
+		.filter(Boolean)
+		.join(' + ');
+	const labTooltip =
+		design.deficientDivisor > 1
+			? `(${labFormulaParts}) ÷ ${design.deficientDivisor} = ${design.labTotal} (Deficient: ${design.deficientArts.join(', ')})`
+			: `${labFormulaParts} = ${design.labTotal}`;
+
+	const canSubmit =
+		!isSaving && !design.hasBlockingIssue && spellName.trim().length > 0;
+
+	return (
+		<form
+			class="arm-spont-designer arm-formulaic-designer"
+			onSubmit={(e) => {
+				void handleCreate(e);
+			}}
+		>
+			<div class="arm-spont-header">
+				<div class="arm-spont-title-wrap">
+					<h2 class="arm-section-title">Design new spell</h2>
+					<span class="arm-tefo-code arm-tabular">
+						{code} {design.finalLevel}
+					</span>
+					{design.isRitual && (
+						<span class="arm-pill arm-pill-major">Ritual</span>
+					)}
+					{design.deficientArts.length > 0 && (
+						<span
+							class="arm-pill arm-pill-warn"
+							title={`Deficient ${design.deficientArts.join(', ')}: totals ÷${design.deficientDivisor}`}
+						>
+							Def ({formatHalvingFraction(design.deficientDivisor)})
+						</span>
+					)}
+				</div>
+
+				<button type="button" class="arm-small-btn" onClick={onBack}>
+					← Back
+				</button>
+			</div>
+
+			<section class="arm-formulaic-identity-row">
+				<label class="arm-field arm-formulaic-name-field">
+					<span class="arm-label">Spell name</span>
+					<input
+						ref={nameInputRef}
+						type="text"
+						class="arm-full-input"
+						aria-label="Spell name"
+						placeholder="e.g. Lance of Winter's Wrath"
+						value={spellName}
+						onInput={(e) => {
+							setSpellName((e.target as HTMLInputElement).value);
+							if (saveError) {
+								setSaveError(null);
+							}
+						}}
+					/>
+				</label>
+
+				<label class="arm-field">
+					<span class="arm-label">Technique</span>
+					<select
+						class="arm-inline-select"
+						aria-label="Technique"
+						value={technique}
+						onChange={(e) =>
+							handleTechniqueChange(
+								(e.target as HTMLSelectElement).value as Technique,
+							)
+						}
+					>
+						{TECHNIQUES.map((t) => (
+							<option key={t} value={t}>
+								{t}
+							</option>
+						))}
+					</select>
+				</label>
+
+				<label class="arm-field">
+					<span class="arm-label">Form</span>
+					<select
+						class="arm-inline-select"
+						aria-label="Form"
+						value={form}
+						onChange={(e) =>
+							handleFormChange((e.target as HTMLSelectElement).value as Form)
+						}
+					>
+						{FORMS.map((f) => (
+							<option key={f} value={f}>
+								{f}
+							</option>
+						))}
+					</select>
+				</label>
+			</section>
+
+			<GuidelinePickerSection
+				technique={technique}
+				form={form}
+				mode="formulaic"
+				guidelineDoc={guidelineDoc}
+				isLoadingGuidelines={isLoadingGuidelines}
+				hasGuidelineFile={Boolean(guidelineFile)}
+				selectedGuidelineId={selectedGuidelineId}
+				guidelineQuery={guidelineQuery}
+				onQueryChange={setGuidelineQuery}
+				onSelectGuideline={handleSelectGuideline}
+				onClearGuideline={() => setSelectedGuidelineId(null)}
+				onOpenGuidelineNote={
+					guidelineFile
+						? (newLeaf) => {
+								onCloseModal();
+								void openNoteLink(
+									app,
+									formatWikilink(guidelineFile.path),
+									sourcePath,
+									newLeaf,
+								);
+							}
+						: undefined
+				}
+			/>
+
+			<SpellParametersGrid
+				baseLevel={baseLevel}
+				baseLevelInputRef={baseLevelInputRef}
+				rangeName={selectedRange.name}
+				durationName={selectedDuration.name}
+				targetName={selectedTarget.name}
+				additionalMagnitudes={additionalMagnitudes}
+				rangeOptions={SPELL_RANGES}
+				durationOptions={SPELL_DURATIONS}
+				targetOptions={targetOptions}
+				onBaseLevelInput={handleBaseLevelInput}
+				onRangeChange={setRangeName}
+				onDurationChange={setDurationName}
+				onTargetChange={setTargetName}
+				onAdditionalMagnitudesChange={setAdditionalMagnitudes}
+			/>
+
+			<div class="arm-formulaic-options-bar">
+				<label
+					class="arm-toggle-label"
+					title={
+						design.mustBeRitual
+							? `Required: ${design.mandatoryRitualReasons.join(', ')}`
+							: 'Mark this spell as a Ritual (minimum Level 20)'
+					}
+				>
+					<input
+						type="checkbox"
+						checked={design.isRitual}
+						disabled={design.mustBeRitual}
+						onChange={(e) =>
+							setManualRitual((e.target as HTMLInputElement).checked)
+						}
+					/>
+					<span>
+						Ritual
+						{design.mustBeRitual
+							? ` (${design.mandatoryRitualReasons.join(', ')})`
+							: ' (min Level 20)'}
+					</span>
+				</label>
+
+				<button
+					type="button"
+					class="arm-small-btn"
+					aria-expanded={showRequisites}
+					onClick={() => setShowRequisites((prev) => !prev)}
+				>
+					{showRequisites ? '▾ Hide requisites' : '▸ Requisites'}
+					{reqCount > 0 ? ` (${reqCount})` : ''}
+				</button>
+			</div>
+
+			{showRequisites && (
+				<section class="arm-spont-options">
+					<RequisitesChipPicker
+						primaryTechnique={technique}
+						primaryForm={form}
+						arts={context.arts}
+						techniqueRequisites={techniqueRequisites}
+						formRequisites={formRequisites}
+						onToggleTechniqueRequisite={toggleTechniqueRequisite}
+						onToggleFormRequisite={toggleFormRequisite}
+					/>
+				</section>
+			)}
+
+			<section class="arm-formulaic-details-grid">
+				<label class="arm-field arm-span-full">
+					<span class="arm-label">Description (optional)</span>
+					<textarea
+						rows={2}
+						class="arm-textarea"
+						aria-label="Spell description"
+						placeholder="Describe the spell's effect and any special casting notes..."
+						value={description}
+						onInput={(e) =>
+							setDescription((e.target as HTMLTextAreaElement).value)
+						}
+					/>
+				</label>
+
+				<label class="arm-field arm-span-full">
+					<span class="arm-label">Save note to folder</span>
+					<input
+						type="text"
+						class="arm-full-input"
+						aria-label="Save note to folder"
+						placeholder="Vault root"
+						value={folderPath}
+						onInput={(e) => {
+							setFolderPath((e.target as HTMLInputElement).value);
+							if (saveError) {
+								setSaveError(null);
+							}
+						}}
+					/>
+				</label>
+			</section>
+
+			<section
+				class={`arm-spont-summary ${design.hasBlockingIssue ? 'is-warning' : ''}`}
+			>
+				<div class="arm-spont-level-row">
+					<div>
+						<div class="arm-vital-label">Final spell level</div>
+						<div class="arm-tiny arm-muted arm-tabular">{magBreakdown}</div>
+					</div>
+					<div
+						class={`arm-spont-level-value arm-tabular ${design.hasBlockingIssue ? 'is-warning' : ''}`}
+					>
+						Level {design.finalLevel}
+					</div>
+				</div>
+
+				<ValidationIssuesList issues={combinedIssues} />
+
+				<div class="arm-spont-feasibility-grid">
+					<div
+						class={`arm-spont-feasibility-tile ${design.autoCast ? 'is-ready' : ''}`}
+						title={ctTooltip}
+					>
+						<span class="arm-vital-label">
+							Casting total{design.isRitual ? ' (Ritual)' : ''}
+						</span>
+						<span class="arm-spont-feasibility-value arm-tabular">
+							CT {formatSigned(design.castingTotal)}
+						</span>
+						<span class="arm-tiny arm-muted arm-tabular">
+							{design.autoCast
+								? `Auto-cast (+${design.castingTotal - design.finalLevel} margin)`
+								: `Need ${design.finalLevel - design.castingTotal}+ on die`}
+						</span>
+					</div>
+
+					<div
+						class={`arm-spont-feasibility-tile ${design.labTotalMargin > 0 ? 'is-ready' : ''}`}
+						title={labTooltip}
+					>
+						<span class="arm-vital-label">Basic lab total</span>
+						<span class="arm-spont-feasibility-value arm-tabular">
+							Lab Total {design.labTotal}
+						</span>
+						<span class="arm-tiny arm-muted arm-tabular">
+							{design.seasonsToInvent !== null
+								? `+${design.labTotalMargin} over level · ${
+										design.seasonsToInvent === 1
+											? '1 season'
+											: `${design.seasonsToInvent} seasons`
+									}`
+								: `Below level (need ${design.finalLevel + 1}+ to invent)`}
+						</span>
+					</div>
+				</div>
+			</section>
+
+			<div class="arm-spell-picker-actions">
+				<button type="button" onClick={onBack}>
+					Back
+				</button>
+				<button type="submit" class="mod-cta" disabled={!canSubmit}>
+					{isSaving ? 'Creating...' : 'Create & add spell'}
+				</button>
+			</div>
+		</form>
+	);
+}

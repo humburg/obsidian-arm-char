@@ -29,6 +29,16 @@ export class ArmCharSettingTab extends PluginSettingTab {
 				},
 			},
 			{
+				name: 'Designed spells folder',
+				desc: 'Optional override folder where newly designed spell notes are saved by default. Leave blank to use the reference spells folder.',
+				control: {
+					type: 'folder',
+					key: 'designedSpellsFolder',
+					placeholder: 'Example: Homebrew/Spells',
+					defaultValue: DEFAULT_SETTINGS.designedSpellsFolder,
+				},
+			},
+			{
 				name: 'Compendium notes',
 				desc: 'Download the latest Ars Magica compendium notes from GitHub into your reference notes folder.',
 				render: (setting) => {
@@ -86,6 +96,11 @@ export class ArmCharSettingTab extends PluginSettingTab {
 					typeof value === 'string' ? value.trim() : '';
 				rebuildIndex = true;
 				break;
+			case 'designedSpellsFolder':
+				this.plugin.settings.designedSpellsFolder =
+					typeof value === 'string' ? value.trim() : '';
+				rebuildIndex = true;
+				break;
 			case 'autoOpenSheetView':
 				this.plugin.settings.autoOpenSheetView = Boolean(value);
 				break;
@@ -121,6 +136,22 @@ export class ArmCharSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.referenceRootFolder)
 					.onChange(async (value) => {
 						this.plugin.settings.referenceRootFolder = value.trim();
+						await this.plugin.saveSettings();
+						this.plugin.referenceIndex.rebuild();
+					}),
+			);
+
+		new Setting(containerEl)
+			.setName('Designed spells folder')
+			.setDesc(
+				'Optional override folder where newly designed spell notes are saved by default. Leave blank to use the reference spells folder.',
+			)
+			.addText((text) =>
+				text
+					.setPlaceholder('Example: Homebrew/Spells')
+					.setValue(this.plugin.settings.designedSpellsFolder)
+					.onChange(async (value) => {
+						this.plugin.settings.designedSpellsFolder = value.trim();
 						await this.plugin.saveSettings();
 						this.plugin.referenceIndex.rebuild();
 					}),

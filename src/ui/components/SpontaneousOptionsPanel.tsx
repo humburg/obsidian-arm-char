@@ -12,12 +12,8 @@ import {
 	type SpontaneousSpellDesign,
 	type WordsOptionId,
 } from '../../domain/character/spontaneous';
-import {
-	FORMS,
-	TECHNIQUES,
-	type Form,
-	type Technique,
-} from '../../domain/shared/types';
+import type { Form, Technique } from '../../domain/shared/types';
+import { RequisitesChipPicker } from './RequisitesChipPicker';
 
 export interface SpontaneousOptionsPanelProps {
 	context: SpontaneousCastingContext;
@@ -106,8 +102,6 @@ export function SpontaneousOptionsPanel({
 	onToggleForeignRegio,
 }: SpontaneousOptionsPanelProps): JSX.Element {
 	const traits = context.castingTraits;
-	const availableTechReqs = TECHNIQUES.filter((t) => t !== context.technique);
-	const availableFormReqs = FORMS.filter((f) => f !== context.form);
 
 	const hasSituationalTraits =
 		traits.hasMagicalFocus ||
@@ -470,53 +464,15 @@ export function SpontaneousOptionsPanel({
 				</label>
 			</div>
 
-			<div class="arm-spont-requisites">
-				<div class="arm-spont-req-group">
-					<span class="arm-label">Technique requisites</span>
-					<div class="arm-spont-chip-row">
-						{availableTechReqs.map((tech) => {
-							const active = techniqueRequisites.includes(tech);
-							const artInfo = context.arts[tech];
-							return (
-								<button
-									key={tech}
-									type="button"
-									aria-pressed={active}
-									class={`arm-spont-chip ${active ? 'is-active' : ''} ${artInfo.isDeficient ? 'is-deficient' : ''}`}
-									title={`${tech} ${artInfo.effectiveScore}${artInfo.isDeficient ? ' (Deficient)' : ''}`}
-									onClick={() => onToggleTechniqueRequisite(tech)}
-								>
-									{tech.slice(0, 2)} {artInfo.effectiveScore}
-									{artInfo.isDeficient ? ' ½' : ''}
-								</button>
-							);
-						})}
-					</div>
-				</div>
-
-				<div class="arm-spont-req-group">
-					<span class="arm-label">Form requisites</span>
-					<div class="arm-spont-chip-row">
-						{availableFormReqs.map((form) => {
-							const active = formRequisites.includes(form);
-							const artInfo = context.arts[form];
-							return (
-								<button
-									key={form}
-									type="button"
-									aria-pressed={active}
-									class={`arm-spont-chip ${active ? 'is-active' : ''} ${artInfo.isDeficient ? 'is-deficient' : ''}`}
-									title={`${form} ${artInfo.effectiveScore}${artInfo.isDeficient ? ' (Deficient)' : ''}`}
-									onClick={() => onToggleFormRequisite(form)}
-								>
-									{form.slice(0, 2)} {artInfo.effectiveScore}
-									{artInfo.isDeficient ? ' ½' : ''}
-								</button>
-							);
-						})}
-					</div>
-				</div>
-			</div>
+			<RequisitesChipPicker
+				primaryTechnique={context.technique}
+				primaryForm={context.form}
+				arts={context.arts}
+				techniqueRequisites={techniqueRequisites}
+				formRequisites={formRequisites}
+				onToggleTechniqueRequisite={onToggleTechniqueRequisite}
+				onToggleFormRequisite={onToggleFormRequisite}
+			/>
 
 			{(hasSituationalTraits || design.isForeignAura) && (
 				<div class="arm-spont-toggles-row">

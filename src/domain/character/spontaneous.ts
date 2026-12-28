@@ -5,6 +5,12 @@ import type {
 	RealmAlignment,
 	Technique,
 } from '../shared/types';
+import {
+	MAX_SPONTANEOUS_LEVEL,
+	computeCoreSpellParameters,
+	type SpellParameterOption,
+	type SpellValidationIssue,
+} from './spell-design';
 import type {
 	DerivedArt,
 	DerivedCastingTraits,
@@ -12,91 +18,23 @@ import type {
 } from './types';
 
 export {
+	MAX_SPONTANEOUS_LEVEL,
+	SPONTANEOUS_DURATIONS,
+	SPONTANEOUS_RANGES,
+	SPONTANEOUS_TARGETS,
+	addMagnitudes,
+	findDurationOption,
+	findRangeOption,
+	findTargetOption,
+	getSpontaneousTargets,
+	type SpellParameterOption,
+} from './spell-design';
+export {
 	parseGuidelineEntries,
 	type ParsedGuidelineDocument,
 	type ParsedGuidelineEntry,
 	type ParsedGuidelineGroup,
 } from './spontaneous-guidelines';
-
-export interface SpellParameterOption {
-	name: string;
-	magnitude: number;
-	intellegoOnly?: boolean;
-	isContainer?: boolean;
-}
-
-/** Ars Magica Definitive Edition core Ranges legal for spontaneous casting (DE p. 303). */
-export const SPONTANEOUS_RANGES: readonly SpellParameterOption[] = [
-	{ name: 'Personal', magnitude: 0 },
-	{ name: 'Touch', magnitude: 1 },
-	{ name: 'Eye', magnitude: 1 },
-	{ name: 'Voice', magnitude: 2 },
-	{ name: 'Sight', magnitude: 3 },
-	{ name: 'Arcane Connection', magnitude: 4 },
-];
-
-/** Ars Magica Definitive Edition core Durations legal for spontaneous casting (Ritual-only Year omitted, DE p. 304). */
-export const SPONTANEOUS_DURATIONS: readonly SpellParameterOption[] = [
-	{ name: 'Momentary', magnitude: 0 },
-	{ name: 'Concentration', magnitude: 1 },
-	{ name: 'Diameter', magnitude: 1 },
-	{ name: 'Sun', magnitude: 2 },
-	{ name: 'Ring', magnitude: 2 },
-	{ name: 'Moon', magnitude: 3 },
-];
-
-/** Ars Magica Definitive Edition core Targets legal for spontaneous casting (Ritual-only Boundary omitted, DE p. 305–306). */
-export const SPONTANEOUS_TARGETS: readonly SpellParameterOption[] = [
-	{ name: 'Individual', magnitude: 0 },
-	{ name: 'Circle', magnitude: 0, isContainer: true },
-	{ name: 'Taste', magnitude: 0, intellegoOnly: true },
-	{ name: 'Part', magnitude: 1 },
-	{ name: 'Touch', magnitude: 1, intellegoOnly: true },
-	{ name: 'Group', magnitude: 2 },
-	{ name: 'Room', magnitude: 2, isContainer: true },
-	{ name: 'Smell', magnitude: 2, intellegoOnly: true },
-	{ name: 'Structure', magnitude: 3, isContainer: true },
-	{ name: 'Hearing', magnitude: 3, intellegoOnly: true },
-	{ name: 'Vision', magnitude: 4, intellegoOnly: true },
-];
-
-/** Returns spontaneous-legal Target options for a Technique (sensory targets for Intellego only). */
-export function getSpontaneousTargets(
-	technique: Technique,
-): readonly SpellParameterOption[] {
-	if (technique === 'Intellego') {
-		return SPONTANEOUS_TARGETS;
-	}
-	return SPONTANEOUS_TARGETS.filter((option) => !option.intellegoOnly);
-}
-
-export function findRangeOption(name: string): SpellParameterOption {
-	return (
-		SPONTANEOUS_RANGES.find(
-			(opt) => opt.name.toLowerCase() === name.trim().toLowerCase(),
-		) ?? SPONTANEOUS_RANGES[0]!
-	);
-}
-
-export function findDurationOption(name: string): SpellParameterOption {
-	return (
-		SPONTANEOUS_DURATIONS.find(
-			(opt) => opt.name.toLowerCase() === name.trim().toLowerCase(),
-		) ?? SPONTANEOUS_DURATIONS[0]!
-	);
-}
-
-export function findTargetOption(
-	name: string,
-	technique: Technique = 'Intellego',
-): SpellParameterOption {
-	const options = getSpontaneousTargets(technique);
-	return (
-		options.find(
-			(opt) => opt.name.toLowerCase() === name.trim().toLowerCase(),
-		) ?? options[0]!
-	);
-}
 
 /** Returns true for Ranges beyond Touch (Eye, Voice, Sight, Arcane Connection) per Short-Ranged Magic (DE p. 147). */
 export function isRangeGreaterThanTouch(rangeName: string): boolean {
@@ -209,39 +147,6 @@ export const CEREMONIAL_SPACE_OPTIONS: readonly CeremonialSpaceOption[] = [
 		choreographyMinutesPerMag: 1,
 	},
 ];
-
-/** Maximum spell level allowed for spontaneous casting in Ars Magica Definitive Edition (DE p. 311). */
-export const MAX_SPONTANEOUS_LEVEL = 50;
-
-/**
- * Applies Ars Magica Definitive Edition magnitude scaling to a base level (DE p. 302–303):
- * - Between Levels 1 and 5, 1 magnitude = 1 level.
- * - Above Level 5, 1 magnitude = 5 levels.
- * Clamps the resulting level to a minimum of 1.
- */
-export function addMagnitudes(baseLevel: number, magnitudes: number): number {
-	const safeBase = Math.max(
-		1,
-		Number.isFinite(baseLevel) ? Math.trunc(baseLevel) : 1,
-	);
-	const steps = Number.isFinite(magnitudes) ? Math.trunc(magnitudes) : 0;
-
-	let level = safeBase;
-	if (steps > 0) {
-		for (let i = 0; i < steps; i++) {
-			level = level < 5 ? level + 1 : level + 5;
-		}
-	} else if (steps < 0) {
-		for (let i = 0; i < -steps; i++) {
-			if (level <= 1) {
-				return 1;
-			}
-			level = level <= 5 ? level - 1 : Math.max(1, level - 5);
-		}
-	}
-
-	return Math.max(1, level);
-}
 
 /**
  * Returns whether an integer result can actually be rolled on an Ars Magica stress die (DE p. 7):
@@ -394,11 +299,7 @@ export interface SpontaneousDesignInput {
 	isForeignRegio?: boolean;
 }
 
-export interface SpontaneousValidationIssue {
-	severity: 'error' | 'warning';
-	code: string;
-	message: string;
-}
+export type SpontaneousValidationIssue = SpellValidationIssue;
 
 export interface LifeLinkedForecast {
 	totalAtZeroDie: number;
@@ -574,53 +475,45 @@ export function computeSpontaneousDesign(
 	context: SpontaneousCastingContext,
 ): SpontaneousSpellDesign {
 	const traits = context.castingTraits;
-	const baseLevel = Math.max(
-		1,
-		Number.isFinite(input.baseLevel) ? Math.trunc(input.baseLevel) : 1,
+	const core = computeCoreSpellParameters(
+		{
+			technique: context.technique,
+			form: context.form,
+			baseLevel: input.baseLevel,
+			baseRange: input.baseRange,
+			baseDuration: input.baseDuration,
+			baseTarget: input.baseTarget,
+			range: input.range,
+			duration: input.duration,
+			target: input.target,
+			additionalMagnitudes: input.additionalMagnitudes,
+			techniqueRequisites: input.techniqueRequisites,
+			formRequisites: input.formRequisites,
+		},
+		context.arts,
 	);
-	const baseRange = input.baseRange ?? SPONTANEOUS_RANGES[0]!;
-	const baseDuration = input.baseDuration ?? SPONTANEOUS_DURATIONS[0]!;
-	const baseTarget = input.baseTarget ?? SPONTANEOUS_TARGETS[0]!;
-	const additionalMagnitudes = Number.isFinite(input.additionalMagnitudes)
-		? Math.trunc(input.additionalMagnitudes)
-		: 0;
 
-	const rangeDeltaMag = input.range.magnitude - baseRange.magnitude;
-	const durationDeltaMag = input.duration.magnitude - baseDuration.magnitude;
-	const targetDeltaMag = input.target.magnitude - baseTarget.magnitude;
-	const totalMagnitudes =
-		rangeDeltaMag + durationDeltaMag + targetDeltaMag + additionalMagnitudes;
-
-	const finalLevel = addMagnitudes(baseLevel, totalMagnitudes);
-	const finalMagnitude = Math.ceil(finalLevel / 5);
-
-	// Requisites & Effective Arts (DE p. 311–312)
-	const techniqueRequisites = Array.from(
-		new Set((input.techniqueRequisites ?? []).filter((t) => t !== context.technique)),
-	);
-	const formRequisites = Array.from(
-		new Set((input.formRequisites ?? []).filter((f) => f !== context.form)),
-	);
-	const allTechniques: Technique[] = [context.technique, ...techniqueRequisites];
-	const allForms: Form[] = [context.form, ...formRequisites];
-
-	const effectiveTechniqueScore = Math.min(
-		...allTechniques.map((t) => context.arts[t].effectiveScore),
-	);
-	const effectiveFormScore = Math.min(
-		...allForms.map((f) => context.arts[f].effectiveScore),
-	);
-	const lowestApplicableArt = Math.min(
+	const {
+		baseLevel,
+		baseRange,
+		baseDuration,
+		baseTarget,
+		rangeDeltaMag,
+		durationDeltaMag,
+		targetDeltaMag,
+		additionalMagnitudes,
+		totalMagnitudes,
+		techniqueRequisites,
+		formRequisites,
 		effectiveTechniqueScore,
 		effectiveFormScore,
-	);
+		lowestApplicableArt,
+		deficientArts,
+		deficientDivisor,
+	} = core;
 
-	// Strict DE p. 125 & p. 312: each Deficient Art (primary or requisite) halves totals
-	const deficientArts: Art[] = [...allTechniques, ...allForms].filter(
-		(art) => context.arts[art].isDeficient,
-	);
-	const deficientDivisor =
-		deficientArts.length > 0 ? 2 ** deficientArts.length : 1;
+	const finalLevel = core.rawFinalLevel;
+	const finalMagnitude = Math.ceil(finalLevel / 5);
 
 	const shortRangedApplied =
 		traits.shortRangedMagic && isRangeGreaterThanTouch(input.range.name);
@@ -787,13 +680,11 @@ export function computeSpontaneousDesign(
 				'This guideline requires a Ritual and cannot be replicated with spontaneous magic, even ceremonially.',
 		});
 	}
-	if (input.range.name === 'Personal' && input.target.isContainer) {
-		issues.push({
-			severity: 'error',
-			code: 'personal-container',
-			message:
-				'Personal Range spells can never have a container Target (Circle, Room, or Structure).',
-		});
+	// Shared structural errors (e.g. Personal + container Target)
+	for (const issue of core.structuralIssues) {
+		if (issue.severity === 'error') {
+			issues.push(issue);
+		}
 	}
 	if (castingMode === 'ceremonial' && !canUseCeremonial) {
 		issues.push({
@@ -813,16 +704,10 @@ export function computeSpontaneousDesign(
 				'Momentary Creo spells that create lasting things require a Ritual (non-lasting flashes/effects are allowed spontaneously).',
 		});
 	}
-	if (
-		context.technique === 'Creo' &&
-		(input.target.isContainer || input.target.name === 'Part')
-	) {
-		issues.push({
-			severity: 'warning',
-			code: 'creo-target',
-			message:
-				'Creo creation spells must target Individual or Group (not Part, Circle, Room, or Structure), unless improving/healing an existing target.',
-		});
+	for (const issue of core.structuralIssues) {
+		if (issue.severity === 'warning') {
+			issues.push(issue);
+		}
 	}
 	if (input.range.name === 'Voice' && wg.voiceRangePaces === 0) {
 		issues.push({
@@ -830,18 +715,6 @@ export function computeSpontaneousDesign(
 			code: 'silent-voice-range',
 			message:
 				'Casting a Voice Range spell silently limits its range to 0 paces (caster only).',
-		});
-	}
-	const isDefaultBaseRdt =
-		baseRange.magnitude === 0 &&
-		baseDuration.magnitude === 0 &&
-		baseTarget.magnitude === 0;
-	if (isDefaultBaseRdt && totalMagnitudes < 0) {
-		issues.push({
-			severity: 'warning',
-			code: 'below-guideline-minimum',
-			message:
-				'Personal/Momentary/Individual guidelines represent the minimum level for an effect; reducing below them is only valid when adapting a higher-R/D/T spell.',
 		});
 	}
 	if (

@@ -2,7 +2,6 @@ import { TFile } from 'obsidian';
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
 import {
-	findGuidelineForTeFo,
 	groupSpellsByForm,
 	type TeFoCastingStats,
 } from '../../domain/character/tefo';
@@ -19,7 +18,7 @@ import {
 	type Technique,
 } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
-import { resolveLinkFile } from '../../vault/link-actions';
+import { resolveGuidelineFileForTeFo } from '../../vault/spell-note-actions';
 import { GuidelineModal } from '../components/GuidelineModal';
 import { SpellPickerModal } from '../components/SpellPickerModal';
 import { SpontaneousSpellModal } from '../components/SpontaneousSpellModal';
@@ -62,7 +61,7 @@ export function SpellsTab({
 	onHideEmptyTeFoChange,
 	onChange,
 }: SpellsTabProps): JSX.Element {
-	const { app, referenceIndex, indexVersion } = usePluginContext();
+	const { app, settings, referenceIndex, indexVersion } = usePluginContext();
 	const isEdit = mode === 'edit';
 
 	const [query, setQuery] = useState('');
@@ -118,22 +117,22 @@ export function SpellsTab({
 				technique: techFilter,
 				form: formFilter,
 			},
+			{
+				derived,
+				auraRating,
+				auraType,
+				auraModifier,
+				sourcePath,
+				settings,
+			},
 		).open();
 	};
 
 	const resolveGuidelineFile = (
 		technique: Technique,
 		form: Form,
-	): TFile | null => {
-		const matched = findGuidelineForTeFo(guidelines, technique, form);
-		if (matched) {
-			const abstractFile = app.vault.getAbstractFileByPath(matched.path);
-			if (abstractFile instanceof TFile) {
-				return abstractFile;
-			}
-		}
-		return resolveLinkFile(app, `${technique}-${form}-Guidelines`, sourcePath);
-	};
+	): TFile | null =>
+		resolveGuidelineFileForTeFo(app, guidelines, technique, form, sourcePath);
 
 	const openGuidelines = (
 		technique: Technique,

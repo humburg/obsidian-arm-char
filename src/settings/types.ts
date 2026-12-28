@@ -15,6 +15,8 @@ export interface ReferenceFolderOverrides {
 export interface ArmCharSettings {
 	/** Optional root folder containing obsidian-ars-magica notes. Blank searches the whole vault by category. */
 	referenceRootFolder: string;
+	/** Optional override folder where newly designed spell notes are saved by default. */
+	designedSpellsFolder: string;
 	/** Optional per-category subfolder overrides relative to vault root. */
 	folderOverrides: ReferenceFolderOverrides;
 	/** Automatically switch notes with an `arm_sheet` frontmatter key into the interactive sheet view. */
@@ -39,6 +41,7 @@ export const DEFAULT_FOLDER_OVERRIDES: ReferenceFolderOverrides = {
 
 export const DEFAULT_SETTINGS: ArmCharSettings = {
 	referenceRootFolder: '',
+	designedSpellsFolder: '',
 	folderOverrides: { ...DEFAULT_FOLDER_OVERRIDES },
 	autoOpenSheetView: true,
 	defaultSheetMode: 'edit',

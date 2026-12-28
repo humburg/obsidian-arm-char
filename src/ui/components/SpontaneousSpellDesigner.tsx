@@ -28,6 +28,8 @@ import {
 	type RealmAlignment,
 	type Technique,
 } from '../../domain/shared/types';
+import { GuidelinePickerSection } from './GuidelinePickerSection';
+import { SpellParametersGrid } from './SpellParametersGrid';
 import { SpontaneousOptionsPanel } from './SpontaneousOptionsPanel';
 import { SpontaneousResultsPanel } from './SpontaneousResultsPanel';
 
@@ -127,7 +129,7 @@ export function SpontaneousSpellDesigner({
 	const [isForeignRegio, setIsForeignRegio] = useState<boolean>(false);
 	const [showOptions, setShowOptions] = useState<boolean>(false);
 
-	const baseLevelInputRef = useRef<HTMLInputElement | null>(null);
+	const baseLevelInputRef = useRef<HTMLInputElement>(null);
 
 	const selectedGuideline: ParsedGuidelineEntry | null = useMemo(() => {
 		if (!selectedGuidelineId || !guidelineDoc) {
@@ -138,26 +140,6 @@ export function SpontaneousSpellDesigner({
 			null
 		);
 	}, [guidelineDoc, selectedGuidelineId]);
-
-	const filteredGroups = useMemo(() => {
-		if (!guidelineDoc) {
-			return [];
-		}
-		const query = guidelineQuery.trim().toLowerCase();
-		if (!query) {
-			return guidelineDoc.groups;
-		}
-		return guidelineDoc.groups
-			.map((group) => ({
-				...group,
-				entries: group.entries.filter((entry) => {
-					const haystack =
-						`${entry.levelLabel} ${entry.description}`.toLowerCase();
-					return haystack.includes(query);
-				}),
-			}))
-			.filter((group) => group.entries.length > 0);
-	}, [guidelineDoc, guidelineQuery]);
 
 	const selectedRange = findRangeOption(rangeName);
 	const selectedDuration = findDurationOption(durationName);
@@ -304,236 +286,37 @@ export function SpontaneousSpellDesigner({
 				</div>
 			</div>
 
-			<section class="arm-spont-guideline-section">
-				<div class="arm-spont-section-head">
-					<span class="arm-subsection-title">Guideline</span>
-					{hasGuidelineFile && onOpenGuidelineNote && (
-						<button
-							type="button"
-							class="arm-small-btn"
-							onClick={(e) => onOpenGuidelineNote(e.ctrlKey || e.metaKey)}
-						>
-							Open note
-						</button>
-					)}
-				</div>
+			<GuidelinePickerSection
+				technique={technique}
+				form={form}
+				mode="spontaneous"
+				guidelineDoc={guidelineDoc}
+				isLoadingGuidelines={isLoadingGuidelines}
+				hasGuidelineFile={hasGuidelineFile}
+				selectedGuidelineId={selectedGuidelineId}
+				guidelineQuery={guidelineQuery}
+				onQueryChange={setGuidelineQuery}
+				onSelectGuideline={handleSelectGuideline}
+				onClearGuideline={() => setSelectedGuidelineId(null)}
+				onOpenGuidelineNote={onOpenGuidelineNote}
+			/>
 
-				{isLoadingGuidelines ? (
-					<p class="arm-empty-hint">Loading guidelines...</p>
-				) : guidelineDoc && guidelineDoc.entries.length > 0 ? (
-					<>
-						<input
-							type="search"
-							class="arm-full-input"
-							aria-label="Filter guidelines"
-							placeholder="Filter guidelines..."
-							value={guidelineQuery}
-							onInput={(e) =>
-								setGuidelineQuery((e.target as HTMLInputElement).value)
-							}
-						/>
-
-						{selectedGuideline && (
-							<div class="arm-spont-selected-bar">
-								<span class="arm-spont-selected-text">
-									<strong>{selectedGuideline.levelLabel}:</strong>{' '}
-									{selectedGuideline.description}
-								</span>
-								<button
-									type="button"
-									class="arm-small-btn"
-									onClick={() => setSelectedGuidelineId(null)}
-								>
-									Clear
-								</button>
-							</div>
-						)}
-
-						<div
-							class="arm-spont-guideline-list"
-							role="listbox"
-							aria-label={`${technique} ${form} guidelines`}
-						>
-							{filteredGroups.length === 0 ? (
-								<p class="arm-empty-hint">
-									No guidelines match the current filter.
-								</p>
-							) : (
-								filteredGroups.map((group) => (
-									<div
-										key={group.levelLabel}
-										class="arm-spont-guideline-group"
-									>
-										<div class="arm-spont-guideline-group-title">
-											{group.levelLabel}
-										</div>
-										{group.entries.map((entry) => {
-											const isSelected = selectedGuidelineId === entry.id;
-											return (
-												<button
-													key={entry.id}
-													type="button"
-													role="option"
-													aria-selected={isSelected}
-													class={`arm-spont-guideline-item ${isSelected ? 'is-selected' : ''} ${entry.requiresRitual ? 'is-ritual' : ''}`}
-													onClick={() => handleSelectGuideline(entry)}
-												>
-													<span class="arm-spont-guideline-level arm-tabular">
-														{entry.level !== null
-															? `Lvl ${entry.level}`
-															: entry.isGeneral
-																? 'Gen'
-																: entry.levelLabel}
-													</span>
-													<span class="arm-spont-guideline-desc">
-														{entry.description}
-														{entry.requiresRitual && (
-															<span class="arm-pill arm-pill-warn arm-spont-inline-tag">
-																Ritual only
-															</span>
-														)}
-														{entry.hasCustomBaseRdt && (
-															<span class="arm-pill arm-spont-inline-tag">
-																Base {entry.baseRange}/{entry.baseDuration}/
-																{entry.baseTarget}
-															</span>
-														)}
-													</span>
-												</button>
-											);
-										})}
-									</div>
-								))
-							)}
-						</div>
-
-						{guidelineDoc.notes.length > 0 && (
-							<details class="arm-spont-notes-details">
-								<summary class="arm-tiny arm-muted">
-									Guideline modifier notes ({guidelineDoc.notes.length})
-								</summary>
-								<ul class="arm-spont-notes-list">
-									{guidelineDoc.notes.map((note, idx) => (
-										<li key={idx}>{note}</li>
-									))}
-								</ul>
-							</details>
-						)}
-					</>
-				) : (
-					<p class="arm-empty-hint">
-						No parsed guidelines found for {technique} {form}—enter a base level
-						manually below.
-					</p>
-				)}
-			</section>
-
-			<section class="arm-spont-params-grid">
-				<label class="arm-field">
-					<span class="arm-label">Base level</span>
-					<input
-						ref={baseLevelInputRef}
-						type="number"
-						min={1}
-						step={1}
-						class="arm-inline-input arm-tabular"
-						aria-label="Base level"
-						value={baseLevel}
-						onInput={(e) =>
-							handleBaseLevelInput((e.target as HTMLInputElement).value)
-						}
-					/>
-				</label>
-
-				<label class="arm-field">
-					<span class="arm-label">Range</span>
-					<select
-						class="arm-inline-select"
-						aria-label="Range"
-						value={selectedRange.name}
-						onChange={(e) =>
-							setRangeName((e.target as HTMLSelectElement).value)
-						}
-					>
-						{SPONTANEOUS_RANGES.map((opt) => (
-							<option key={opt.name} value={opt.name}>
-								{opt.name} (+{opt.magnitude})
-							</option>
-						))}
-					</select>
-				</label>
-
-				<label class="arm-field">
-					<span class="arm-label">Duration</span>
-					<select
-						class="arm-inline-select"
-						aria-label="Duration"
-						value={selectedDuration.name}
-						onChange={(e) =>
-							setDurationName((e.target as HTMLSelectElement).value)
-						}
-					>
-						{SPONTANEOUS_DURATIONS.map((opt) => (
-							<option key={opt.name} value={opt.name}>
-								{opt.name} (+{opt.magnitude})
-							</option>
-						))}
-					</select>
-				</label>
-
-				<label class="arm-field">
-					<span class="arm-label">Target</span>
-					<select
-						class="arm-inline-select"
-						aria-label="Target"
-						value={selectedTarget.name}
-						onChange={(e) =>
-							setTargetName((e.target as HTMLSelectElement).value)
-						}
-					>
-						{targetOptions.map((opt) => (
-							<option key={opt.name} value={opt.name}>
-								{opt.name} (+{opt.magnitude})
-							</option>
-						))}
-					</select>
-				</label>
-
-				<div class="arm-field">
-					<span class="arm-label">Additional magnitudes</span>
-					<div class="arm-spont-mag-control">
-						<button
-							type="button"
-							class="arm-icon-btn"
-							aria-label="Decrease additional magnitudes"
-							onClick={() => setAdditionalMagnitudes((prev) => prev - 1)}
-						>
-							−
-						</button>
-						<input
-							type="number"
-							step={1}
-							class="arm-num-input arm-tabular"
-							aria-label="Additional magnitudes"
-							value={additionalMagnitudes}
-							onInput={(e) => {
-								const raw = (e.target as HTMLInputElement).value.trim();
-								setAdditionalMagnitudes(
-									raw === '' || raw === '-' ? 0 : Math.trunc(Number(raw) || 0),
-								);
-							}}
-						/>
-						<button
-							type="button"
-							class="arm-icon-btn"
-							aria-label="Increase additional magnitudes"
-							onClick={() => setAdditionalMagnitudes((prev) => prev + 1)}
-						>
-							+
-						</button>
-					</div>
-				</div>
-			</section>
+			<SpellParametersGrid
+				baseLevel={baseLevel}
+				baseLevelInputRef={baseLevelInputRef}
+				rangeName={selectedRange.name}
+				durationName={selectedDuration.name}
+				targetName={selectedTarget.name}
+				additionalMagnitudes={additionalMagnitudes}
+				rangeOptions={SPONTANEOUS_RANGES}
+				durationOptions={SPONTANEOUS_DURATIONS}
+				targetOptions={targetOptions}
+				onBaseLevelInput={handleBaseLevelInput}
+				onRangeChange={setRangeName}
+				onDurationChange={setDurationName}
+				onTargetChange={setTargetName}
+				onAdditionalMagnitudesChange={setAdditionalMagnitudes}
+			/>
 
 			<div class="arm-spont-options-toggle-bar">
 				<button

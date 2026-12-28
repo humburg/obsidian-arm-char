@@ -52,6 +52,7 @@ const CANONICAL_DURATIONS = new Map<string, string>([
 	['sun', 'Sun'],
 	['ring', 'Ring'],
 	['moon', 'Moon'],
+	['year', 'Year'],
 ]);
 
 const CANONICAL_TARGETS = new Map<string, string>([
@@ -61,6 +62,7 @@ const CANONICAL_TARGETS = new Map<string, string>([
 	['group', 'Group'],
 	['room', 'Room'],
 	['structure', 'Structure'],
+	['boundary', 'Boundary'],
 	['taste', 'Taste'],
 	['touch', 'Touch'],
 	['smell', 'Smell'],
