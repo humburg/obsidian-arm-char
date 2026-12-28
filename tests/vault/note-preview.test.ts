@@ -237,4 +237,61 @@ describe('computePopoverPosition', () => {
 		expect(pos.top).toBe(12);
 		expect(pos.left).toBe(12);
 	});
+
+	it('places popover to the right or left when preferSide is enabled and falls back when narrow', () => {
+		const wideViewport = { width: 1400, height: 800 };
+		const centeredRow = {
+			top: 200,
+			bottom: 244,
+			left: 380,
+			right: 920,
+			width: 540,
+			height: 44,
+		};
+		expect(
+			computePopoverPosition(centeredRow, popover, wideViewport, {
+				preferSide: true,
+				gap: 10,
+			}),
+		).toEqual({
+			top: 200,
+			left: 930,
+			placement: 'right',
+		});
+
+		const rightRow = {
+			top: 200,
+			bottom: 244,
+			left: 600,
+			right: 1150,
+			width: 550,
+			height: 44,
+		};
+		expect(
+			computePopoverPosition(rightRow, popover, wideViewport, {
+				preferSide: true,
+				gap: 10,
+			}),
+		).toEqual({
+			top: 200,
+			left: 170,
+			placement: 'left',
+		});
+
+		const narrowViewport = { width: 700, height: 800 };
+		const fullRow = {
+			top: 200,
+			bottom: 244,
+			left: 40,
+			right: 660,
+			width: 620,
+			height: 44,
+		};
+		expect(
+			computePopoverPosition(fullRow, popover, narrowViewport, {
+				preferSide: true,
+				gap: 10,
+			}).placement,
+		).toBe('below');
+	});
 });

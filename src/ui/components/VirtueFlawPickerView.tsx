@@ -11,11 +11,15 @@ import {
 	type VirtueFlawScorerFactory,
 } from '../../domain/character/virtue-flaw-picker';
 
+import type { LinkPreviewController } from './LinkPreviewController';
+
 export interface VirtueFlawPickerViewProps {
 	kind: VirtueFlawKind;
 	items: readonly VirtueFlawRef[];
 	initialType?: string;
 	initialCost?: string;
+	sourcePath?: string;
+	linkPreview?: LinkPreviewController;
 	createScorer?: VirtueFlawScorerFactory;
 	onSelect: (selection: VirtueFlawPickerSelection) => void;
 }
@@ -30,6 +34,8 @@ export function VirtueFlawPickerView({
 	items,
 	initialType = '',
 	initialCost = '',
+	sourcePath = '',
+	linkPreview,
 	createScorer,
 	onSelect,
 }: VirtueFlawPickerViewProps): JSX.Element {
@@ -70,15 +76,17 @@ export function VirtueFlawPickerView({
 
 	useEffect(() => {
 		if (pendingOption) {
+			linkPreview?.hide();
 			confirmBtnRef.current?.focus();
 		} else {
 			searchInputRef.current?.focus();
 		}
-	}, [pendingOption]);
+	}, [pendingOption, linkPreview]);
 
 	useEffect(() => {
 		setActiveIndex(0);
-	}, [query, typeFilter, costFilter]);
+		linkPreview?.hide();
+	}, [query, typeFilter, costFilter, linkPreview]);
 
 	useEffect(() => {
 		if (pendingOption || clampedIndex < 0 || !listRef.current) {
@@ -91,6 +99,7 @@ export function VirtueFlawPickerView({
 	}, [clampedIndex, pendingOption]);
 
 	const handleChooseOption = (option: VirtueFlawPickerOption) => {
+		linkPreview?.hide();
 		const needsCost = option.costs.length > 1;
 		const needsType = option.typeChoices.length > 1;
 		if (!needsCost && !needsType) {
@@ -340,6 +349,23 @@ export function VirtueFlawPickerView({
 									option.isCustom ? 'is-custom' : ''
 								}`}
 								onMouseEnter={() => setActiveIndex(idx)}
+								onPointerEnter={(e) => {
+									if (e.pointerType === 'touch' || option.isCustom) {
+										return;
+									}
+									linkPreview?.handleLinkEnter(
+										e.currentTarget,
+										option.ref,
+										sourcePath,
+										option.item?.path,
+									);
+								}}
+								onPointerLeave={(e) => {
+									if (e.pointerType === 'touch' || option.isCustom) {
+										return;
+									}
+									linkPreview?.handleLinkLeave(e.currentTarget);
+								}}
 								onClick={() => handleChooseOption(option)}
 							>
 								<div class="arm-spell-picker-item-head">

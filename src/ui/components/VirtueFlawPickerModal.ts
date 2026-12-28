@@ -6,6 +6,7 @@ import type {
 	VirtueFlawRef,
 } from '../../domain/character/virtue-flaw-picker';
 import type { ReferenceIndex } from '../../vault/reference-index';
+import { LinkPreviewController } from './LinkPreviewController';
 import { VirtueFlawPickerView } from './VirtueFlawPickerView';
 
 export interface VirtueFlawPickerInitialFilters {
@@ -21,6 +22,7 @@ export class VirtueFlawPickerModal extends Modal {
 	private readonly kind: VirtueFlawKind;
 	private readonly items: VirtueFlawRef[];
 	private readonly initialFilters: VirtueFlawPickerInitialFilters;
+	private readonly linkPreview: LinkPreviewController;
 	private readonly onSelect: (selection: VirtueFlawPickerSelection) => void;
 
 	constructor(
@@ -38,6 +40,10 @@ export class VirtueFlawPickerModal extends Modal {
 				: referenceIndex.listFlaws();
 		this.onSelect = onSelect;
 		this.initialFilters = initialFilters;
+		this.linkPreview = new LinkPreviewController(app, {
+			aboveModal: true,
+			preferSide: true,
+		});
 	}
 
 	onOpen(): void {
@@ -50,8 +56,10 @@ export class VirtueFlawPickerModal extends Modal {
 				items: this.items,
 				initialType: this.initialFilters.type,
 				initialCost: this.initialFilters.cost,
+				linkPreview: this.linkPreview,
 				createScorer: (query) => prepareFuzzySearch(query),
 				onSelect: (selection) => {
+					this.linkPreview.hide();
 					this.close();
 					this.onSelect(selection);
 				},
@@ -61,6 +69,7 @@ export class VirtueFlawPickerModal extends Modal {
 	}
 
 	onClose(): void {
+		this.linkPreview.dispose();
 		render(null, this.contentEl);
 		this.contentEl.empty();
 	}

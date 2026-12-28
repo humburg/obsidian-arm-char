@@ -15,6 +15,10 @@
 	transition: opacity 100ms ease-out;
 }
 
+.arm-link-preview-popover.is-above-modal {
+	z-index: calc(var(--layer-modal, 50) + 10);
+}
+
 .arm-link-preview-popover.is-measuring {
 	visibility: hidden;
 	opacity: 0;

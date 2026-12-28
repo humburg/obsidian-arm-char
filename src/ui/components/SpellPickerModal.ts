@@ -4,6 +4,7 @@ import type { SpellPickerSelection } from '../../domain/character/spell-picker';
 import type { ReferenceIndex } from '../../vault/reference-index';
 import type { SpellRef } from '../../vault/reference-types';
 import type { SpellPickerDesignContext } from './FormulaicSpellDesigner';
+import { LinkPreviewController } from './LinkPreviewController';
 import { SpellPickerView } from './SpellPickerView';
 
 export interface SpellPickerInitialFilters {
@@ -21,6 +22,7 @@ export class SpellPickerModal extends Modal {
 	private readonly spells: SpellRef[];
 	private readonly initialFilters: SpellPickerInitialFilters;
 	private readonly designContext?: SpellPickerDesignContext;
+	private readonly linkPreview: LinkPreviewController;
 	private readonly onSelect: (selection: SpellPickerSelection) => void;
 
 	constructor(
@@ -36,6 +38,10 @@ export class SpellPickerModal extends Modal {
 		this.onSelect = onSelect;
 		this.initialFilters = initialFilters;
 		this.designContext = designContext;
+		this.linkPreview = new LinkPreviewController(app, {
+			aboveModal: true,
+			preferSide: true,
+		});
 	}
 
 	onOpen(): void {
@@ -50,6 +56,7 @@ export class SpellPickerModal extends Modal {
 				initialTechnique: this.initialFilters.technique,
 				initialForm: this.initialFilters.form,
 				designContext: this.designContext,
+				linkPreview: this.linkPreview,
 				createScorer: (query) => prepareFuzzySearch(query),
 				onDesignModeChange: (isDesigning) => {
 					this.modalEl.toggleClass('arm-spont-modal', isDesigning);
@@ -58,6 +65,7 @@ export class SpellPickerModal extends Modal {
 					this.close();
 				},
 				onSelect: (selection) => {
+					this.linkPreview.hide();
 					this.close();
 					this.onSelect(selection);
 				},
@@ -67,6 +75,7 @@ export class SpellPickerModal extends Modal {
 	}
 
 	onClose(): void {
+		this.linkPreview.dispose();
 		render(null, this.contentEl);
 		this.contentEl.empty();
 	}

@@ -22,6 +22,7 @@ import {
 	FormulaicSpellDesigner,
 	type SpellPickerDesignContext,
 } from './FormulaicSpellDesigner';
+import type { LinkPreviewController } from './LinkPreviewController';
 
 export interface SpellPickerViewProps {
 	app?: App;
@@ -30,6 +31,7 @@ export interface SpellPickerViewProps {
 	initialTechnique?: string;
 	initialForm?: string;
 	designContext?: SpellPickerDesignContext;
+	linkPreview?: LinkPreviewController;
 	createScorer?: SpellScorerFactory;
 	onDesignModeChange?: (isDesigning: boolean) => void;
 	onCloseModal?: () => void;
@@ -49,6 +51,7 @@ export function SpellPickerView({
 	initialTechnique = '',
 	initialForm = '',
 	designContext,
+	linkPreview,
 	createScorer,
 	onDesignModeChange,
 	onCloseModal,
@@ -80,15 +83,17 @@ export function SpellPickerView({
 
 	useEffect(() => {
 		if (isDesigningNew) {
+			linkPreview?.hide();
 			return;
 		}
 		if (pendingGeneralOption) {
+			linkPreview?.hide();
 			levelInputRef.current?.focus();
 			levelInputRef.current?.select();
 		} else {
 			searchInputRef.current?.focus();
 		}
-	}, [pendingGeneralOption, isDesigningNew]);
+	}, [pendingGeneralOption, isDesigningNew, linkPreview]);
 
 	const result = useMemo(
 		() =>
@@ -110,7 +115,8 @@ export function SpellPickerView({
 
 	useEffect(() => {
 		setActiveIndex(0);
-	}, [query, techFilter, formFilter]);
+		linkPreview?.hide();
+	}, [query, techFilter, formFilter, linkPreview]);
 
 	useEffect(() => {
 		if (
@@ -174,6 +180,7 @@ export function SpellPickerView({
 	}
 
 	const handleChooseOption = (option: SpellPickerOption) => {
+		linkPreview?.hide();
 		if (option.isGeneral && option.spell) {
 			const hasMagnitudes = getSpellTotalMagnitudes(option.spell) !== 0;
 			const defaultInclude = hasMagnitudes;
@@ -494,6 +501,23 @@ export function SpellPickerView({
 									option.isCustom ? 'is-custom' : ''
 								}`}
 								onMouseEnter={() => setActiveIndex(index)}
+								onPointerEnter={(e) => {
+									if (e.pointerType === 'touch' || option.isCustom) {
+										return;
+									}
+									linkPreview?.handleLinkEnter(
+										e.currentTarget,
+										option.ref,
+										designContext?.sourcePath ?? '',
+										option.spell?.path,
+									);
+								}}
+								onPointerLeave={(e) => {
+									if (e.pointerType === 'touch' || option.isCustom) {
+										return;
+									}
+									linkPreview?.handleLinkLeave(e.currentTarget);
+								}}
 								onClick={() => handleChooseOption(option)}
 							>
 								<div class="arm-spell-picker-item-head">

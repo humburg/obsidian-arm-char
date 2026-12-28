@@ -19,13 +19,21 @@ const OPEN_DELAY_MS = 250;
 const SWITCH_DELAY_MS = 150;
 const CLOSE_DELAY_MS = 180;
 
+export interface LinkPreviewOptions {
+	/** Render above Obsidian modals (`z-index > --layer-modal`). */
+	aboveModal?: boolean;
+	/** Prefer placing the popover beside the anchor (right/left) instead of covering rows below. */
+	preferSide?: boolean;
+}
+
 /**
- * Manages a single custom Markdown hover preview popover for an `ArmSheetView`.
+ * Manages a single custom Markdown hover preview popover for an `ArmSheetView` or picker `Modal`.
  * Renders linked note Markdown via `MarkdownRenderer` with a dedicated `Component`
  * lifecycle, hover-bridge grace period, viewport clamping, and full cleanup on dispose.
  */
 export class LinkPreviewController {
 	private readonly app: App;
+	private readonly options: LinkPreviewOptions;
 	private activeTargetEl: HTMLElement | null = null;
 	private pendingTargetEl: HTMLElement | null = null;
 	private popoverEl: HTMLElement | null = null;
@@ -41,17 +49,19 @@ export class LinkPreviewController {
 	private scrollHandler: ((event: Event) => void) | null = null;
 	private resizeHandler: (() => void) | null = null;
 
-	constructor(app: App) {
+	constructor(app: App, options: LinkPreviewOptions = {}) {
 		this.app = app;
+		this.options = options;
 	}
 
 	handleLinkEnter(
 		targetEl: HTMLElement,
 		linkRef: string,
 		sourcePath: string,
+		explicitFilePath?: string,
 	): void {
 		const trimmed = linkRef.trim();
-		if (!trimmed) {
+		if (!trimmed && !explicitFilePath) {
 			return;
 		}
 
@@ -62,10 +72,21 @@ export class LinkPreviewController {
 			return;
 		}
 
-		const file = resolveLinkFile(this.app, trimmed, sourcePath);
+		let file: TFile | null = null;
+		if (explicitFilePath) {
+			const candidate = this.app.vault.getAbstractFileByPath(explicitFilePath);
+			if (candidate instanceof TFile) {
+				file = candidate;
+			}
+		}
+		if (!file && trimmed) {
+			file = resolveLinkFile(this.app, trimmed, sourcePath);
+		}
 		if (!file) {
 			return;
 		}
+
+		const effectiveRef = trimmed || file.path;
 
 		this.clearOpenTimer();
 		this.clearCloseTimer();
@@ -75,7 +96,7 @@ export class LinkPreviewController {
 		this.openTimer = window.setTimeout(() => {
 			this.openTimer = null;
 			this.pendingTargetEl = null;
-			void this.showForFile(targetEl, file, trimmed, sourcePath);
+			void this.showForFile(targetEl, file, effectiveRef, sourcePath);
 		}, delay);
 	}
 
@@ -231,7 +252,9 @@ export class LinkPreviewController {
 		this.teardownPopover();
 
 		const popoverEl = doc.body.createDiv({
-			cls: 'arm-link-preview-popover is-measuring',
+			cls: this.options.aboveModal
+				? 'arm-link-preview-popover is-above-modal is-measuring'
+				: 'arm-link-preview-popover is-measuring',
 			attr: {
 				role: 'dialog',
 				'aria-label': title,
@@ -382,10 +405,15 @@ export class LinkPreviewController {
 
 		const anchorRect = this.activeTargetEl.getBoundingClientRect();
 		const popoverRect = this.popoverEl.getBoundingClientRect();
-		const pos = computePopoverPosition(anchorRect, popoverRect, {
-			width: this.activeWin.innerWidth,
-			height: this.activeWin.innerHeight,
-		});
+		const pos = computePopoverPosition(
+			anchorRect,
+			popoverRect,
+			{
+				width: this.activeWin.innerWidth,
+				height: this.activeWin.innerHeight,
+			},
+			this.options.preferSide ? { preferSide: true, gap: 10 } : undefined,
+		);
 
 		this.popoverEl.style.top = `${pos.top}px`;
 		this.popoverEl.style.left = `${pos.left}px`;
