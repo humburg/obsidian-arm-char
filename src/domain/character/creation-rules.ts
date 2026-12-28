@@ -321,7 +321,11 @@ export function computeCreationSummary(
 		) {
 			hasGift = true;
 		}
-		if (typesLower.includes('social status') || normName === 'hermetic magus') {
+		if (
+			typesLower.includes('social status') ||
+			typesLower.includes('status') ||
+			normName === 'hermetic magus'
+		) {
 			socialStatusCount += 1;
 		}
 		if (!isFree) {
@@ -332,6 +336,22 @@ export function computeCreationSummary(
 		}
 		if (!isMagus && !hasGift && typesLower.includes('hermetic')) {
 			nonMagusHasHermetic = true;
+		}
+		if (v.isCostMissing) {
+			addIssue(
+				'virtues-flaws',
+				`missing-virtue-cost-${v.index}`,
+				'warning',
+				`${v.displayName} requires choosing a cost (${v.availableCosts.join(' or ')}).`,
+			);
+		}
+		if (v.isTypeMissing) {
+			addIssue(
+				'virtues-flaws',
+				`missing-virtue-type-${v.index}`,
+				'warning',
+				`${v.displayName} requires choosing a type (${v.availableTypes.join(' or ')}).`,
+			);
 		}
 		if (v.isTargetMissing) {
 			addIssue(
@@ -357,7 +377,10 @@ export function computeCreationSummary(
 			freeFlawSet.has(f.index) ||
 			(f.cost ?? '').trim().toLowerCase() === 'free';
 
-		if (typesLower.includes('social status')) {
+		if (
+			typesLower.includes('social status') ||
+			typesLower.includes('status')
+		) {
 			socialStatusCount += 1;
 		}
 		if (typesLower.includes('hermetic')) {
@@ -383,6 +406,22 @@ export function computeCreationSummary(
 			if (isGrog && f.points >= 3) {
 				grogHasMajor = true;
 			}
+		}
+		if (f.isCostMissing) {
+			addIssue(
+				'virtues-flaws',
+				`missing-flaw-cost-${f.index}`,
+				'warning',
+				`${f.displayName} requires choosing a cost (${f.availableCosts.join(' or ')}).`,
+			);
+		}
+		if (f.isTypeMissing) {
+			addIssue(
+				'virtues-flaws',
+				`missing-flaw-type-${f.index}`,
+				'warning',
+				`${f.displayName} requires choosing a type (${f.availableTypes.join(' or ')}).`,
+			);
 		}
 		if (f.isTargetMissing) {
 			addIssue(

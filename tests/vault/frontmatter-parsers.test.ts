@@ -55,6 +55,63 @@ describe('obsidian-ars-magica frontmatter parsers', () => {
 		}
 	});
 
+	it('distinguishes simultaneous multi-types from exclusive type choices and multi-cost choices', () => {
+		// Compendium simultaneous array (e.g. Suppressed Gift)
+		const suppressedGift = parseReferenceFrontmatter(
+			{ path: 'flaws/Suppressed-Gift.md', basename: 'Suppressed-Gift' },
+			{
+				name: 'Suppressed Gift',
+				category: 'Flaw',
+				cost: 'Major',
+				type: ['Hermetic', 'Story'],
+			},
+		);
+		expect(suppressedGift?.category).toBe('flaw');
+		if (suppressedGift?.category === 'flaw') {
+			expect(suppressedGift.fixedTypes).toEqual(['Hermetic', 'Story']);
+			expect(suppressedGift.typeChoices).toEqual([]);
+			expect(suppressedGift.types).toEqual(['Hermetic', 'Story']);
+		}
+
+		// Compendium "and" compound (e.g. Primogeniture Lineage)
+		const primogeniture = parseReferenceFrontmatter(
+			{
+				path: 'flaws/Primogeniture-Lineage.md',
+				basename: 'Primogeniture-Lineage',
+			},
+			{
+				name: 'Primogeniture Lineage',
+				category: 'Flaw',
+				cost: 'Minor',
+				type: ['Story and Hermetic'],
+			},
+		);
+		expect(primogeniture?.category).toBe('flaw');
+		if (primogeniture?.category === 'flaw') {
+			expect(primogeniture.fixedTypes).toEqual(['Story', 'Hermetic']);
+			expect(primogeniture.typeChoices).toEqual([]);
+			expect(primogeniture.types).toEqual(['Story', 'Hermetic']);
+		}
+
+		// Compendium "or" choice (e.g. Curse of Slander) + Minor or Major cost
+		const curseChoice = parseReferenceFrontmatter(
+			{ path: 'flaws/Curse-of-Slander.md', basename: 'Curse-of-Slander' },
+			{
+				name: 'Curse of Slander',
+				category: 'Flaw',
+				cost: 'Minor or Major',
+				type: ['General or Supernatural'],
+			},
+		);
+		expect(curseChoice?.category).toBe('flaw');
+		if (curseChoice?.category === 'flaw') {
+			expect(curseChoice.costs).toEqual(['Minor', 'Major']);
+			expect(curseChoice.fixedTypes).toEqual([]);
+			expect(curseChoice.typeChoices).toEqual(['General', 'Supernatural']);
+			expect(curseChoice.types).toEqual(['General', 'Supernatural']);
+		}
+	});
+
 	it('parses optional targetType metadata from Virtue and Flaw frontmatter', () => {
 		const byField = parseReferenceFrontmatter(
 			{ path: 'virtues/Custom-Art-Gift.md', basename: 'Custom-Art-Gift' },

@@ -14,7 +14,7 @@ import {
 	type TargetOption,
 } from '../../domain/character/virtue-flaw-targets';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { VirtueFlawPickerModal } from '../components/VirtueFlawPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 import { CreationBudgetBanner } from './CreationBudgetBanner';
@@ -132,13 +132,26 @@ export function VirtuesFlawsStage({
 	};
 
 	const openAdd = (kind: 'virtue' | 'flaw') => {
-		new ReferencePickerModal(app, referenceIndex, kind, (item) => {
-			const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
-			onUpdate({
-				...state,
-				[listKey]: [...state[listKey], { ref: item.ref }],
-			});
-		}).open();
+		new VirtueFlawPickerModal(
+			app,
+			referenceIndex,
+			kind,
+			(selection) => {
+				const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
+				onUpdate({
+					...state,
+					[listKey]: [
+						...state[listKey],
+						{
+							ref: selection.option.ref,
+							...(selection.cost ? { cost: selection.cost } : {}),
+							...(selection.type ? { type: selection.type } : {}),
+						},
+					],
+				});
+			},
+			state.characterType === 'Grog' ? { cost: 'Minor' } : {},
+		).open();
 	};
 
 	const renderTargetControl = (
@@ -302,6 +315,12 @@ export function VirtuesFlawsStage({
 										{t}
 									</span>
 								))}
+								{item.isCostMissing && (
+									<span class="arm-pill arm-pill-warn">Choose cost</span>
+								)}
+								{item.isTypeMissing && (
+									<span class="arm-pill arm-pill-warn">Choose type</span>
+								)}
 								{item.isTargetMissing && (
 									<span class="arm-pill arm-pill-warn">
 										{TARGET_KIND_META[item.targetKind].missingLabel}
@@ -327,6 +346,44 @@ export function VirtuesFlawsStage({
 								</button>
 							</div>
 							<div class="arm-vf-edit-row">
+								{item.requiresCostChoice && (
+									<select
+										class={`arm-inline-select ${item.isCostMissing ? 'arm-select-warn' : ''}`}
+										aria-label={`${item.displayName} cost`}
+										value={item.cost ?? ''}
+										onChange={(e) =>
+											updateEntry(kind, item.index, {
+												cost: (e.target as HTMLSelectElement).value || undefined,
+											})
+										}
+									>
+										<option value="">Choose cost...</option>
+										{item.availableCosts.map((c) => (
+											<option key={c} value={c}>
+												{c}
+											</option>
+										))}
+									</select>
+								)}
+								{item.requiresTypeChoice && (
+									<select
+										class={`arm-inline-select ${item.isTypeMissing ? 'arm-select-warn' : ''}`}
+										aria-label={`${item.displayName} type`}
+										value={state[kind][item.index]?.type ?? ''}
+										onChange={(e) =>
+											updateEntry(kind, item.index, {
+												type: (e.target as HTMLSelectElement).value || undefined,
+											})
+										}
+									>
+										<option value="">Choose type...</option>
+										{item.availableTypes.map((t) => (
+											<option key={t} value={t}>
+												{t}
+											</option>
+										))}
+									</select>
+								)}
 								{renderTargetControl(kind, item)}
 								<input
 									type="text"

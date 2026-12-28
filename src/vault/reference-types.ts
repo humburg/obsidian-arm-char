@@ -39,7 +39,10 @@ export type VirtueFlawTargetKind =
 export interface VirtueRef extends BaseReferenceNote {
 	category: 'virtue';
 	cost: VirtueFlawCost;
+	costs?: string[];
 	types: string[];
+	fixedTypes?: string[];
+	typeChoices?: string[];
 	properties: string[];
 	targetType?: VirtueFlawTargetKind;
 }
@@ -47,7 +50,10 @@ export interface VirtueRef extends BaseReferenceNote {
 export interface FlawRef extends BaseReferenceNote {
 	category: 'flaw';
 	cost: VirtueFlawCost;
+	costs?: string[];
 	types: string[];
+	fixedTypes?: string[];
+	typeChoices?: string[];
 	properties: string[];
 	targetType?: VirtueFlawTargetKind;
 }

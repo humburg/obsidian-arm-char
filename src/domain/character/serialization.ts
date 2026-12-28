@@ -106,9 +106,13 @@ function readVirtueFlawList(value: unknown): VirtueFlawEntry[] {
 		if (typeof item === 'string') {
 			list.push({ ref: item });
 		} else if (isRecord(item) && typeof item['ref'] === 'string') {
+			const cost = readOptStr(item['cost']);
+			const type = readOptStr(item['type']);
 			list.push({
 				ref: item['ref'],
 				target: readOptStr(item['target']),
+				...(cost ? { cost } : {}),
+				...(type ? { type } : {}),
 				notes: readOptStr(item['notes']),
 			});
 		}
@@ -857,11 +861,15 @@ export function serializeCharacter(
 			virtues: state.virtues.map((v) => ({
 				ref: v.ref,
 				...(v.target ? { target: v.target } : {}),
+				...(v.cost ? { cost: v.cost } : {}),
+				...(v.type ? { type: v.type } : {}),
 				...(v.notes ? { notes: v.notes } : {}),
 			})),
 			flaws: state.flaws.map((f) => ({
 				ref: f.ref,
 				...(f.target ? { target: f.target } : {}),
+				...(f.cost ? { cost: f.cost } : {}),
+				...(f.type ? { type: f.type } : {}),
 				...(f.notes ? { notes: f.notes } : {}),
 			})),
 			abilities: state.abilities.map((a) => ({

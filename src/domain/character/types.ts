@@ -22,6 +22,8 @@ export interface CharacteristicEntry {
 export interface VirtueFlawEntry {
 	ref: LinkRef;
 	target?: string;
+	cost?: string;
+	type?: string;
 	notes?: string;
 }
 
@@ -160,8 +162,14 @@ export interface DerivedVirtueFlaw {
 	ref: LinkRef;
 	displayName: string;
 	cost: string | null;
+	availableCosts: string[];
+	requiresCostChoice: boolean;
+	isCostMissing: boolean;
 	points: number;
 	types: string[];
+	availableTypes: string[];
+	requiresTypeChoice: boolean;
+	isTypeMissing: boolean;
 	target?: string;
 	targetKind: VirtueFlawTargetKind;
 	requiresTarget: boolean;

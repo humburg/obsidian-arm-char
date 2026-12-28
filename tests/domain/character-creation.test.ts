@@ -309,6 +309,86 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		);
 	});
 
+	it('keeps simultaneous multi-types together (e.g. Suppressed Gift) while requiring choices for "or" types/costs', () => {
+		const flexRefs = createMockRefs({
+			flaws: [
+				{
+					...makeFlaw('Suppressed Gift', 'Major', ['Hermetic', 'Story']),
+					fixedTypes: ['Hermetic', 'Story'],
+					typeChoices: [],
+				},
+				{
+					...makeFlaw('Curse of Slander', 'Minor or Major', [
+						'General or Supernatural',
+					]),
+					costs: ['Minor', 'Major'],
+					fixedTypes: [],
+					typeChoices: ['General', 'Supernatural'],
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({
+			name: 'Cassian',
+			characterType: 'Magus',
+			house: 'Bonisagus',
+		});
+		ch.creation = createInitialCreationState('Magus', 'Bonisagus');
+		ch.flaws = [
+			{ ref: '[[Suppressed-Gift|Suppressed Gift]]' },
+			{ ref: '[[Curse-of-Slander|Curse of Slander]]' },
+		];
+
+		const unchosenDerived = computeCharacterDerived(ch, flexRefs, {
+			linkedData: {},
+		});
+		const unchosenSummary = computeCreationSummary(ch, unchosenDerived, flexRefs);
+
+		// Suppressed Gift has BOTH Hermetic & Story with NO choice prompt
+		expect(unchosenDerived.flaws[0]?.requiresTypeChoice).toBe(false);
+		expect(unchosenDerived.flaws[0]?.isTypeMissing).toBe(false);
+		expect(unchosenDerived.flaws[0]?.types).toEqual(['Hermetic', 'Story']);
+		expect(unchosenSummary.virtuesFlaws.hasHermeticFlaw).toBe(true);
+		expect(unchosenSummary.virtuesFlaws.storyFlawCount).toBe(1);
+
+		// Curse of Slander ("or" cost & "or" type) requires player choices
+		expect(unchosenDerived.flaws[1]?.requiresCostChoice).toBe(true);
+		expect(unchosenDerived.flaws[1]?.isCostMissing).toBe(true);
+		expect(unchosenDerived.flaws[1]?.requiresTypeChoice).toBe(true);
+		expect(unchosenDerived.flaws[1]?.isTypeMissing).toBe(true);
+		expect(unchosenDerived.flaws[1]?.points).toBe(0);
+		expect(
+			unchosenSummary.issues.some((i) => i.code === 'missing-flaw-cost-1'),
+		).toBe(true);
+		expect(
+			unchosenSummary.issues.some((i) => i.code === 'missing-flaw-type-1'),
+		).toBe(true);
+
+		// Player chooses Minor + Supernatural for Curse of Slander
+		ch.flaws[1] = {
+			ref: '[[Curse-of-Slander|Curse of Slander]]',
+			cost: 'Minor',
+			type: 'Supernatural',
+		};
+		const chosenDerived = computeCharacterDerived(ch, flexRefs, {
+			linkedData: {},
+		});
+		const chosenSummary = computeCreationSummary(ch, chosenDerived, flexRefs);
+		expect(chosenDerived.flaws[1]?.cost).toBe('Minor');
+		expect(chosenDerived.flaws[1]?.points).toBe(1);
+		expect(chosenDerived.flaws[1]?.types).toEqual(['Supernatural']);
+		expect(chosenSummary.virtuesFlaws.paidFlawPoints).toBe(4); // 3 + 1
+
+		// Round-trip serialization preserves chosen cost & type
+		const serialized = serializeCharacter(ch, chosenDerived);
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.flaws[1]?.cost).toBe('Minor');
+		expect(restored.flaws[1]?.type).toBe('Supernatural');
+	});
+
 	it('applies Improved Characteristics, Wealthy, Educated, Skilled Parens, and syncs stage XP cleanly', () => {
 		let magus = createDefaultCharacter({
 			name: 'Ignatius',

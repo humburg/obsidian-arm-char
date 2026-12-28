@@ -1,5 +1,13 @@
 import type { CrossEntityContext } from '../../core/entity-types';
-import type { ReferenceLookup } from '../../vault/reference-types';
+import {
+	getVirtueFlawCosts,
+	getVirtueFlawTypeInfo,
+} from '../../vault/frontmatter-parsers';
+import type {
+	FlawRef,
+	ReferenceLookup,
+	VirtueRef,
+} from '../../vault/reference-types';
 import { lookupKeysForRef, wikilinkDisplayLabel } from '../../vault/wikilink';
 import {
 	CHARACTERISTIC_KEYS,
@@ -613,6 +621,84 @@ export function formatSigned(value: number): string {
 	return value > 0 ? `+${value}` : String(value);
 }
 
+function matchChoiceOption(
+	raw: string | undefined,
+	options: readonly string[],
+): string | null {
+	const trimmed = raw?.trim();
+	if (!trimmed) {
+		return null;
+	}
+	const lower = trimmed.toLowerCase();
+	const exact = options.find((opt) => opt.toLowerCase() === lower);
+	return exact ?? trimmed;
+}
+
+function deriveVirtueFlawEntry(
+	entry: VirtueFlawEntry,
+	index: number,
+	refNote: VirtueRef | FlawRef | undefined,
+	refs: ReferenceLookup,
+): DerivedVirtueFlaw {
+	const availableCosts = refNote ? getVirtueFlawCosts(refNote) : [];
+	const typeInfo = refNote
+		? getVirtueFlawTypeInfo(refNote)
+		: { fixedTypes: [], typeChoices: [], allTypes: [] };
+	const availableTypes = typeInfo.typeChoices;
+	const requiresCostChoice = availableCosts.length > 1;
+	const requiresTypeChoice = typeInfo.typeChoices.length > 1;
+
+	const chosenCost = matchChoiceOption(entry.cost, availableCosts);
+	const resolvedCost =
+		chosenCost ?? (!requiresCostChoice ? (availableCosts[0] ?? null) : null);
+	const isCostMissing = requiresCostChoice && !resolvedCost;
+
+	const chosenType = matchChoiceOption(entry.type, availableTypes);
+	const resolvedTypes: string[] = [...typeInfo.fixedTypes];
+	if (requiresTypeChoice) {
+		if (
+			chosenType &&
+			!resolvedTypes.some((t) => t.toLowerCase() === chosenType.toLowerCase())
+		) {
+			resolvedTypes.push(chosenType);
+		}
+	} else if (chosenType && resolvedTypes.length === 0) {
+		resolvedTypes.push(chosenType);
+	}
+	const isTypeMissing = requiresTypeChoice && !chosenType;
+
+	const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+	const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
+		displayName,
+		refNote,
+	);
+	const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
+	const presentation = resolveTargetPresentation(entry.target, targetKind, refs);
+
+	return {
+		index,
+		ref: entry.ref,
+		displayName,
+		cost: resolvedCost,
+		availableCosts,
+		requiresCostChoice,
+		isCostMissing,
+		points: virtueFlawPoints(resolvedCost),
+		types: resolvedTypes,
+		availableTypes,
+		requiresTypeChoice,
+		isTypeMissing,
+		target: entry.target,
+		targetKind,
+		requiresTarget,
+		isTargetMissing: requiresTarget && !hasTarget,
+		targetDisplayLabel: presentation.displayLabel,
+		targetLinkRef: presentation.linkRef,
+		notes: entry.notes,
+		resolved: Boolean(refNote),
+	};
+}
+
 /**
  * Computes all derived Ars Magica 5th Edition character totals from persisted state and vault references.
  */
@@ -621,69 +707,13 @@ export function computeCharacterDerived(
 	refs: ReferenceLookup,
 	_linked: CrossEntityContext,
 ): DerivedCharacterSummary {
-	const virtues: DerivedVirtueFlaw[] = state.virtues.map((entry, index) => {
-		const refNote = refs.getVirtue(entry.ref);
-		const cost = refNote?.cost ?? null;
-		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
-		const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
-			displayName,
-			refNote,
-		);
-		const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
-		const presentation = resolveTargetPresentation(
-			entry.target,
-			targetKind,
-			refs,
-		);
-		return {
-			index,
-			ref: entry.ref,
-			displayName,
-			cost,
-			points: virtueFlawPoints(cost),
-			types: refNote?.types ?? [],
-			target: entry.target,
-			targetKind,
-			requiresTarget,
-			isTargetMissing: requiresTarget && !hasTarget,
-			targetDisplayLabel: presentation.displayLabel,
-			targetLinkRef: presentation.linkRef,
-			notes: entry.notes,
-			resolved: Boolean(refNote),
-		};
-	});
+	const virtues: DerivedVirtueFlaw[] = state.virtues.map((entry, index) =>
+		deriveVirtueFlawEntry(entry, index, refs.getVirtue(entry.ref), refs),
+	);
 
-	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) => {
-		const refNote = refs.getFlaw(entry.ref);
-		const cost = refNote?.cost ?? null;
-		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
-		const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
-			displayName,
-			refNote,
-		);
-		const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
-		const presentation = resolveTargetPresentation(
-			entry.target,
-			targetKind,
-			refs,
-		);
-		return {
-			index,
-			ref: entry.ref,
-			displayName,
-			cost,
-			points: virtueFlawPoints(cost),
-			types: refNote?.types ?? [],
-			target: entry.target,
-			targetKind,
-			requiresTarget,
-			isTargetMissing: requiresTarget && !hasTarget,
-			targetDisplayLabel: presentation.displayLabel,
-			targetLinkRef: presentation.linkRef,
-			notes: entry.notes,
-			resolved: Boolean(refNote),
-		};
-	});
+	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) =>
+		deriveVirtueFlawEntry(entry, index, refs.getFlaw(entry.ref), refs),
+	);
 
 	const virtuePoints = virtues.reduce((sum, v) => sum + v.points, 0);
 	const flawPoints = flaws.reduce((sum, f) => sum + f.points, 0);
