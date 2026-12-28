@@ -7,11 +7,13 @@ import {
 } from '../../domain/character/creation-rules';
 import { formatSigned } from '../../domain/character/rules';
 import {
+	buildKnownSpellIndex,
 	evaluateGeneralSpellLevel,
 	filterAndRankSpells,
 	formatSpellArtsLabel,
 	formatSpellMagnitudeBreakdown,
 	getDefaultGeneralSpellInputLevel,
+	getSpellOptionKnownStatus,
 	getSpellTotalMagnitudes,
 	normalizeFormFilter,
 	normalizeTechniqueFilter,
@@ -159,6 +161,15 @@ export function SpellPickerView({
 		? designContext?.derived
 		: undefined;
 
+	const knownSpellIndex = useMemo(
+		() =>
+			buildKnownSpellIndex(
+				designContext?.derived.spells ?? [],
+				referenceIndex,
+			),
+		[designContext?.derived.spells, referenceIndex],
+	);
+
 	const maxLevelByPath = useMemo(() => {
 		const map = new Map<string, StartingSpellMaxLevelInfo>();
 		if (!startingCapDerived) {
@@ -188,6 +199,13 @@ export function SpellPickerView({
 	]);
 
 	const pendingSpell = pendingGeneralOption?.spell ?? null;
+	const pendingKnownLevels = useMemo(() => {
+		if (!pendingGeneralOption) {
+			return [];
+		}
+		return getSpellOptionKnownStatus(pendingGeneralOption, knownSpellIndex)
+			.knownGeneralLevels;
+	}, [pendingGeneralOption, knownSpellIndex]);
 	const pendingMaxInfo = useMemo(() => {
 		if (!pendingSpell || !startingCapDerived) {
 			return null;
@@ -222,8 +240,15 @@ export function SpellPickerView({
 			levelInput,
 			includeRdtMagnitudes,
 			pendingMaxInfo,
+			pendingKnownLevels,
 		);
-	}, [pendingSpell, levelInput, includeRdtMagnitudes, pendingMaxInfo]);
+	}, [
+		pendingSpell,
+		levelInput,
+		includeRdtMagnitudes,
+		pendingMaxInfo,
+		pendingKnownLevels,
+	]);
 
 	const renderSpellModifiers = () => {
 		if (!showSpellModifiers) {
@@ -342,6 +367,10 @@ export function SpellPickerView({
 	}
 
 	const handleChooseOption = (option: SpellPickerOption) => {
+		const knownStatus = getSpellOptionKnownStatus(option, knownSpellIndex);
+		if (knownStatus.isSelected) {
+			return;
+		}
 		linkPreview?.hide();
 		if (option.isGeneral && option.spell) {
 			const hasMagnitudes = getSpellTotalMagnitudes(option.spell) !== 0;
@@ -407,6 +436,11 @@ export function SpellPickerView({
 							<span class="arm-picker-title">{pendingGeneralOption.label}</span>
 							{levelEval.isRitual && (
 								<span class="arm-pill arm-pill-major">Ritual</span>
+							)}
+							{pendingKnownLevels.length > 0 && (
+								<span class="arm-pill arm-pill-selected">
+									✓ Selected (Lvl {pendingKnownLevels.join(', ')})
+								</span>
 							)}
 						</span>
 						{previewBadge && (
@@ -684,12 +718,18 @@ export function SpellPickerView({
 				) : (
 					options.map((option, index) => {
 						const isActive = index === clampedIndex;
+						const knownStatus = getSpellOptionKnownStatus(
+							option,
+							knownSpellIndex,
+						);
+						const isAlreadySelected = knownStatus.isSelected;
 						const capInfo =
 							checkStartingCap && option.spell
 								? (maxLevelByPath.get(option.spell.path) ?? null)
 								: null;
 						const exceedsCap = Boolean(
-							capInfo !== null &&
+							!isAlreadySelected &&
+								capInfo !== null &&
 								option.spell &&
 								!option.isGeneral &&
 								option.spell.level !== null &&
@@ -701,10 +741,13 @@ export function SpellPickerView({
 								type="button"
 								role="option"
 								aria-selected={isActive}
+								aria-disabled={isAlreadySelected ? 'true' : undefined}
 								data-option-index={index}
 								class={`arm-spell-picker-item ${isActive ? 'is-active' : ''} ${
 									option.isCustom ? 'is-custom' : ''
-								} ${exceedsCap ? 'is-incompatible' : ''}`}
+								} ${isAlreadySelected ? 'is-selected' : ''} ${
+									exceedsCap ? 'is-incompatible' : ''
+								}`}
 								onMouseEnter={() => setActiveIndex(index)}
 								onPointerEnter={(e) => {
 									if (e.pointerType === 'touch' || option.isCustom) {
@@ -730,6 +773,18 @@ export function SpellPickerView({
 										<span class="arm-picker-title">
 											{option.isCustom ? `Add "${option.label}"` : option.label}
 										</span>
+										{isAlreadySelected && (
+											<span class="arm-pill arm-pill-selected">✓ Selected</span>
+										)}
+										{knownStatus.knownGeneralLevels.length > 0 && (
+											<span
+												class="arm-pill arm-pill-selected"
+												title="Already selected at this level; select to add at a different level"
+											>
+												✓ Selected (Lvl{' '}
+												{knownStatus.knownGeneralLevels.join(', ')})
+											</span>
+										)}
 										{option.ritual && (
 											<span class="arm-pill arm-pill-major">Ritual</span>
 										)}

@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+	buildKnownSpellIndex,
 	evaluateGeneralSpellLevel,
 	filterAndRankSpells,
 	formatSpellArtsBadge,
 	formatSpellMagnitudeBreakdown,
 	formatSpellPickerSubtitle,
 	getDefaultGeneralSpellInputLevel,
+	getSpellOptionKnownStatus,
 	getSpellTotalMagnitudes,
+	isSpellSelectionDuplicate,
 	normalizeFormFilter,
 	normalizeTechniqueFilter,
 } from '../../src/domain/character/spell-picker';
@@ -416,5 +419,149 @@ describe('spell-picker filtering, ranking, and formatting', () => {
 		// Exactly at cap (18 direct) -> not over cap
 		const atCap = evaluateGeneralSpellLevel(deo, '18', false, cap);
 		expect(atCap.exceedsMaxLevel).toBe(false);
+	});
+
+	it('identifies already-selected fixed spells, custom spells, and General spells by level', () => {
+		const deo = makeSpell({
+			name: "Demon's Eternal Oblivion",
+			basename: 'Demons-Eternal-Oblivion',
+			technique: 'Perdo',
+			form: 'Vim',
+			arts: 'PeVi',
+			level: null,
+			isGeneral: true,
+			range: 'Voice',
+			duration: 'Momentary',
+			target: 'Individual',
+			rangeMagnitude: 2,
+			totalMagnitudes: 2,
+		});
+		const allSpells = [...SAMPLE_SPELLS, deo];
+		const lookup = {
+			getSpell(ref: string) {
+				const lower = ref.toLowerCase();
+				return allSpells.find(
+					(s) =>
+						lower.includes(s.basename.toLowerCase()) ||
+						lower.includes(s.name.toLowerCase()),
+				);
+			},
+		};
+
+		const knownSpells = [
+			{
+				ref: '[[Pilum-of-Fire|Pilum of Fire]]',
+				displayName: 'Pilum of Fire',
+				isGeneral: false,
+				level: 20,
+			},
+			{
+				ref: '[[Demons-Eternal-Oblivion]]',
+				displayName: "Demon's Eternal Oblivion",
+				isGeneral: true,
+				level: 20,
+			},
+			{
+				ref: '[[Demons-Eternal-Oblivion]]',
+				displayName: "Demon's Eternal Oblivion",
+				isGeneral: true,
+				level: 10,
+			},
+			{
+				ref: '[[My Custom Spell]]',
+				displayName: 'My Custom Spell',
+				isGeneral: false,
+				level: null,
+			},
+		];
+
+		const index = buildKnownSpellIndex(knownSpells, lookup);
+		const res = filterAndRankSpells(allSpells, {
+			query: '',
+			technique: '',
+			form: '',
+		});
+		const pilumOpt = res.options.find((o) => o.label === 'Pilum of Fire')!;
+		const ballOpt = res.options.find(
+			(o) => o.label === 'Ball of Abysmal Flame',
+		)!;
+		const deoOpt = res.options.find(
+			(o) => o.label === "Demon's Eternal Oblivion",
+		)!;
+
+		// Fixed spell already known -> marked selected & duplicate
+		expect(getSpellOptionKnownStatus(pilumOpt, index)).toEqual({
+			isSelected: true,
+			knownGeneralLevels: [],
+		});
+		expect(
+			isSpellSelectionDuplicate(knownSpells, { option: pilumOpt }, lookup),
+		).toBe(true);
+
+		// Fixed spell not known -> selectable
+		expect(getSpellOptionKnownStatus(ballOpt, index)).toEqual({
+			isSelected: false,
+			knownGeneralLevels: [],
+		});
+		expect(
+			isSpellSelectionDuplicate(knownSpells, { option: ballOpt }, lookup),
+		).toBe(false);
+
+		// Custom spell already known -> marked selected
+		const customRes = filterAndRankSpells(allSpells, {
+			query: 'my custom spell',
+			technique: '',
+			form: '',
+		});
+		const customOpt = customRes.options.find((o) => o.isCustom)!;
+		expect(getSpellOptionKnownStatus(customOpt, index).isSelected).toBe(true);
+		expect(
+			isSpellSelectionDuplicate(knownSpells, { option: customOpt }, lookup),
+		).toBe(true);
+
+		// General spell -> still selectable in list, reports sorted known levels [10, 20]
+		const deoStatus = getSpellOptionKnownStatus(deoOpt, index);
+		expect(deoStatus).toEqual({
+			isSelected: false,
+			knownGeneralLevels: [10, 20],
+		});
+
+		// General spell level evaluation blocks already-known total level (Base 10 + 2 Voice = 20)
+		const dupLevel = evaluateGeneralSpellLevel(
+			deo,
+			'10',
+			true,
+			null,
+			deoStatus.knownGeneralLevels,
+		);
+		expect(dupLevel.valid).toBe(false);
+		expect(dupLevel.alreadySelectedAtLevel).toBe(true);
+		expect(dupLevel.error).toContain('Already selected at level 20');
+		expect(
+			isSpellSelectionDuplicate(
+				knownSpells,
+				{ option: deoOpt, level: 20 },
+				lookup,
+			),
+		).toBe(true);
+
+		// Different total level (Base 15 + 2 Voice = 25) is allowed
+		const newLevel = evaluateGeneralSpellLevel(
+			deo,
+			'15',
+			true,
+			null,
+			deoStatus.knownGeneralLevels,
+		);
+		expect(newLevel.valid).toBe(true);
+		expect(newLevel.alreadySelectedAtLevel).toBe(false);
+		expect(newLevel.error).toBeNull();
+		expect(
+			isSpellSelectionDuplicate(
+				knownSpells,
+				{ option: deoOpt, level: 25 },
+				lookup,
+			),
+		).toBe(false);
 	});
 });

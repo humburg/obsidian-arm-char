@@ -1,6 +1,7 @@
 import { TFile } from 'obsidian';
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
+import { isSpellSelectionDuplicate } from '../../domain/character/spell-picker';
 import {
 	groupSpellsByForm,
 	type TeFoCastingStats,
@@ -98,6 +99,11 @@ export function SpellsTab({
 			app,
 			referenceIndex,
 			(selection) => {
+				if (
+					isSpellSelectionDuplicate(derived.spells, selection, referenceIndex)
+				) {
+					return;
+				}
 				onChange({
 					...state,
 					spells: [

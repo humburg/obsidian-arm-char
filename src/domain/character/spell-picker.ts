@@ -1,9 +1,9 @@
-import type { SpellRef } from '../../vault/reference-types';
-import { formatWikilink } from '../../vault/wikilink';
+import type { ReferenceLookup, SpellRef } from '../../vault/reference-types';
+import { formatWikilink, lookupKeysForRef } from '../../vault/wikilink';
 import { FORMS, TECHNIQUES, type Form, type Technique } from '../shared/types';
 import { formatSigned } from './rules';
 import { addMagnitudes } from './spell-design';
-import type { PotentMagicTier } from './types';
+import type { DerivedSpell, PotentMagicTier } from './types';
 
 export interface SpellPickerFilters {
 	query: string;
@@ -56,8 +56,137 @@ export interface GeneralSpellLevelEvaluation {
 	isRitual: boolean;
 	autoRitual: boolean;
 	exceedsMaxLevel: boolean;
+	alreadySelectedAtLevel: boolean;
 	error: string | null;
 	warnings: string[];
+}
+
+export interface KnownSpellIndex {
+	/** Normalized keys of already-selected fixed-level / custom spells. */
+	knownFixedKeys: Set<string>;
+	/** Normalized keys of already-selected General spells mapped to their known levels. */
+	knownLevelsByKey: Map<string, number[]>;
+}
+
+export interface SpellOptionKnownStatus {
+	/** True when this spell is already selected and cannot be picked again from the list. */
+	isSelected: boolean;
+	/** For General spells already known at specific level(s), the sorted unique levels. */
+	knownGeneralLevels: number[];
+}
+
+function collectSpellKeys(
+	ref: string,
+	displayName: string,
+	resolvedSpell?: Pick<SpellRef, 'path' | 'name' | 'basename'>,
+): string[] {
+	const keys = new Set<string>();
+	if (resolvedSpell) {
+		keys.add(`path:${resolvedSpell.path.toLowerCase()}`);
+		keys.add(`name:${resolvedSpell.name.trim().toLowerCase()}`);
+		keys.add(`base:${resolvedSpell.basename.trim().toLowerCase()}`);
+	}
+	const trimmedName = displayName.trim().toLowerCase();
+	if (trimmedName) {
+		keys.add(`name:${trimmedName}`);
+	}
+	for (const key of lookupKeysForRef(ref)) {
+		keys.add(`key:${key}`);
+	}
+	return Array.from(keys);
+}
+
+/**
+ * Builds an index of already-known spells on a character so the Add spell modal
+ * can visually mark them as selected and prevent adding duplicates (allowing General
+ * guideline spells to still be added at different levels).
+ */
+export function buildKnownSpellIndex(
+	knownSpells: readonly Pick<DerivedSpell, 'ref' | 'displayName' | 'isGeneral' | 'level'>[],
+	referenceLookup?: Pick<ReferenceLookup, 'getSpell'>,
+): KnownSpellIndex {
+	const knownFixedKeys = new Set<string>();
+	const levelSetsByKey = new Map<string, Set<number>>();
+
+	for (const sp of knownSpells) {
+		const resolved = referenceLookup?.getSpell(sp.ref);
+		const keys = collectSpellKeys(sp.ref, sp.displayName, resolved);
+		if (sp.isGeneral || resolved?.isGeneral) {
+			if (sp.level !== null && Number.isFinite(sp.level)) {
+				const lvl = Math.trunc(sp.level);
+				for (const k of keys) {
+					let set = levelSetsByKey.get(k);
+					if (!set) {
+						set = new Set<number>();
+						levelSetsByKey.set(k, set);
+					}
+					set.add(lvl);
+				}
+			}
+		} else {
+			for (const k of keys) {
+				knownFixedKeys.add(k);
+			}
+		}
+	}
+
+	const knownLevelsByKey = new Map<string, number[]>();
+	for (const [k, set] of levelSetsByKey.entries()) {
+		knownLevelsByKey.set(
+			k,
+			Array.from(set).sort((a, b) => a - b),
+		);
+	}
+
+	return { knownFixedKeys, knownLevelsByKey };
+}
+
+/**
+ * Checks whether a spell picker option is already known by the character.
+ */
+export function getSpellOptionKnownStatus(
+	option: Pick<SpellPickerOption, 'ref' | 'label' | 'isGeneral' | 'spell'>,
+	knownIndex: KnownSpellIndex,
+): SpellOptionKnownStatus {
+	const keys = collectSpellKeys(option.ref, option.label, option.spell);
+	if (option.isGeneral) {
+		const levels = new Set<number>();
+		for (const k of keys) {
+			const list = knownIndex.knownLevelsByKey.get(k);
+			if (list) {
+				for (const lvl of list) {
+					levels.add(lvl);
+				}
+			}
+		}
+		return {
+			isSelected: false,
+			knownGeneralLevels: Array.from(levels).sort((a, b) => a - b),
+		};
+	}
+
+	const isSelected = keys.some((k) => knownIndex.knownFixedKeys.has(k));
+	return { isSelected, knownGeneralLevels: [] };
+}
+
+/**
+ * Checks whether a completed `SpellPickerSelection` duplicates a spell already
+ * present in `knownSpells` (matching level too for General guideline spells).
+ */
+export function isSpellSelectionDuplicate(
+	knownSpells: readonly Pick<DerivedSpell, 'ref' | 'displayName' | 'isGeneral' | 'level'>[],
+	selection: SpellPickerSelection,
+	referenceLookup?: Pick<ReferenceLookup, 'getSpell'>,
+): boolean {
+	const knownIndex = buildKnownSpellIndex(knownSpells, referenceLookup);
+	const status = getSpellOptionKnownStatus(selection.option, knownIndex);
+	if (selection.option.isGeneral) {
+		return (
+			selection.level !== undefined &&
+			status.knownGeneralLevels.includes(Math.trunc(selection.level))
+		);
+	}
+	return status.isSelected;
 }
 
 /**
@@ -198,6 +327,7 @@ export function evaluateGeneralSpellLevel(
 	rawInput: string,
 	includeRdtMagnitudes: boolean,
 	capContext?: GeneralSpellCapContext | null,
+	alreadyKnownLevels?: readonly number[],
 ): GeneralSpellLevelEvaluation {
 	const appliedMagnitudes = includeRdtMagnitudes
 		? getSpellTotalMagnitudes(spell)
@@ -212,6 +342,7 @@ export function evaluateGeneralSpellLevel(
 			isRitual: spell.ritual,
 			autoRitual: false,
 			exceedsMaxLevel: false,
+			alreadySelectedAtLevel: false,
 			error: 'Enter a whole number of 1 or higher.',
 			warnings: [],
 		};
@@ -227,6 +358,7 @@ export function evaluateGeneralSpellLevel(
 			isRitual: spell.ritual,
 			autoRitual: false,
 			exceedsMaxLevel: false,
+			alreadySelectedAtLevel: false,
 			error: 'Enter a whole number of 1 or higher.',
 			warnings: [],
 		};
@@ -238,6 +370,9 @@ export function evaluateGeneralSpellLevel(
 			: inputLevel;
 	const autoRitual = !spell.ritual && totalLevel > 50;
 	const isRitual = spell.ritual || totalLevel > 50;
+	const alreadySelectedAtLevel = Boolean(
+		alreadyKnownLevels?.includes(totalLevel),
+	);
 	const exceedsMaxLevel =
 		capContext !== undefined &&
 		capContext !== null &&
@@ -268,6 +403,21 @@ export function evaluateGeneralSpellLevel(
 		);
 	}
 
+	if (alreadySelectedAtLevel) {
+		return {
+			valid: false,
+			inputLevel,
+			appliedMagnitudes,
+			totalLevel,
+			isRitual,
+			autoRitual,
+			exceedsMaxLevel,
+			alreadySelectedAtLevel: true,
+			error: `Already selected at level ${totalLevel}. Choose a different level.`,
+			warnings,
+		};
+	}
+
 	return {
 		valid: true,
 		inputLevel,
@@ -276,6 +426,7 @@ export function evaluateGeneralSpellLevel(
 		isRitual,
 		autoRitual,
 		exceedsMaxLevel,
+		alreadySelectedAtLevel: false,
 		error: null,
 		warnings,
 	};

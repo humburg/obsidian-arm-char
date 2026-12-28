@@ -4,6 +4,7 @@ import {
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
 } from '../../domain/character/creation-rules';
+import { isSpellSelectionDuplicate } from '../../domain/character/spell-picker';
 import type {
 	CreationSummary,
 	MandatoryMilestoneStatus,
@@ -167,6 +168,11 @@ export function ApprenticeshipStage({
 			app,
 			referenceIndex,
 			(selection) => {
+				if (
+					isSpellSelectionDuplicate(derived.spells, selection, referenceIndex)
+				) {
+					return;
+				}
 				onUpdate({
 					...state,
 					spells: [

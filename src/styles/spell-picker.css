@@ -107,6 +107,49 @@
 	);
 }
 
+.arm-spell-picker-item.is-selected {
+	opacity: 0.72;
+	cursor: not-allowed;
+	border-color: color-mix(
+		in srgb,
+		var(--color-green, #2da44e) 45%,
+		var(--background-modifier-border)
+	);
+	background-color: color-mix(
+		in srgb,
+		var(--color-green, #2da44e) 8%,
+		var(--background-primary)
+	);
+}
+
+.arm-spell-picker-item.is-selected:hover,
+.arm-spell-picker-item.is-selected.is-active {
+	border-color: color-mix(
+		in srgb,
+		var(--color-green, #2da44e) 55%,
+		var(--background-modifier-border)
+	);
+	background-color: color-mix(
+		in srgb,
+		var(--color-green, #2da44e) 10%,
+		var(--background-primary)
+	);
+}
+
+.arm-pill-selected {
+	background-color: color-mix(
+		in srgb,
+		var(--color-green, #2da44e) 18%,
+		transparent
+	);
+	color: var(--color-green, #2da44e);
+	border-color: color-mix(
+		in srgb,
+		var(--color-green, #2da44e) 45%,
+		transparent
+	);
+}
+
 .arm-spell-picker-item-head {
 	display: flex;
 	justify-content: space-between;
