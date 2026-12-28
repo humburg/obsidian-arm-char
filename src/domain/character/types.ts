@@ -37,6 +37,7 @@ export interface ArtEntry {
 
 export interface SpellEntry {
 	ref: LinkRef;
+	level?: number;
 	masteryXp: number;
 	masteryAbilities: string[];
 	notes?: string;
@@ -342,6 +343,7 @@ export interface DerivedSpell {
 	form: string;
 	arts: string;
 	level: number | null;
+	isGeneral: boolean;
 	techniqueRequisites: string[];
 	formRequisites: string[];
 	range: string;

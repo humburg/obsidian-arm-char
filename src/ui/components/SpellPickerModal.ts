@@ -1,6 +1,6 @@
 import { App, Modal, prepareFuzzySearch } from 'obsidian';
 import { h, render } from 'preact';
-import type { SpellPickerOption } from '../../domain/character/spell-picker';
+import type { SpellPickerSelection } from '../../domain/character/spell-picker';
 import type { ReferenceIndex } from '../../vault/reference-index';
 import type { SpellRef } from '../../vault/reference-types';
 import { SpellPickerView } from './SpellPickerView';
@@ -12,17 +12,18 @@ export interface SpellPickerInitialFilters {
 
 /**
  * Obsidian Modal host for the Add spell picker, providing Technique/Form filters
- * and fuzzy search over indexed vault spells (with custom spell entry fallback).
+ * and fuzzy search over indexed vault spells (with General spell level configuration
+ * and custom spell entry fallback).
  */
 export class SpellPickerModal extends Modal {
 	private readonly spells: SpellRef[];
 	private readonly initialFilters: SpellPickerInitialFilters;
-	private readonly onSelect: (option: SpellPickerOption) => void;
+	private readonly onSelect: (selection: SpellPickerSelection) => void;
 
 	constructor(
 		app: App,
 		referenceIndex: ReferenceIndex,
-		onSelect: (option: SpellPickerOption) => void,
+		onSelect: (selection: SpellPickerSelection) => void,
 		initialFilters: SpellPickerInitialFilters = {},
 	) {
 		super(app);
@@ -41,9 +42,9 @@ export class SpellPickerModal extends Modal {
 				initialTechnique: this.initialFilters.technique,
 				initialForm: this.initialFilters.form,
 				createScorer: (query) => prepareFuzzySearch(query),
-				onSelect: (option) => {
+				onSelect: (selection) => {
 					this.close();
-					this.onSelect(option);
+					this.onSelect(selection);
 				},
 			}),
 			this.contentEl,

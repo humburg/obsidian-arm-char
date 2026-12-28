@@ -1,10 +1,17 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { formatSigned } from '../../domain/character/rules';
 import {
+	evaluateGeneralSpellLevel,
 	filterAndRankSpells,
+	formatSpellArtsLabel,
+	formatSpellMagnitudeBreakdown,
+	getDefaultGeneralSpellInputLevel,
+	getSpellTotalMagnitudes,
 	normalizeFormFilter,
 	normalizeTechniqueFilter,
 	type SpellPickerOption,
+	type SpellPickerSelection,
 	type SpellScorerFactory,
 } from '../../domain/character/spell-picker';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
@@ -15,12 +22,13 @@ export interface SpellPickerViewProps {
 	initialTechnique?: string;
 	initialForm?: string;
 	createScorer?: SpellScorerFactory;
-	onSelect: (option: SpellPickerOption) => void;
+	onSelect: (selection: SpellPickerSelection) => void;
 }
 
 /**
- * Interactive Preact body for the Add spell modal with fuzzy search and
- * Technique/Form filters matching the Spells tab toolbar.
+ * Interactive Preact body for the Add spell modal with fuzzy search,
+ * Technique/Form filters matching the Spells tab toolbar, and a level
+ * configuration step for General guideline spells.
  */
 export function SpellPickerView({
 	spells,
@@ -37,13 +45,23 @@ export function SpellPickerView({
 		normalizeFormFilter(initialForm),
 	);
 	const [activeIndex, setActiveIndex] = useState(0);
+	const [pendingGeneralOption, setPendingGeneralOption] =
+		useState<SpellPickerOption | null>(null);
+	const [levelInput, setLevelInput] = useState('5');
+	const [includeRdtMagnitudes, setIncludeRdtMagnitudes] = useState(true);
 
 	const searchInputRef = useRef<HTMLInputElement>(null);
+	const levelInputRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 
 	useEffect(() => {
-		searchInputRef.current?.focus();
-	}, []);
+		if (pendingGeneralOption) {
+			levelInputRef.current?.focus();
+			levelInputRef.current?.select();
+		} else {
+			searchInputRef.current?.focus();
+		}
+	}, [pendingGeneralOption]);
 
 	const result = useMemo(
 		() =>
@@ -68,14 +86,221 @@ export function SpellPickerView({
 	}, [query, techFilter, formFilter]);
 
 	useEffect(() => {
-		if (clampedIndex < 0 || !listRef.current) {
+		if (pendingGeneralOption || clampedIndex < 0 || !listRef.current) {
 			return;
 		}
 		const activeEl = listRef.current.querySelector<HTMLElement>(
 			`[data-option-index="${clampedIndex}"]`,
 		);
 		activeEl?.scrollIntoView({ block: 'nearest' });
-	}, [clampedIndex]);
+	}, [clampedIndex, pendingGeneralOption]);
+
+	const handleChooseOption = (option: SpellPickerOption) => {
+		if (option.isGeneral && option.spell) {
+			const hasMagnitudes = getSpellTotalMagnitudes(option.spell) !== 0;
+			const defaultInclude = hasMagnitudes;
+			setIncludeRdtMagnitudes(defaultInclude);
+			setLevelInput(
+				String(getDefaultGeneralSpellInputLevel(option.spell, defaultInclude)),
+			);
+			setPendingGeneralOption(option);
+			return;
+		}
+		onSelect({ option });
+	};
+
+	const pendingSpell = pendingGeneralOption?.spell ?? null;
+	const pendingTotalMagnitudes = pendingSpell
+		? getSpellTotalMagnitudes(pendingSpell)
+		: 0;
+	const pendingBreakdown = pendingSpell
+		? formatSpellMagnitudeBreakdown(pendingSpell)
+		: '';
+	const levelEval = useMemo(() => {
+		if (!pendingSpell) {
+			return null;
+		}
+		return evaluateGeneralSpellLevel(
+			pendingSpell,
+			levelInput,
+			includeRdtMagnitudes,
+		);
+	}, [pendingSpell, levelInput, includeRdtMagnitudes]);
+
+	if (pendingGeneralOption && pendingSpell && levelEval) {
+		const artsLabel = formatSpellArtsLabel(pendingSpell);
+		const previewBadge =
+			levelEval.totalLevel !== null
+				? artsLabel
+					? `${artsLabel} ${levelEval.totalLevel}`
+					: String(levelEval.totalLevel)
+				: pendingGeneralOption.artsBadge;
+
+		const stepLevel = (delta: number) => {
+			const current = levelEval.inputLevel ?? 5;
+			const next = Math.max(1, current + delta);
+			setLevelInput(String(next));
+		};
+
+		const handleConfirmGeneral = (event?: Event) => {
+			event?.preventDefault();
+			if (!levelEval.valid || levelEval.totalLevel === null) {
+				return;
+			}
+			onSelect({
+				option: pendingGeneralOption,
+				level: levelEval.totalLevel,
+			});
+		};
+
+		return (
+			<form class="arm-spell-picker" onSubmit={handleConfirmGeneral}>
+				<div class="arm-spell-picker-header">
+					<h2 class="arm-section-title">Set spell level</h2>
+					<button
+						type="button"
+						class="arm-small-btn"
+						onClick={() => setPendingGeneralOption(null)}
+					>
+						← Back
+					</button>
+				</div>
+
+				<div class="arm-spell-picker-level-card">
+					<div class="arm-spell-picker-item-head">
+						<span class="arm-spell-picker-item-title-wrap">
+							<span class="arm-picker-title">{pendingGeneralOption.label}</span>
+							{levelEval.isRitual && (
+								<span class="arm-pill arm-pill-major">Ritual</span>
+							)}
+						</span>
+						{previewBadge && (
+							<span class="arm-spell-tefo">{previewBadge}</span>
+						)}
+					</div>
+					{pendingGeneralOption.subtitle && (
+						<div class="arm-picker-subtitle">
+							{pendingGeneralOption.subtitle}
+						</div>
+					)}
+				</div>
+
+				<div class="arm-spell-picker-level-panel">
+					<label class="arm-inline-field">
+						<span class="arm-label">
+							{pendingTotalMagnitudes !== 0 && includeRdtMagnitudes
+								? 'Desired base level'
+								: 'Desired spell level'}
+						</span>
+						<div class="arm-spell-picker-level-row">
+							<button
+								type="button"
+								class="arm-small-btn"
+								aria-label="Decrease level by 5"
+								onClick={() => stepLevel(-5)}
+							>
+								−5
+							</button>
+							<input
+								ref={levelInputRef}
+								type="number"
+								min={1}
+								step={1}
+								class="arm-num-input arm-spell-picker-level-input"
+								aria-label="Desired spell level"
+								value={levelInput}
+								onInput={(e) =>
+									setLevelInput((e.target as HTMLInputElement).value)
+								}
+							/>
+							<button
+								type="button"
+								class="arm-small-btn"
+								aria-label="Increase level by 5"
+								onClick={() => stepLevel(5)}
+							>
+								+5
+							</button>
+						</div>
+					</label>
+
+					{pendingTotalMagnitudes !== 0 && (
+						<div class="arm-spell-picker-rdt-option">
+							<label class="arm-toggle-label">
+								<input
+									type="checkbox"
+									checked={includeRdtMagnitudes}
+									onChange={(e) =>
+										setIncludeRdtMagnitudes(
+											(e.target as HTMLInputElement).checked,
+										)
+									}
+								/>
+								<span>
+									Include R/D/T magnitudes (
+									{formatSigned(pendingTotalMagnitudes)}
+									{pendingBreakdown ? `: ${pendingBreakdown}` : ''})
+								</span>
+							</label>
+							<p class="arm-item-note">
+								Uncheck if this guideline already includes its R/D/T (such as
+								wards or Aegis of the Hearth).
+							</p>
+						</div>
+					)}
+
+					<div class="arm-spell-picker-level-summary">
+						<span class="arm-label">Total spell level</span>
+						<span class="arm-spell-picker-total-wrap">
+							<strong class="arm-spell-picker-total-value arm-tabular">
+								{levelEval.totalLevel !== null
+									? `Level ${levelEval.totalLevel}`
+									: '—'}
+							</strong>
+							{levelEval.valid &&
+								levelEval.inputLevel !== null &&
+								levelEval.appliedMagnitudes !== 0 && (
+									<span class="arm-section-meta arm-tabular">
+										(Base {levelEval.inputLevel}{' '}
+										{formatSigned(levelEval.appliedMagnitudes)} mag)
+									</span>
+								)}
+						</span>
+					</div>
+
+					{levelEval.error && (
+						<ul class="arm-spont-issues arm-spont-issues-error">
+							<li>{levelEval.error}</li>
+						</ul>
+					)}
+
+					{levelEval.warnings.length > 0 && (
+						<ul class="arm-spont-issues arm-spont-issues-warn">
+							{levelEval.warnings.map((warning) => (
+								<li key={warning}>{warning}</li>
+							))}
+						</ul>
+					)}
+				</div>
+
+				<div class="arm-spell-picker-actions">
+					<button
+						type="button"
+						onClick={() => setPendingGeneralOption(null)}
+					>
+						Back
+					</button>
+					<button
+						type="submit"
+						class="mod-cta"
+						disabled={!levelEval.valid}
+					>
+						Add spell
+					</button>
+				</div>
+			</form>
+		);
+	}
 
 	const hasActiveFilters = Boolean(query.trim() || techFilter || formFilter);
 	const countLabel =
@@ -104,7 +329,7 @@ export function SpellPickerView({
 			const chosen = options[clampedIndex >= 0 ? clampedIndex : 0];
 			if (chosen) {
 				event.preventDefault();
-				onSelect(chosen);
+				handleChooseOption(chosen);
 			}
 		}
 	};
@@ -198,7 +423,7 @@ export function SpellPickerView({
 									option.isCustom ? 'is-custom' : ''
 								}`}
 								onMouseEnter={() => setActiveIndex(index)}
-								onClick={() => onSelect(option)}
+								onClick={() => handleChooseOption(option)}
 							>
 								<div class="arm-spell-picker-item-head">
 									<span class="arm-spell-picker-item-title-wrap">

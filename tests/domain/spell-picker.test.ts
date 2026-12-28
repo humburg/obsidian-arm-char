@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
+	evaluateGeneralSpellLevel,
 	filterAndRankSpells,
 	formatSpellArtsBadge,
+	formatSpellMagnitudeBreakdown,
 	formatSpellPickerSubtitle,
+	getDefaultGeneralSpellInputLevel,
+	getSpellTotalMagnitudes,
 	normalizeFormFilter,
 	normalizeTechniqueFilter,
 } from '../../src/domain/character/spell-picker';
@@ -20,6 +24,7 @@ function makeSpell(overrides: Partial<SpellRef> & { name: string }): SpellRef {
 		form: 'Ignem',
 		arts: 'CrIg',
 		level: 10,
+		isGeneral: false,
 		techniqueRequisites: [],
 		formRequisites: [],
 		range: 'Voice',
@@ -234,5 +239,125 @@ describe('spell-picker filtering, ranking, and formatting', () => {
 		});
 		expect(formatSpellArtsBadge(noArtsCode)).toBe('Muto Animal 15');
 		expect(formatSpellPickerSubtitle(noArtsCode)).toBe('');
+
+		const generalSpell = makeSpell({
+			name: 'Aegis of the Hearth',
+			technique: 'Rego',
+			form: 'Vim',
+			arts: 'ReVi',
+			level: null,
+			isGeneral: true,
+			ritual: true,
+		});
+		expect(formatSpellArtsBadge(generalSpell)).toBe('ReVi Gen');
+	});
+
+	it('evaluates General spell levels including R/D/T magnitudes, non-blocking warnings, and >50 auto-ritual', () => {
+		const deo = makeSpell({
+			name: "Demon's Eternal Oblivion",
+			technique: 'Perdo',
+			form: 'Vim',
+			arts: 'PeVi',
+			level: null,
+			isGeneral: true,
+			ritual: false,
+			range: 'Voice',
+			duration: 'Momentary',
+			target: 'Individual',
+			rangeMagnitude: 2,
+			durationMagnitude: 0,
+			targetMagnitude: 0,
+			additionalMagnitudes: 0,
+			totalMagnitudes: 2,
+		});
+
+		expect(getSpellTotalMagnitudes(deo)).toBe(2);
+		expect(formatSpellMagnitudeBreakdown(deo)).toBe('+2 Voice');
+		expect(getDefaultGeneralSpellInputLevel(deo, true)).toBe(5);
+
+		// Base 10 + 2 Voice -> Total level 20 (valid, no warnings)
+		const base10 = evaluateGeneralSpellLevel(deo, '10', true);
+		expect(base10).toMatchObject({
+			valid: true,
+			inputLevel: 10,
+			appliedMagnitudes: 2,
+			totalLevel: 20,
+			isRitual: false,
+			autoRitual: false,
+			error: null,
+			warnings: [],
+		});
+
+		// Base 4 + 2 Voice -> 4 -> 5 -> 10 (total level is 10, valid multiple of 5)
+		const base4 = evaluateGeneralSpellLevel(deo, '4', true);
+		expect(base4.totalLevel).toBe(10);
+		expect(base4.warnings).toEqual([]);
+
+		// Base 1 + 2 Voice -> Total level 3 (<= 5, valid, no warnings)
+		const base1 = evaluateGeneralSpellLevel(deo, '1', true);
+		expect(base1.totalLevel).toBe(3);
+		expect(base1.warnings).toEqual([]);
+
+		// Base 7 + 2 Voice -> Total level 17 (non-blocking multiple-of-5 warning, still valid!)
+		const base7 = evaluateGeneralSpellLevel(deo, '7', true);
+		expect(base7.valid).toBe(true);
+		expect(base7.totalLevel).toBe(17);
+		expect(base7.warnings).toHaveLength(1);
+		expect(base7.warnings[0]).toContain('multiples of 5');
+
+		// Base 45 + 2 Voice -> Total level 55 (> 50 => auto-tagged as Ritual even though base <= 50!)
+		const base45 = evaluateGeneralSpellLevel(deo, '45', true);
+		expect(base45.valid).toBe(true);
+		expect(base45.totalLevel).toBe(55);
+		expect(base45.isRitual).toBe(true);
+		expect(base45.autoRitual).toBe(true);
+		expect(base45.warnings).toHaveLength(1);
+		expect(base45.warnings[0]).toContain('above 50');
+
+		// Ritual spell with +3 magnitudes: Base 5 + 3 -> Total 20 (no <20 warning), Base 3 + 3 -> Total 10 (<20 warning)
+		const ritualGeneral = makeSpell({
+			name: 'Ritual General',
+			technique: 'Rego',
+			form: 'Vim',
+			arts: 'ReVi',
+			level: null,
+			isGeneral: true,
+			ritual: true,
+			range: 'Touch',
+			duration: 'Sun',
+			target: 'Individual',
+			rangeMagnitude: 1,
+			durationMagnitude: 2,
+			targetMagnitude: 0,
+			totalMagnitudes: 3,
+		});
+		expect(getDefaultGeneralSpellInputLevel(ritualGeneral, true)).toBe(5);
+		expect(evaluateGeneralSpellLevel(ritualGeneral, '5', true)).toMatchObject({
+			valid: true,
+			totalLevel: 20,
+			isRitual: true,
+			warnings: [],
+		});
+		const lowRitual = evaluateGeneralSpellLevel(ritualGeneral, '3', true);
+		expect(lowRitual.valid).toBe(true);
+		expect(lowRitual.totalLevel).toBe(10);
+		expect(lowRitual.warnings).toHaveLength(1);
+		expect(lowRitual.warnings[0]).toContain('at least level 20');
+
+		// Direct total-level mode (R/D/T unchecked, e.g., Aegis of the Hearth at Level 20)
+		const direct20 = evaluateGeneralSpellLevel(ritualGeneral, '20', false);
+		expect(direct20).toMatchObject({
+			valid: true,
+			inputLevel: 20,
+			appliedMagnitudes: 0,
+			totalLevel: 20,
+			isRitual: true,
+			warnings: [],
+		});
+
+		// Invalid inputs block submission
+		expect(evaluateGeneralSpellLevel(deo, '', true).valid).toBe(false);
+		expect(evaluateGeneralSpellLevel(deo, '0', true).valid).toBe(false);
+		expect(evaluateGeneralSpellLevel(deo, '12.5', true).valid).toBe(false);
 	});
 });

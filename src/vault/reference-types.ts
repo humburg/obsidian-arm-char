@@ -57,7 +57,8 @@ export interface SpellRef extends BaseReferenceNote {
 	technique: string;
 	form: string;
 	arts: string;
-	level: number;
+	level: number | null;
+	isGeneral: boolean;
 	techniqueRequisites: string[];
 	formRequisites: string[];
 	range: string;

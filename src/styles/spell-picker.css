@@ -95,3 +95,68 @@
 	padding: 12px 8px;
 	text-align: center;
 }
+
+.arm-spell-picker-level-card {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 10px 12px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+}
+
+.arm-spell-picker-level-panel {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3, 12px);
+}
+
+.arm-spell-picker-level-row {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.arm-spell-picker-level-input {
+	width: 84px;
+}
+
+.arm-spell-picker-rdt-option {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.arm-spell-picker-level-summary {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	padding: 8px 12px;
+	background-color: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s, 4px);
+	flex-wrap: wrap;
+}
+
+.arm-spell-picker-total-wrap {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 6px;
+	flex-wrap: wrap;
+}
+
+.arm-spell-picker-total-value {
+	font-family: var(--font-serif, Georgia, 'Times New Roman', serif);
+	font-size: 1.15em;
+	color: var(--text-normal);
+}
+
+.arm-spell-picker-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--size-4-2, 8px);
+	padding-top: var(--size-4-2, 8px);
+	border-top: 1px solid var(--background-modifier-border);
+}

@@ -152,9 +152,97 @@ describe('obsidian-ars-magica frontmatter parsers', () => {
 		expect(result?.category).toBe('spell');
 		if (result?.category === 'spell') {
 			expect(result.level).toBe(35);
+			expect(result.isGeneral).toBe(false);
+			expect(result.ritual).toBe(false);
 			expect(result.technique).toBe('Creo');
 			expect(result.form).toBe('Ignem');
 			expect(result.guideline).toBe('[[Creo-Ignem-Guidelines#Level 25]]');
+		}
+	});
+
+	it('parses General spells and tags spells above level 50 as rituals', () => {
+		const aegis = parseReferenceFrontmatter(
+			{
+				path: 'spells/Aegis-of-the-Hearth.md',
+				basename: 'Aegis-of-the-Hearth',
+			},
+			{
+				name: 'Aegis of the Hearth',
+				category: 'Spell',
+				technique: 'Rego',
+				form: 'Vim',
+				arts: 'ReVi',
+				level: 'General',
+				range: 'Touch',
+				duration: 'Year',
+				target: 'Boundary',
+				ritual: true,
+				base_level: 'General',
+				range_magnitude: 1,
+				duration_magnitude: 4,
+				target_magnitude: 4,
+				additional_magnitudes: 0,
+				total_magnitudes: 9,
+			},
+		);
+
+		expect(aegis?.category).toBe('spell');
+		if (aegis?.category === 'spell') {
+			expect(aegis.level).toBeNull();
+			expect(aegis.isGeneral).toBe(true);
+			expect(aegis.ritual).toBe(true);
+			expect(aegis.totalMagnitudes).toBe(9);
+		}
+
+		const genShorthand = parseReferenceFrontmatter(
+			{
+				path: 'spells/Demons-Eternal-Oblivion.md',
+				basename: 'Demons-Eternal-Oblivion',
+			},
+			{
+				name: "Demon's Eternal Oblivion",
+				category: 'Spell',
+				technique: 'Perdo',
+				form: 'Vim',
+				arts: 'PeVi',
+				level: 'Gen',
+				range: 'Voice',
+				duration: 'Momentary',
+				target: 'Individual',
+				ritual: false,
+				range_magnitude: 2,
+				total_magnitudes: 2,
+			},
+		);
+
+		expect(genShorthand?.category).toBe('spell');
+		if (genShorthand?.category === 'spell') {
+			expect(genShorthand.level).toBeNull();
+			expect(genShorthand.isGeneral).toBe(true);
+			expect(genShorthand.ritual).toBe(false);
+		}
+
+		const highLevel = parseReferenceFrontmatter(
+			{
+				path: 'spells/Grand-Spell.md',
+				basename: 'Grand-Spell',
+			},
+			{
+				name: 'Grand Spell',
+				category: 'Spell',
+				technique: 'Creo',
+				form: 'Ignem',
+				arts: 'CrIg',
+				level: 55,
+				ritual: false,
+			},
+		);
+
+		expect(highLevel?.category).toBe('spell');
+		if (highLevel?.category === 'spell') {
+			expect(highLevel.level).toBe(55);
+			expect(highLevel.isGeneral).toBe(false);
+			expect(highLevel.ritual).toBe(true);
 		}
 	});
 

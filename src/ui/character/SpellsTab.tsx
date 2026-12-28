@@ -98,12 +98,19 @@ export function SpellsTab({
 		new SpellPickerModal(
 			app,
 			referenceIndex,
-			(item) => {
+			(selection) => {
 				onChange({
 					...state,
 					spells: [
 						...state.spells,
-						{ ref: item.ref, masteryXp: 0, masteryAbilities: [] },
+						{
+							ref: selection.option.ref,
+							...(selection.level !== undefined
+								? { level: selection.level }
+								: {}),
+							masteryXp: 0,
+							masteryAbilities: [],
+						},
 					],
 				});
 			},

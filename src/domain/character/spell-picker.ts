@@ -1,6 +1,8 @@
 import type { SpellRef } from '../../vault/reference-types';
 import { formatWikilink } from '../../vault/wikilink';
 import { FORMS, TECHNIQUES, type Form, type Technique } from '../shared/types';
+import { formatSigned } from './rules';
+import { addMagnitudes } from './spontaneous';
 
 export interface SpellPickerFilters {
 	query: string;
@@ -22,14 +24,31 @@ export interface SpellPickerOption {
 	artsBadge: string;
 	subtitle: string;
 	ritual: boolean;
+	isGeneral: boolean;
 	isCustom: boolean;
 	spell?: SpellRef;
+}
+
+export interface SpellPickerSelection {
+	option: SpellPickerOption;
+	level?: number;
 }
 
 export interface SpellPickerResult {
 	options: SpellPickerOption[];
 	matchedCount: number;
 	totalCount: number;
+}
+
+export interface GeneralSpellLevelEvaluation {
+	valid: boolean;
+	inputLevel: number | null;
+	appliedMagnitudes: number;
+	totalLevel: number | null;
+	isRitual: boolean;
+	autoRitual: boolean;
+	error: string | null;
+	warnings: string[];
 }
 
 /**
@@ -64,17 +83,27 @@ export function normalizeFormFilter(raw: string): Form | '' {
 	return '';
 }
 
-export function formatSpellArtsBadge(spell: SpellRef): string {
-	const arts =
+export function formatSpellArtsLabel(spell: SpellRef): string {
+	return (
 		spell.arts.trim() ||
 		[spell.technique, spell.form]
 			.map((part) => part.trim())
 			.filter(Boolean)
-			.join(' ');
+			.join(' ')
+	);
+}
+
+export function formatSpellArtsBadge(spell: SpellRef): string {
+	const arts = formatSpellArtsLabel(spell);
+	const levelText = spell.isGeneral
+		? 'Gen'
+		: spell.level !== null
+			? String(spell.level)
+			: '';
 	if (!arts) {
-		return spell.level > 0 ? String(spell.level) : '';
+		return levelText;
 	}
-	return `${arts} ${spell.level}`;
+	return levelText ? `${arts} ${levelText}` : arts;
 }
 
 export function formatSpellPickerSubtitle(spell: SpellRef): string {
@@ -95,6 +124,138 @@ export function formatSpellPickerSubtitle(spell: SpellRef): string {
 	return parts.join(' · ');
 }
 
+export function getSpellTotalMagnitudes(spell: SpellRef): number {
+	if (spell.totalMagnitudes !== null && Number.isFinite(spell.totalMagnitudes)) {
+		return Math.trunc(spell.totalMagnitudes);
+	}
+	return Math.trunc(
+		(spell.rangeMagnitude ?? 0) +
+			(spell.durationMagnitude ?? 0) +
+			(spell.targetMagnitude ?? 0) +
+			(spell.additionalMagnitudes ?? 0),
+	);
+}
+
+export function formatSpellMagnitudeBreakdown(spell: SpellRef): string {
+	const parts: string[] = [];
+	if (spell.rangeMagnitude) {
+		parts.push(`${formatSigned(spell.rangeMagnitude)} ${spell.range || 'Range'}`);
+	}
+	if (spell.durationMagnitude) {
+		parts.push(
+			`${formatSigned(spell.durationMagnitude)} ${spell.duration || 'Duration'}`,
+		);
+	}
+	if (spell.targetMagnitude) {
+		parts.push(
+			`${formatSigned(spell.targetMagnitude)} ${spell.target || 'Target'}`,
+		);
+	}
+	if (spell.additionalMagnitudes) {
+		parts.push(`${formatSigned(spell.additionalMagnitudes)} additional`);
+	}
+	return parts.join(', ');
+}
+
+export function getDefaultGeneralSpellInputLevel(
+	spell: SpellRef,
+	includeRdtMagnitudes: boolean,
+): number {
+	const totalMagnitudes = includeRdtMagnitudes
+		? getSpellTotalMagnitudes(spell)
+		: 0;
+	if (!spell.ritual) {
+		return 5;
+	}
+	if (totalMagnitudes <= 0) {
+		return 20;
+	}
+	const candidates = [1, 2, 3, 4, 5, 10, 15, 20];
+	for (const candidate of candidates) {
+		if (addMagnitudes(candidate, totalMagnitudes) >= 20) {
+			return candidate;
+		}
+	}
+	return 20;
+}
+
+/**
+ * Evaluates a user's desired level input for a General guideline spell, applying
+ * R/D/T magnitudes when enabled and computing non-blocking ArM5 warnings and
+ * automatic Ritual tagging (> Level 50) against the total spell level.
+ */
+export function evaluateGeneralSpellLevel(
+	spell: SpellRef,
+	rawInput: string,
+	includeRdtMagnitudes: boolean,
+): GeneralSpellLevelEvaluation {
+	const appliedMagnitudes = includeRdtMagnitudes
+		? getSpellTotalMagnitudes(spell)
+		: 0;
+	const trimmed = rawInput.trim();
+	if (!/^\d+$/.test(trimmed)) {
+		return {
+			valid: false,
+			inputLevel: null,
+			appliedMagnitudes,
+			totalLevel: null,
+			isRitual: spell.ritual,
+			autoRitual: false,
+			error: 'Enter a whole number of 1 or higher.',
+			warnings: [],
+		};
+	}
+
+	const inputLevel = Number.parseInt(trimmed, 10);
+	if (!Number.isSafeInteger(inputLevel) || inputLevel < 1) {
+		return {
+			valid: false,
+			inputLevel: null,
+			appliedMagnitudes,
+			totalLevel: null,
+			isRitual: spell.ritual,
+			autoRitual: false,
+			error: 'Enter a whole number of 1 or higher.',
+			warnings: [],
+		};
+	}
+
+	const totalLevel =
+		appliedMagnitudes !== 0
+			? addMagnitudes(inputLevel, appliedMagnitudes)
+			: inputLevel;
+	const autoRitual = !spell.ritual && totalLevel > 50;
+	const isRitual = spell.ritual || totalLevel > 50;
+	const warnings: string[] = [];
+
+	if (isRitual && totalLevel < 20) {
+		warnings.push(
+			`Ritual spells are normally at least level 20 (total level is ${totalLevel}).`,
+		);
+	}
+	if (totalLevel > 5 && totalLevel % 5 !== 0) {
+		warnings.push(
+			`Spell levels above 5 are normally multiples of 5 (total level is ${totalLevel}).`,
+		);
+	}
+	if (autoRitual) {
+		warnings.push(
+			`Total level ${totalLevel} is above 50, so this spell will be tagged as a ritual.`,
+		);
+	}
+
+	return {
+		valid: true,
+		inputLevel,
+		appliedMagnitudes,
+		totalLevel,
+		isRitual,
+		autoRitual,
+		error: null,
+		warnings,
+	};
+}
+
 export function buildSpellSearchText(spell: SpellRef): string {
 	return [
 		spell.name,
@@ -104,7 +265,11 @@ export function buildSpellSearchText(spell: SpellRef): string {
 		spell.form,
 		...spell.techniqueRequisites,
 		...spell.formRequisites,
-		String(spell.level),
+		spell.isGeneral
+			? 'general gen'
+			: spell.level !== null
+				? String(spell.level)
+				: '',
 		spell.range,
 		spell.duration,
 		spell.target,
@@ -121,6 +286,7 @@ function toSpellPickerOption(spell: SpellRef): SpellPickerOption {
 		artsBadge: formatSpellArtsBadge(spell),
 		subtitle: formatSpellPickerSubtitle(spell),
 		ritual: spell.ritual,
+		isGeneral: spell.isGeneral,
 		isCustom: false,
 		spell,
 	};
@@ -234,6 +400,7 @@ export function filterAndRankSpells(
 				artsBadge: '',
 				subtitle: 'Add custom spell',
 				ritual: false,
+				isGeneral: false,
 				isCustom: true,
 			});
 		}

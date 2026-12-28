@@ -315,6 +315,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Ignem',
 					arts: 'CrIg',
 					level: 35,
+					isGeneral: false,
 					techniqueRequisites: [],
 					formRequisites: [],
 					range: 'Voice',
@@ -340,6 +341,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Vim',
 					arts: 'ReVi',
 					level: 20,
+					isGeneral: false,
 					techniqueRequisites: ['Creo'],
 					formRequisites: [],
 					range: 'Touch',
@@ -522,6 +524,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Ignem',
 					arts: 'PeIg',
 					level: 20,
+					isGeneral: false,
 					techniqueRequisites: [],
 					formRequisites: [],
 					range: 'Voice',
@@ -547,6 +550,7 @@ describe('Ars Magica derived character rules', () => {
 					form: 'Vim',
 					arts: 'ReVi',
 					level: 15,
+					isGeneral: false,
 					techniqueRequisites: [],
 					formRequisites: ['Ignem'],
 					range: 'Touch',
@@ -1035,5 +1039,76 @@ describe('Ars Magica derived character rules', () => {
 			deleteriousCircumstances: true,
 			chaoticMagic: true,
 		});
+	});
+
+	it('resolves General spell levels from SpellEntry and tags all spells above Level 50 as rituals', () => {
+		const refs = createMockRefs({
+			spells: [
+				{
+					path: 'spells/Demons-Eternal-Oblivion.md',
+					basename: 'Demons-Eternal-Oblivion',
+					name: "Demon's Eternal Oblivion",
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Perdo',
+					form: 'Vim',
+					arts: 'PeVi',
+					level: null,
+					isGeneral: true,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: null,
+					rangeMagnitude: 2,
+					durationMagnitude: 0,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 2,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Marius' });
+		ch.characteristics.sta.score = 2;
+		ch.abilities = [
+			{ ref: '[[Artes-Liberales]]', xp: 5 }, // Score 1
+			{ ref: '[[Philosophiae]]', xp: 15 }, // Score 2
+		];
+		ch.arts.Perdo = { xp: 55 }; // Score 10
+		ch.arts.Vim = { xp: 55 }; // Score 10
+		ch.spells = [
+			{
+				ref: '[[Demons-Eternal-Oblivion]]',
+				level: 20,
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Demons-Eternal-Oblivion]]',
+				level: 55,
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		const [lowDeo, highDeo] = derived.spells;
+
+		// Level 20: non-ritual, CT = 10 + 10 + 2 = 22
+		expect(lowDeo?.isGeneral).toBe(true);
+		expect(lowDeo?.level).toBe(20);
+		expect(lowDeo?.ritual).toBe(false);
+		expect(lowDeo?.baseCastingTotal).toBe(22);
+
+		// Level 55 (> 50): auto-tagged as Ritual, CT = 10 + 10 + 2 + AL 1 + Phil 2 = 25
+		expect(highDeo?.isGeneral).toBe(true);
+		expect(highDeo?.level).toBe(55);
+		expect(highDeo?.ritual).toBe(true);
+		expect(highDeo?.baseCastingTotal).toBe(25);
 	});
 });

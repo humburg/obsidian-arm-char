@@ -104,7 +104,11 @@ export function SpellCard({
 					{artsDisplay && (
 						<span class="arm-spell-tefo">
 							{artsDisplay}
-							{spell.level !== null ? ` ${spell.level}` : ''}
+							{spell.level !== null
+								? ` ${spell.level}`
+								: spell.isGeneral
+									? ' Gen'
+									: ''}
 						</span>
 					)}
 					<span
@@ -126,33 +130,59 @@ export function SpellCard({
 				</div>
 			</div>
 
-			<div class="arm-spell-meta">
-				{rdt && <span class="arm-muted">{rdt}</span>}
-				{requisites.length > 0 && (
-					<span class="arm-muted">Req: {requisites.join(', ')}</span>
-				)}
-				{!isEdit && spell.masteryScore > 0 && (
-					<span
-						class="arm-pill arm-pill-subtle"
-						title={`${spell.masteryXp} XP (${spell.masteryXpToNext} to next)`}
-					>
-						Mastery {spell.masteryScore}
-					</span>
-				)}
-			</div>
-
-			{!isEdit && spell.masteryAbilities.length > 0 && (
-				<div class="arm-mastery-chips">
-					{spell.masteryAbilities.map((ab) => (
-						<span key={ab} class="arm-tag-mini">
-							{ab}
-						</span>
-					))}
+			{(rdt || requisites.length > 0) && (
+				<div class="arm-spell-meta">
+					{rdt && <span class="arm-muted">{rdt}</span>}
+					{requisites.length > 0 && (
+						<span class="arm-muted">Req: {requisites.join(', ')}</span>
+					)}
 				</div>
 			)}
 
+			{!isEdit &&
+				(spell.masteryScore > 0 || spell.masteryAbilities.length > 0) && (
+					<div class="arm-mastery-chips">
+						{spell.masteryScore > 0 && (
+							<span
+								class="arm-pill arm-pill-subtle"
+								title={`${spell.masteryXp} XP (${spell.masteryXpToNext} to next)`}
+							>
+								Mastery {spell.masteryScore}
+							</span>
+						)}
+						{spell.masteryAbilities.map((ab) => (
+							<span key={ab} class="arm-tag-mini">
+								{ab}
+							</span>
+						))}
+					</div>
+				)}
+
 			{isEdit ? (
 				<div class="arm-spell-edit">
+					{spell.isGeneral && (
+						<label class="arm-inline-field arm-span-full">
+							<span class="arm-label">Spell level</span>
+							<input
+								type="number"
+								min={1}
+								class="arm-num-input"
+								value={spell.level ?? ''}
+								placeholder="Level"
+								onInput={(e) => {
+									const raw = (e.target as HTMLInputElement).value.trim();
+									if (!raw) {
+										onUpdate(spell.index, { level: undefined });
+										return;
+									}
+									const parsed = Number.parseInt(raw, 10);
+									if (Number.isSafeInteger(parsed) && parsed >= 1) {
+										onUpdate(spell.index, { level: parsed });
+									}
+								}}
+							/>
+						</label>
+					)}
 					<label class="arm-inline-field">
 						<span class="arm-label">
 							Mastery XP (Score {spell.masteryScore})

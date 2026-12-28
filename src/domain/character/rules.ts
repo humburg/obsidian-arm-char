@@ -1013,6 +1013,12 @@ export function computeCharacterDerived(
 		const refNote = refs.getSpell(entry.ref);
 		const masteryScore = scoreFromXp(entry.masteryXp, 5);
 		const masteryXpToNext = xpToNextScore(entry.masteryXp, 5);
+		const entryLevel =
+			entry.level !== undefined &&
+			Number.isFinite(entry.level) &&
+			entry.level >= 1
+				? Math.trunc(entry.level)
+				: null;
 
 		if (!refNote) {
 			return {
@@ -1022,13 +1028,14 @@ export function computeCharacterDerived(
 				technique: '',
 				form: '',
 				arts: '',
-				level: null,
+				level: entryLevel,
+				isGeneral: false,
 				techniqueRequisites: [],
 				formRequisites: [],
 				range: '',
 				duration: '',
 				target: '',
-				ritual: false,
+				ritual: entryLevel !== null && entryLevel > 50,
 				masteryXp: entry.masteryXp,
 				masteryScore,
 				masteryXpToNext,
@@ -1043,6 +1050,10 @@ export function computeCharacterDerived(
 				resolved: false,
 			};
 		}
+
+		const effectiveLevel = entryLevel ?? refNote.level;
+		const isRitual =
+			refNote.ritual || (effectiveLevel !== null && effectiveLevel > 50);
 
 		const techNames = [refNote.technique, ...refNote.techniqueRequisites];
 		const matchedTechs = techNames
@@ -1068,7 +1079,7 @@ export function computeCharacterDerived(
 		);
 		const isDeficient = deficientArts.length > 0;
 
-		const ritualBonus = refNote.ritual ? artesLiberales + philosophiae : 0;
+		const ritualBonus = isRitual ? artesLiberales + philosophiae : 0;
 		const unhalvedBaseCastingTotal =
 			techniqueScore !== null && formScore !== null
 				? techniqueScore +
@@ -1091,13 +1102,14 @@ export function computeCharacterDerived(
 			technique: refNote.technique,
 			form: refNote.form,
 			arts: refNote.arts,
-			level: refNote.level,
+			level: effectiveLevel,
+			isGeneral: refNote.isGeneral,
 			techniqueRequisites: refNote.techniqueRequisites,
 			formRequisites: refNote.formRequisites,
 			range: refNote.range,
 			duration: refNote.duration,
 			target: refNote.target,
-			ritual: refNote.ritual,
+			ritual: isRitual,
 			masteryXp: entry.masteryXp,
 			masteryScore,
 			masteryXpToNext,
