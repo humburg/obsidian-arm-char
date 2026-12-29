@@ -1527,6 +1527,71 @@
 	grid-column: 1 / -1;
 }
 
+/* Notes Tab */
+.arm-notes-card {
+	display: flex;
+	flex-direction: column;
+}
+
+.arm-notes-controls {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.arm-notes-controls .arm-small-btn.is-active {
+	background-color: var(--interactive-accent);
+	color: var(--text-on-accent);
+	border-color: var(--interactive-accent);
+}
+
+.arm-notes-editor-wrap {
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-2, 8px);
+}
+
+.arm-notes-editor {
+	min-height: 320px;
+	font-family: var(--font-text, var(--font-interface));
+	font-size: var(--font-text-size, 0.95em);
+	line-height: var(--line-height-normal, 1.5);
+	padding: var(--size-4-2, 8px) var(--size-4-3, 12px);
+	background-color: var(--background-primary);
+}
+
+.arm-notes-footer {
+	margin: 0;
+}
+
+.arm-notes-preview {
+	padding: var(--size-4-1, 4px) 2px;
+	font-family: var(--font-text, var(--font-interface));
+	font-size: var(--font-text-size, 0.95em);
+	line-height: var(--line-height-normal, 1.5);
+	user-select: text;
+}
+
+.arm-notes-preview > :first-child {
+	margin-top: 0;
+}
+
+.arm-notes-preview > :last-child {
+	margin-bottom: 0;
+}
+
+.arm-notes-preview img,
+.arm-notes-preview table {
+	max-width: 100%;
+}
+
+.arm-notes-empty {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-3, 12px);
+	padding: var(--size-4-2, 8px) 0;
+}
+
 /* Inputs & Buttons */
 .arm-num-input {
 	width: 58px;

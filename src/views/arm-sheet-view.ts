@@ -5,8 +5,10 @@ import type { EntityDefinition } from '../core/entity-types';
 import { ARM_SHEET_VIEW_TYPE } from '../core/view-mode-controller';
 import type { SheetMode } from '../settings/types';
 import {
+	extractNoteBody,
 	parseHybridMarkdown,
 	serializeHybridMarkdown,
+	updateHybridMarkdownBody,
 } from '../storage/markdown-codec';
 import { obsidianYamlCodec } from '../storage/obsidian-yaml';
 import { LinkPreviewController } from '../ui/components/LinkPreviewController';
@@ -26,6 +28,7 @@ export class ArmSheetView extends TextFileView {
 	private readonly linkPreview: LinkPreviewController;
 	private entityDef: EntityDefinition<unknown, unknown> | null = null;
 	private entityState: unknown = null;
+	private noteBody = '';
 	private errorState: ViewErrorState | null = null;
 	private sheetMode: SheetMode;
 	private unsubscribeIndex: (() => void) | null = null;
@@ -99,6 +102,7 @@ export class ArmSheetView extends TextFileView {
 		this.linkPreview.hide();
 		this.entityDef = null;
 		this.entityState = null;
+		this.noteBody = '';
 		this.errorState = null;
 		render(null, this.contentEl);
 	}
@@ -118,6 +122,7 @@ export class ArmSheetView extends TextFileView {
 	private parseCurrentData(): void {
 		this.entityDef = null;
 		this.entityState = null;
+		this.noteBody = '';
 		this.errorState = null;
 
 		const parsed = parseHybridMarkdown(this.data, obsidianYamlCodec);
@@ -161,7 +166,19 @@ export class ArmSheetView extends TextFileView {
 
 		this.entityDef = def;
 		this.entityState = def.deserialize(parsed.frontmatter, migrated.data);
+		this.noteBody = extractNoteBody(parsed);
 	}
+
+	private handleBodyChange = (nextBody: string): void => {
+		if (!this.entityDef) {
+			return;
+		}
+
+		this.noteBody = nextBody;
+		this.data = updateHybridMarkdownBody(this.data, nextBody);
+		this.requestSave();
+		this.renderView();
+	};
 
 	private handleStateChange = (nextState: unknown): void => {
 		if (!this.entityDef) {
@@ -241,9 +258,11 @@ export class ArmSheetView extends TextFileView {
 				h(this.entityDef.SheetComponent, {
 					state: this.entityState,
 					derived,
+					body: this.noteBody,
 					mode: this.sheetMode,
 					sourcePath: this.file?.path ?? '',
 					onChange: this.handleStateChange,
+					onBodyChange: this.handleBodyChange,
 					onToggleMode: (nextMode: SheetMode) => this.setSheetMode(nextMode),
 				}),
 			),

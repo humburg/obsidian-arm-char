@@ -113,6 +113,7 @@ The character sheet uses a persistent header (name, type, House, Covenant, Labor
 - **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.
 - **Magic** *(Magus only)*: Magic resistance breakdown, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
 - **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire organized by Form and Technique, displaying per-TeFo casting and spontaneous totals, **Guidelines** previews, a **Spont** spontaneous spell designer, spell cards (Arts & Level, R/D/T, Requisites, Mastery score & abilities, live Casting Totals), and a transient session **Aura** control shared with the **Magic** tab.
+- **Notes**: Freeform Markdown editor and rendered Obsidian preview (with clickable `[[wikilinks]]` and hover previews) stored directly as the note's body text below the `arm-data` block.
 
 #### Designing and adding spells
 

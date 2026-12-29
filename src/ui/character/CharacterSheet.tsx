@@ -11,10 +11,16 @@ import { CharacterHeader } from './CharacterHeader';
 import { CharacterTab } from './CharacterTab';
 import { CombatSocialTab } from './CombatSocialTab';
 import { MagicTab } from './MagicTab';
+import { NotesTab } from './NotesTab';
 import { SpellsTab } from './SpellsTab';
 import { CharacterCreationWizard } from '../creation/CharacterCreationWizard';
 
-type CharacterSheetTabId = 'character' | 'combat' | 'magic' | 'spells';
+type CharacterSheetTabId =
+	| 'character'
+	| 'combat'
+	| 'magic'
+	| 'spells'
+	| 'notes';
 
 interface TabSpec {
 	id: CharacterSheetTabId;
@@ -27,6 +33,7 @@ const SHEET_TABS: readonly TabSpec[] = [
 	{ id: 'combat', label: 'Combat & social' },
 	{ id: 'magic', label: 'Magic', magusOnly: true },
 	{ id: 'spells', label: 'Spells', magusOnly: true },
+	{ id: 'notes', label: 'Notes' },
 ];
 
 /**
@@ -35,9 +42,11 @@ const SHEET_TABS: readonly TabSpec[] = [
 export function CharacterSheet({
 	state,
 	derived,
+	body,
 	mode,
 	sourcePath,
 	onChange,
+	onBodyChange,
 	onToggleMode,
 }: EntitySheetProps<CharacterData, DerivedCharacterSummary>): JSX.Element {
 	const [activeTab, setActiveTab] = useState<CharacterSheetTabId>('character');
@@ -172,6 +181,14 @@ export function CharacterSheet({
 						onAuraTypeChange={setSessionAuraType}
 						onHideEmptyTeFoChange={setHideEmptyTeFo}
 						onChange={onChange}
+					/>
+				)}
+				{resolvedTab === 'notes' && (
+					<NotesTab
+						body={body}
+						mode={mode}
+						sourcePath={sourcePath}
+						onBodyChange={onBodyChange}
 					/>
 				)}
 			</div>
