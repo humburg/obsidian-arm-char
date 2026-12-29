@@ -6,6 +6,7 @@ import type {
 	GuidelineRef,
 	ReferenceCategory,
 	SpellRef,
+	VirtueFlawSelectionLimit,
 	VirtueFlawTargetKind,
 	VirtueRef,
 	WeaponKind,
@@ -208,19 +209,177 @@ function parseVirtueFlawTargetType(
 	return undefined;
 }
 
+const CHOICE_SEPARATOR_REGEX = /\s*(?:\/|\bor\b)\s*/i;
+const SIMULTANEOUS_SEPARATOR_REGEX = /\s*(?:[,;&]|\band\b)\s*/i;
+const COST_SEPARATOR_REGEX = /\s*(?:[,;/&]|\bor\b|\band\b)\s*/i;
+
+export interface ParsedVirtueFlawTypes {
+	/** Simultaneous types that always apply together (e.g. `["Hermetic", "Story"]` or `"Story and Hermetic"`). */
+	fixedTypes: string[];
+	/** Exclusive player-choice type options (populated only for `"or"` / `"/"` expressions like `"General or Supernatural"`). */
+	typeChoices: string[];
+	/** All deduplicated individual types (for filtering and display). */
+	allTypes: string[];
+}
+
+function dedupePush(target: string[], seen: Set<string>, raw: string): void {
+	const trimmed = raw.trim();
+	if (!trimmed) return;
+	const lower = trimmed.toLowerCase();
+	if (!seen.has(lower)) {
+		seen.add(lower);
+		target.push(trimmed);
+	}
+}
+
+/**
+ * Parses Virtue/Flaw `type` entries while distinguishing simultaneous types
+ * (`["Hermetic", "Story"]`, `"Story and Hermetic"`, `"General, Supernatural"`)
+ * from exclusive player choices (`"General or Supernatural"`, `"Hermetic / General"`).
+ */
+export function parseVirtueFlawTypes(
+	rawTypes: readonly string[],
+): ParsedVirtueFlawTypes {
+	const fixedTypes: string[] = [];
+	const fixedSeen = new Set<string>();
+	const typeChoices: string[] = [];
+	const choiceSeen = new Set<string>();
+
+	for (const raw of rawTypes) {
+		const trimmed = raw.trim();
+		if (!trimmed) continue;
+
+		if (CHOICE_SEPARATOR_REGEX.test(trimmed)) {
+			for (const part of trimmed.split(CHOICE_SEPARATOR_REGEX)) {
+				dedupePush(typeChoices, choiceSeen, part);
+			}
+		} else {
+			for (const part of trimmed.split(SIMULTANEOUS_SEPARATOR_REGEX)) {
+				dedupePush(fixedTypes, fixedSeen, part);
+			}
+		}
+	}
+
+	const allTypes: string[] = [];
+	const allSeen = new Set<string>();
+	for (const t of fixedTypes) dedupePush(allTypes, allSeen, t);
+	for (const t of typeChoices) dedupePush(allTypes, allSeen, t);
+
+	return {
+		fixedTypes,
+		typeChoices: typeChoices.length > 1 ? typeChoices : [],
+		allTypes,
+	};
+}
+
+/**
+ * Splits combined Virtue/Flaw type strings into deduplicated individual type tokens.
+ */
+export function splitVirtueFlawTypes(rawTypes: readonly string[]): string[] {
+	return parseVirtueFlawTypes(rawTypes).allTypes;
+}
+
+/**
+ * Returns simultaneous `fixedTypes`, exclusive `typeChoices`, and combined `allTypes`
+ * for a Virtue or Flaw reference note.
+ */
+export function getVirtueFlawTypeInfo(
+	ref: Pick<VirtueRef | FlawRef, 'types' | 'fixedTypes' | 'typeChoices'>,
+): ParsedVirtueFlawTypes {
+	if (ref.fixedTypes !== undefined || ref.typeChoices !== undefined) {
+		const fixedTypes = ref.fixedTypes ?? [];
+		const typeChoices = ref.typeChoices ?? [];
+		const allTypes: string[] = [];
+		const seen = new Set<string>();
+		for (const t of fixedTypes) dedupePush(allTypes, seen, t);
+		for (const t of typeChoices) dedupePush(allTypes, seen, t);
+		return {
+			fixedTypes,
+			typeChoices: typeChoices.length > 1 ? typeChoices : [],
+			allTypes,
+		};
+	}
+	return parseVirtueFlawTypes(ref.types);
+}
+
+/**
+ * Splits combined Virtue/Flaw cost strings (e.g. `"Minor or Major"`, `"Major / Minor"`,
+ * `"Minor, Major"`, or YAML arrays) into deduplicated individual cost tokens.
+ */
+export function splitVirtueFlawCosts(rawCosts: readonly string[]): string[] {
+	const seen = new Set<string>();
+	const result: string[] = [];
+	for (const raw of rawCosts) {
+		for (const part of raw.split(COST_SEPARATOR_REGEX)) {
+			dedupePush(result, seen, part);
+		}
+	}
+	return result;
+}
+
+/**
+ * Returns the individual cost options for a Virtue or Flaw note, falling back
+ * to splitting `ref.cost` when `ref.costs` was not explicitly populated.
+ */
+export function getVirtueFlawCosts(
+	ref: Pick<VirtueRef | FlawRef, 'cost' | 'costs'>,
+): string[] {
+	const base = ref.costs && ref.costs.length > 0 ? ref.costs : [ref.cost];
+	return splitVirtueFlawCosts(base);
+}
+
+function parseSelectionLimit(
+	raw: unknown,
+): VirtueFlawSelectionLimit | undefined {
+	const value = asString(raw)?.toLowerCase();
+	if (value === 'once' || value === 'twice' || value === 'multiple') {
+		return value;
+	}
+	return undefined;
+}
+
+function parseCompatibilityMeta(fm: Record<string, unknown>): {
+	selection?: VirtueFlawSelectionLimit;
+	selectionNote?: string;
+	exclusivityGroup?: string;
+	incompatibleWith?: string[];
+	incompatibilityNote?: string;
+} {
+	const selection = parseSelectionLimit(fm['selection']);
+	const selectionNote = asString(fm['selection_note']) ?? undefined;
+	const exclusivityGroup = asString(fm['exclusivity_group']) ?? undefined;
+	const incompatibleWith = asStringArray(fm['incompatible_with']);
+	const incompatibilityNote = asString(fm['incompatibility_note']) ?? undefined;
+	return {
+		...(selection ? { selection } : {}),
+		...(selectionNote ? { selectionNote } : {}),
+		...(exclusivityGroup ? { exclusivityGroup } : {}),
+		...(incompatibleWith.length > 0 ? { incompatibleWith } : {}),
+		...(incompatibilityNote ? { incompatibilityNote } : {}),
+	};
+}
+
 function parseVirtue(
 	note: NoteIdentity,
 	fm: Record<string, unknown>,
 ): VirtueRef {
 	const properties = asStringArray(fm['properties']);
 	const targetType = parseVirtueFlawTargetType(fm, properties);
+	const rawCosts = splitVirtueFlawCosts(asStringArray(fm['cost']));
+	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
+	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
+	const compat = parseCompatibilityMeta(fm);
 	return {
 		...parseBase(note, fm, 'virtue'),
 		category: 'virtue',
-		cost: asString(fm['cost']) ?? 'Minor',
-		types: asStringArray(fm['type']),
+		cost: costs.length === 1 ? (costs[0] ?? 'Minor') : costs.join(' / '),
+		costs,
+		types: parsedTypes.allTypes,
+		fixedTypes: parsedTypes.fixedTypes,
+		typeChoices: parsedTypes.typeChoices,
 		properties,
 		...(targetType ? { targetType } : {}),
+		...compat,
 	};
 }
 
@@ -230,13 +389,21 @@ function parseFlaw(
 ): FlawRef {
 	const properties = asStringArray(fm['properties']);
 	const targetType = parseVirtueFlawTargetType(fm, properties);
+	const rawCosts = splitVirtueFlawCosts(asStringArray(fm['cost']));
+	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
+	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
+	const compat = parseCompatibilityMeta(fm);
 	return {
 		...parseBase(note, fm, 'flaw'),
 		category: 'flaw',
-		cost: asString(fm['cost']) ?? 'Minor',
-		types: asStringArray(fm['type']),
+		cost: costs.length === 1 ? (costs[0] ?? 'Minor') : costs.join(' / '),
+		costs,
+		types: parsedTypes.allTypes,
+		fixedTypes: parsedTypes.fixedTypes,
+		typeChoices: parsedTypes.typeChoices,
 		properties,
 		...(targetType ? { targetType } : {}),
+		...compat,
 	};
 }
 

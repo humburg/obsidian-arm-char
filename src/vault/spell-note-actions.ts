@@ -11,6 +11,7 @@ import type { ReferenceIndex } from './reference-index';
 import type { GuidelineRef } from './reference-types';
 import {
 	buildDesignedSpellFrontmatter,
+	extractSpellDescriptionFromMarkdown,
 	formatDesignedSpellMarkdown,
 	sanitizeSpellFilename,
 	type DesignedSpellNoteInput,
@@ -50,6 +51,25 @@ export async function loadParsedGuidelineDoc(
 		return parseGuidelineEntries(rawContent);
 	} catch {
 		return null;
+	}
+}
+
+/**
+ * Reads an existing vault spell note and extracts its editable description prose.
+ */
+export async function loadSpellDescription(
+	app: App,
+	spellPath: string,
+): Promise<string> {
+	const file = app.vault.getAbstractFileByPath(spellPath);
+	if (!(file instanceof TFile)) {
+		return '';
+	}
+	try {
+		const rawContent = await app.vault.cachedRead(file);
+		return extractSpellDescriptionFromMarkdown(rawContent);
+	} catch {
+		return '';
 	}
 }
 

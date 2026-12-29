@@ -331,6 +331,77 @@ export function serializeHybridMarkdown(
 }
 
 /**
+ * Extracts the editable Markdown note body located after the `arm-data` block
+ * (or after YAML frontmatter when no `arm-data` block is present), normalized to LF.
+ */
+export function extractNoteBody(
+	parsed: Pick<
+		DocumentParseOk,
+		'bodyAfter' | 'hasDataBlock' | 'hasFrontmatter'
+	>,
+): string {
+	let text = parsed.bodyAfter.replace(/\r\n/g, '\n');
+
+	if (parsed.hasDataBlock) {
+		if (text.startsWith('\n\n')) {
+			text = text.slice(2);
+		} else if (text.startsWith('\n')) {
+			text = text.slice(1);
+		}
+	} else if (parsed.hasFrontmatter) {
+		if (text.startsWith('\n')) {
+			text = text.slice(1);
+		}
+	}
+
+	if (text.endsWith('\n')) {
+		text = text.slice(0, -1);
+	}
+
+	return text;
+}
+
+/**
+ * Surgically replaces only the Markdown note body after the `arm-data` fenced block
+ * (or after YAML frontmatter when no `arm-data` block is present), leaving frontmatter,
+ * `bodyBefore`, `arm-data`, UTF-8 BOM, and line endings untouched.
+ */
+export function updateHybridMarkdownBody(
+	originalContent: string,
+	nextBody: string,
+): string {
+	const hasBom = originalContent.startsWith('\uFEFF');
+	const text = hasBom ? originalContent.slice(1) : originalContent;
+	const eol = detectEol(text);
+	const fmSplit = splitFrontmatter(text);
+	const fmLength = text.length - fmSplit.rest.length;
+	const span = findArmDataBlock(fmSplit.rest);
+	const normalizedBody = normalizeEol(nextBody, eol);
+
+	let updatedText: string;
+	if (span) {
+		const prefix = text.slice(0, fmLength + span.blockEnd);
+		const bodyAfter =
+			normalizedBody.length > 0
+				? `${eol}${eol}${normalizedBody}${eol}`
+				: eol;
+		updatedText = `${prefix}${bodyAfter}`;
+	} else if (fmSplit.hasFrontmatter) {
+		let prefix = text.slice(0, fmLength);
+		if (!/\r?\n$/.test(prefix)) {
+			prefix = `${prefix}${eol}`;
+		}
+		const bodyAfter =
+			normalizedBody.length > 0 ? `${eol}${normalizedBody}${eol}` : '';
+		updatedText = `${prefix}${bodyAfter}`;
+	} else {
+		updatedText = normalizedBody.length > 0 ? `${normalizedBody}${eol}` : '';
+	}
+
+	return `${hasBom ? '\uFEFF' : ''}${updatedText}`;
+}
+
+/**
  * Creates a brand-new hybrid Markdown document with frontmatter, `arm-data` block, and starter prose.
  */
 export function createHybridMarkdown(

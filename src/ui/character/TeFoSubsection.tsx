@@ -8,7 +8,10 @@ import type {
 	TeFoCastingStats,
 	TeFoTechniqueSection,
 } from '../../domain/character/tefo';
-import type { SpellEntry } from '../../domain/character/types';
+import type {
+	DerivedCastingTraits,
+	SpellEntry,
+} from '../../domain/character/types';
 import type { Form, Realm, Technique } from '../../domain/shared/types';
 import { SpellCard } from './SpellCard';
 
@@ -22,6 +25,7 @@ export interface TeFoSubsectionProps {
 	auraRating: number;
 	auraType: Realm;
 	auraModifier: number;
+	castingTraits: DerivedCastingTraits;
 	isEdit: boolean;
 	sourcePath: string;
 	guidelineFile: TFile | null;
@@ -49,6 +53,7 @@ export function TeFoSubsection({
 	auraRating,
 	auraType,
 	auraModifier,
+	castingTraits,
 	isEdit,
 	sourcePath,
 	guidelineFile,
@@ -170,6 +175,7 @@ export function TeFoSubsection({
 								auraRating={auraRating}
 								auraType={auraType}
 								auraModifier={auraModifier}
+								castingTraits={castingTraits}
 								isEdit={isEdit}
 								sourcePath={sourcePath}
 								onUpdate={onUpdateSpell}

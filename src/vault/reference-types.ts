@@ -36,20 +36,38 @@ export type VirtueFlawTargetKind =
 	| 'characteristic'
 	| 'text';
 
+export type VirtueFlawSelectionLimit = 'once' | 'twice' | 'multiple';
+
 export interface VirtueRef extends BaseReferenceNote {
 	category: 'virtue';
 	cost: VirtueFlawCost;
+	costs?: string[];
 	types: string[];
+	fixedTypes?: string[];
+	typeChoices?: string[];
 	properties: string[];
 	targetType?: VirtueFlawTargetKind;
+	selection?: VirtueFlawSelectionLimit;
+	selectionNote?: string;
+	exclusivityGroup?: string;
+	incompatibleWith?: string[];
+	incompatibilityNote?: string;
 }
 
 export interface FlawRef extends BaseReferenceNote {
 	category: 'flaw';
 	cost: VirtueFlawCost;
+	costs?: string[];
 	types: string[];
+	fixedTypes?: string[];
+	typeChoices?: string[];
 	properties: string[];
 	targetType?: VirtueFlawTargetKind;
+	selection?: VirtueFlawSelectionLimit;
+	selectionNote?: string;
+	exclusivityGroup?: string;
+	incompatibleWith?: string[];
+	incompatibilityNote?: string;
 }
 
 export interface SpellRef extends BaseReferenceNote {

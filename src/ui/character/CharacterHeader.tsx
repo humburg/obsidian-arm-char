@@ -15,6 +15,7 @@ export interface CharacterHeaderProps {
 	sourcePath: string;
 	onChange: (nextState: CharacterData) => void;
 	onToggleMode: (nextMode: SheetMode) => void;
+	onOpenCreation?: () => void;
 }
 
 function isWikilink(value: string): boolean {
@@ -32,6 +33,7 @@ export function CharacterHeader({
 	sourcePath,
 	onChange,
 	onToggleMode,
+	onOpenCreation,
 }: CharacterHeaderProps): JSX.Element {
 	const isEdit = mode === 'edit';
 	const isMagus = state.characterType === 'Magus';
@@ -202,9 +204,30 @@ export function CharacterHeader({
 						</span>
 					)}
 
+					{onOpenCreation && state.creation?.status === 'in_progress' && (
+						<button
+							type="button"
+							class="mod-cta"
+							onClick={onOpenCreation}
+						>
+							Resume creation
+						</button>
+					)}
+					{onOpenCreation &&
+						state.creation?.status === 'completed' &&
+						isEdit && (
+							<button type="button" onClick={onOpenCreation}>
+								Creation guide
+							</button>
+						)}
+
 					<button
 						type="button"
-						class={isEdit ? 'mod-cta' : ''}
+						class={
+							isEdit && state.creation?.status !== 'in_progress'
+								? 'mod-cta'
+								: ''
+						}
 						onClick={() => onToggleMode(isEdit ? 'play' : 'edit')}
 					>
 						{isEdit ? 'Switch to play mode' : 'Switch to edit mode'}

@@ -8,10 +8,21 @@ import {
 	CHARACTER_TYPES,
 	REALM_ALIGNMENTS,
 	SEASONS,
+	type Art,
 	type CharacterType,
+	type CharacteristicKey,
 	type RealmAlignment,
 	type Season,
 } from '../shared/types';
+import {
+	CREATION_STAGE_ORDER,
+	type CharacterCreationState,
+	type CreationAgingConfig,
+	type CreationAgingYearEntry,
+	type CreationAllocations,
+	type CreationBudgetOverrides,
+	type CreationStageId,
+} from './creation-types';
 import { createDefaultCharacter } from './defaults';
 import { ALL_ARTS, computeCharacterDerived } from './rules';
 import type {
@@ -21,7 +32,9 @@ import type {
 	CharacterData,
 	DerivedCharacterSummary,
 	PersonalityTraitEntry,
+	PotentMagicTier,
 	ReputationEntry,
+	SpellCreationStage,
 	SpellEntry,
 	VirtueFlawEntry,
 	WeaponItemEntry,
@@ -95,9 +108,13 @@ function readVirtueFlawList(value: unknown): VirtueFlawEntry[] {
 		if (typeof item === 'string') {
 			list.push({ ref: item });
 		} else if (isRecord(item) && typeof item['ref'] === 'string') {
+			const cost = readOptStr(item['cost']);
+			const type = readOptStr(item['type']);
 			list.push({
 				ref: item['ref'],
 				target: readOptStr(item['target']),
+				...(cost ? { cost } : {}),
+				...(type ? { type } : {}),
 				notes: readOptStr(item['notes']),
 			});
 		}
@@ -140,9 +157,30 @@ function readSpellList(value: unknown): SpellEntry[] {
 				rawLevel !== undefined && rawLevel >= 1
 					? Math.trunc(rawLevel)
 					: undefined;
+			const magicalFocus = item['magical_focus'] === true;
+			const rawPotent =
+				typeof item['potent_magic'] === 'string'
+					? item['potent_magic'].trim().toLowerCase()
+					: '';
+			const potentMagic: PotentMagicTier | undefined =
+				rawPotent === 'minor' || rawPotent === 'major'
+					? rawPotent
+					: undefined;
+			const rawCreationStage =
+				typeof item['creation_stage'] === 'string'
+					? item['creation_stage'].trim().toLowerCase()
+					: '';
+			const creationStage: SpellCreationStage | undefined =
+				rawCreationStage === 'apprenticeship' ||
+				rawCreationStage === 'post-gauntlet'
+					? rawCreationStage
+					: undefined;
 			list.push({
 				ref: item['ref'],
 				...(level !== undefined ? { level } : {}),
+				...(magicalFocus ? { magicalFocus: true } : {}),
+				...(potentMagic ? { potentMagic } : {}),
+				...(creationStage ? { creationStage } : {}),
 				masteryXp: readNum(item['mastery_xp'], 0),
 				masteryAbilities: abilities,
 				notes: readOptStr(item['notes']),
@@ -237,6 +275,382 @@ function readAdvancementLog(value: unknown): AdvancementEntry[] {
 		}
 	}
 	return list;
+}
+
+function readNumberMap(value: unknown): Record<string, number> {
+	if (!isRecord(value)) {
+		return {};
+	}
+	const out: Record<string, number> = {};
+	for (const [k, v] of Object.entries(value)) {
+		if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+			out[k] = Math.trunc(v);
+		}
+	}
+	return out;
+}
+
+function readArtNumberMap(value: unknown): Partial<Record<Art, number>> {
+	if (!isRecord(value)) {
+		return {};
+	}
+	const out: Partial<Record<Art, number>> = {};
+	for (const art of ALL_ARTS) {
+		const raw = value[art.toLowerCase()] ?? value[art];
+		if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+			out[art] = Math.trunc(raw);
+		}
+	}
+	return out;
+}
+
+function readNumberArray(value: unknown): number[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	return value
+		.filter((v): v is number => typeof v === 'number' && Number.isFinite(v))
+		.map((v) => Math.trunc(v));
+}
+
+function readCharKeyArray(value: unknown): CharacteristicKey[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	return value.filter(
+		(v): v is CharacteristicKey =>
+			typeof v === 'string' &&
+			(CHARACTERISTIC_KEYS as readonly string[]).includes(v),
+	);
+}
+
+function readCreationStageId(value: unknown): CreationStageId {
+	if (
+		typeof value === 'string' &&
+		(CREATION_STAGE_ORDER as readonly string[]).includes(value)
+	) {
+		return value as CreationStageId;
+	}
+	return 'concept';
+}
+
+function readCreationState(
+	value: unknown,
+	fallbackCharacteristics: CharacterData['characteristics'],
+): CharacterCreationState | undefined {
+	if (!isRecord(value)) {
+		return undefined;
+	}
+
+	const status =
+		value['status'] === 'completed' ? 'completed' : 'in_progress';
+	const currentStage = readCreationStageId(value['current_stage']);
+
+	const baseCharacteristics = {} as Record<CharacteristicKey, number>;
+	const rawBaseChars = isRecord(value['base_characteristics'])
+		? value['base_characteristics']
+		: {};
+	for (const key of CHARACTERISTIC_KEYS) {
+		baseCharacteristics[key] = readNum(
+			rawBaseChars[key],
+			fallbackCharacteristics[key].score,
+		);
+	}
+
+	const rawAlloc = isRecord(value['allocations']) ? value['allocations'] : {};
+	const rawVirtuePools = isRecord(rawAlloc['virtue_pools'])
+		? rawAlloc['virtue_pools']
+		: {};
+	const virtuePools: Record<string, Record<string, number>> = {};
+	for (const [poolId, poolVal] of Object.entries(rawVirtuePools)) {
+		const parsed = readNumberMap(poolVal);
+		if (Object.keys(parsed).length > 0) {
+			virtuePools[poolId] = parsed;
+		}
+	}
+
+	const allocations: CreationAllocations = {
+		childhood: readNumberMap(rawAlloc['childhood']),
+		laterLife: readNumberMap(rawAlloc['later_life']),
+		virtuePools,
+		apprenticeshipAbilities: readNumberMap(rawAlloc['apprenticeship_abilities']),
+		apprenticeshipArts: readArtNumberMap(rawAlloc['apprenticeship_arts']),
+		apprenticeshipMastery: readNumberMap(rawAlloc['apprenticeship_mastery']),
+		postGauntletAbilities: readNumberMap(rawAlloc['post_gauntlet_abilities']),
+		postGauntletArts: readArtNumberMap(rawAlloc['post_gauntlet_arts']),
+		postGauntletSpellLevels: Math.max(
+			0,
+			Math.trunc(readNum(rawAlloc['post_gauntlet_spell_levels'], 0)),
+		),
+		postGauntletMastery: readNumberMap(rawAlloc['post_gauntlet_mastery']),
+	};
+
+	const rawAging = isRecord(value['aging']) ? value['aging'] : {};
+	const rawYears = Array.isArray(rawAging['years']) ? rawAging['years'] : [];
+	const years: CreationAgingYearEntry[] = [];
+	for (const item of rawYears) {
+		if (!isRecord(item)) continue;
+		const age = readOptNum(item['age']);
+		const dieRoll = readOptNum(item['die_roll']);
+		if (age === undefined || dieRoll === undefined) continue;
+		const chosen = readCharKeyArray(item['chosen_characteristics']);
+		const crisisDieRoll = readOptNum(item['crisis_die_roll']);
+		const notes = readOptStr(item['notes']);
+		years.push({
+			age: Math.trunc(age),
+			dieRoll: Math.trunc(dieRoll),
+			...(chosen.length > 0 ? { chosenCharacteristics: chosen } : {}),
+			...(crisisDieRoll !== undefined
+				? { crisisDieRoll: Math.trunc(crisisDieRoll) }
+				: {}),
+			...(notes ? { notes } : {}),
+		});
+	}
+
+	const longevityStart = readOptNum(rawAging['longevity_ritual_start_age']);
+	const aging: CreationAgingConfig = {
+		livingConditionsModifier: Math.trunc(
+			readNum(rawAging['living_conditions_modifier'], 0),
+		),
+		otherModifier: Math.trunc(readNum(rawAging['other_modifier'], 0)),
+		...(longevityStart !== undefined
+			? { longevityRitualStartAge: Math.trunc(longevityStart) }
+			: {}),
+		longevityRitualBonus: Math.max(
+			0,
+			Math.trunc(readNum(rawAging['longevity_ritual_bonus'], 0)),
+		),
+		autoLongevityWarping: rawAging['auto_longevity_warping'] !== false,
+		extraWarpingXp: Math.max(
+			0,
+			Math.trunc(readNum(rawAging['extra_warping_xp'], 0)),
+		),
+		years,
+	};
+
+	const rawOverrides = isRecord(value['budget_overrides'])
+		? value['budget_overrides']
+		: null;
+	let budgetOverrides: CreationBudgetOverrides | undefined;
+	if (rawOverrides) {
+		const parsed: CreationBudgetOverrides = {};
+		const cp = readOptNum(rawOverrides['characteristic_points']);
+		const vf = readOptNum(rawOverrides['virtue_flaw_limit']);
+		const ch = readOptNum(rawOverrides['childhood_xp']);
+		const ll = readOptNum(rawOverrides['later_life_rate']);
+		const ax = readOptNum(rawOverrides['apprenticeship_xp']);
+		const as = readOptNum(rawOverrides['apprenticeship_spell_levels']);
+		const pg = readOptNum(rawOverrides['post_gauntlet_rate']);
+		if (cp !== undefined) parsed.characteristicPoints = Math.trunc(cp);
+		if (vf !== undefined) parsed.virtueFlawLimit = Math.trunc(vf);
+		if (ch !== undefined) parsed.childhoodXp = Math.trunc(ch);
+		if (ll !== undefined) parsed.laterLifeRate = Math.trunc(ll);
+		if (ax !== undefined) parsed.apprenticeshipXp = Math.trunc(ax);
+		if (as !== undefined) parsed.apprenticeshipSpellLevels = Math.trunc(as);
+		if (pg !== undefined) parsed.postGauntletRate = Math.trunc(pg);
+		if (Object.keys(parsed).length > 0) {
+			budgetOverrides = parsed;
+		}
+	}
+
+	const nativeLanguageRef = readOptStr(value['native_language_ref']);
+	const nativeLanguageSpecialty = readOptStr(
+		value['native_language_specialty'],
+	);
+	const houseFreeVirtueChoice = readOptStr(value['house_free_virtue_choice']);
+
+	return {
+		status,
+		currentStage,
+		apprenticeshipStartAge: Math.max(
+			5,
+			Math.trunc(readNum(value['apprenticeship_start_age'], 10)),
+		),
+		apprenticeshipYears: Math.max(
+			0,
+			Math.trunc(readNum(value['apprenticeship_years'], 15)),
+		),
+		...(nativeLanguageRef ? { nativeLanguageRef } : {}),
+		...(nativeLanguageSpecialty ? { nativeLanguageSpecialty } : {}),
+		...(houseFreeVirtueChoice ? { houseFreeVirtueChoice } : {}),
+		baseCharacteristics,
+		freeVirtueIndices: readNumberArray(value['free_virtue_indices']),
+		freeFlawIndices: readNumberArray(value['free_flaw_indices']),
+		...(value['manual_size_override'] === true
+			? { manualSizeOverride: true }
+			: {}),
+		...(value['manual_confidence_override'] === true
+			? { manualConfidenceOverride: true }
+			: {}),
+		allocations,
+		aging,
+		...(budgetOverrides ? { budgetOverrides } : {}),
+	};
+}
+
+function serializeCreationState(
+	creation: CharacterCreationState,
+): Record<string, unknown> {
+	const baseChars: Record<string, number> = {};
+	for (const key of CHARACTERISTIC_KEYS) {
+		baseChars[key] = creation.baseCharacteristics[key];
+	}
+
+	const serializeArtMap = (
+		map: Partial<Record<Art, number>>,
+	): Record<string, number> => {
+		const out: Record<string, number> = {};
+		for (const art of ALL_ARTS) {
+			const val = map[art];
+			if (val && val > 0) {
+				out[art.toLowerCase()] = Math.trunc(val);
+			}
+		}
+		return out;
+	};
+
+	const serializeNumMap = (
+		map: Record<string, number>,
+	): Record<string, number> => {
+		const out: Record<string, number> = {};
+		for (const [k, v] of Object.entries(map)) {
+			if (v > 0) {
+				out[k] = Math.trunc(v);
+			}
+		}
+		return out;
+	};
+
+	const virtuePools: Record<string, Record<string, number>> = {};
+	for (const [poolId, poolMap] of Object.entries(
+		creation.allocations.virtuePools,
+	)) {
+		const clean = serializeNumMap(poolMap);
+		if (Object.keys(clean).length > 0) {
+			virtuePools[poolId] = clean;
+		}
+	}
+
+	const allocations: Record<string, unknown> = {
+		childhood: serializeNumMap(creation.allocations.childhood),
+		later_life: serializeNumMap(creation.allocations.laterLife),
+		...(Object.keys(virtuePools).length > 0 ? { virtue_pools: virtuePools } : {}),
+		apprenticeship_abilities: serializeNumMap(
+			creation.allocations.apprenticeshipAbilities,
+		),
+		apprenticeship_arts: serializeArtMap(
+			creation.allocations.apprenticeshipArts,
+		),
+		...(Object.keys(creation.allocations.apprenticeshipMastery).length > 0
+			? {
+					apprenticeship_mastery: serializeNumMap(
+						creation.allocations.apprenticeshipMastery,
+					),
+				}
+			: {}),
+		...(Object.keys(creation.allocations.postGauntletAbilities).length > 0
+			? {
+					post_gauntlet_abilities: serializeNumMap(
+						creation.allocations.postGauntletAbilities,
+					),
+				}
+			: {}),
+		...(Object.keys(creation.allocations.postGauntletArts).length > 0
+			? {
+					post_gauntlet_arts: serializeArtMap(
+						creation.allocations.postGauntletArts,
+					),
+				}
+			: {}),
+		...(creation.allocations.postGauntletSpellLevels > 0
+			? {
+					post_gauntlet_spell_levels: Math.trunc(
+						creation.allocations.postGauntletSpellLevels,
+					),
+				}
+			: {}),
+		...(Object.keys(creation.allocations.postGauntletMastery).length > 0
+			? {
+					post_gauntlet_mastery: serializeNumMap(
+						creation.allocations.postGauntletMastery,
+					),
+				}
+			: {}),
+	};
+
+	const aging: Record<string, unknown> = {
+		living_conditions_modifier: creation.aging.livingConditionsModifier,
+		other_modifier: creation.aging.otherModifier,
+		...(creation.aging.longevityRitualStartAge !== undefined
+			? { longevity_ritual_start_age: creation.aging.longevityRitualStartAge }
+			: {}),
+		longevity_ritual_bonus: creation.aging.longevityRitualBonus,
+		auto_longevity_warping: creation.aging.autoLongevityWarping,
+		extra_warping_xp: creation.aging.extraWarpingXp,
+		years: creation.aging.years.map((y) => ({
+			age: y.age,
+			die_roll: y.dieRoll,
+			...(y.chosenCharacteristics && y.chosenCharacteristics.length > 0
+				? { chosen_characteristics: y.chosenCharacteristics }
+				: {}),
+			...(y.crisisDieRoll !== undefined
+				? { crisis_die_roll: y.crisisDieRoll }
+				: {}),
+			...(y.notes ? { notes: y.notes } : {}),
+		})),
+	};
+
+	const out: Record<string, unknown> = {
+		status: creation.status,
+		current_stage: creation.currentStage,
+		apprenticeship_start_age: creation.apprenticeshipStartAge,
+		apprenticeship_years: creation.apprenticeshipYears,
+		base_characteristics: baseChars,
+		free_virtue_indices: creation.freeVirtueIndices,
+		free_flaw_indices: creation.freeFlawIndices,
+		allocations,
+		aging,
+	};
+
+	setOptionalString(out, 'native_language_ref', creation.nativeLanguageRef);
+	setOptionalString(
+		out,
+		'native_language_specialty',
+		creation.nativeLanguageSpecialty,
+	);
+	setOptionalString(
+		out,
+		'house_free_virtue_choice',
+		creation.houseFreeVirtueChoice,
+	);
+	if (creation.manualSizeOverride) {
+		out['manual_size_override'] = true;
+	}
+	if (creation.manualConfidenceOverride) {
+		out['manual_confidence_override'] = true;
+	}
+	if (creation.budgetOverrides) {
+		const bo: Record<string, number> = {};
+		const src = creation.budgetOverrides;
+		if (src.characteristicPoints !== undefined)
+			bo['characteristic_points'] = src.characteristicPoints;
+		if (src.virtueFlawLimit !== undefined)
+			bo['virtue_flaw_limit'] = src.virtueFlawLimit;
+		if (src.childhoodXp !== undefined) bo['childhood_xp'] = src.childhoodXp;
+		if (src.laterLifeRate !== undefined)
+			bo['later_life_rate'] = src.laterLifeRate;
+		if (src.apprenticeshipXp !== undefined)
+			bo['apprenticeship_xp'] = src.apprenticeshipXp;
+		if (src.apprenticeshipSpellLevels !== undefined)
+			bo['apprenticeship_spell_levels'] = src.apprenticeshipSpellLevels;
+		if (src.postGauntletRate !== undefined)
+			bo['post_gauntlet_rate'] = src.postGauntletRate;
+		if (Object.keys(bo).length > 0) {
+			out['budget_overrides'] = bo;
+		}
+	}
+
+	return out;
 }
 
 export function deserializeCharacter(
@@ -350,6 +764,7 @@ export function deserializeCharacter(
 	base.personalityTraits = readPersonalityTraits(data['personality_traits']);
 	base.reputations = readReputations(data['reputations']);
 	base.advancementLog = readAdvancementLog(data['advancement_log']);
+	base.creation = readCreationState(data['creation'], base.characteristics);
 
 	return base;
 }
@@ -469,11 +884,15 @@ export function serializeCharacter(
 			virtues: state.virtues.map((v) => ({
 				ref: v.ref,
 				...(v.target ? { target: v.target } : {}),
+				...(v.cost ? { cost: v.cost } : {}),
+				...(v.type ? { type: v.type } : {}),
 				...(v.notes ? { notes: v.notes } : {}),
 			})),
 			flaws: state.flaws.map((f) => ({
 				ref: f.ref,
 				...(f.target ? { target: f.target } : {}),
+				...(f.cost ? { cost: f.cost } : {}),
+				...(f.type ? { type: f.type } : {}),
 				...(f.notes ? { notes: f.notes } : {}),
 			})),
 			abilities: state.abilities.map((a) => ({
@@ -486,6 +905,11 @@ export function serializeCharacter(
 			spells: state.spells.map((s) => ({
 				ref: s.ref,
 				...(s.level !== undefined ? { level: s.level } : {}),
+				...(s.magicalFocus ? { magical_focus: true } : {}),
+				...(s.potentMagic ? { potent_magic: s.potentMagic } : {}),
+				...(s.creationStage === 'post-gauntlet'
+					? { creation_stage: s.creationStage }
+					: {}),
 				mastery_xp: s.masteryXp,
 				mastery_abilities: s.masteryAbilities,
 				...(s.notes ? { notes: s.notes } : {}),
@@ -503,6 +927,9 @@ export function serializeCharacter(
 					: {}),
 				...(entry.notes ? { notes: entry.notes } : {}),
 			})),
+			...(state.creation
+				? { creation: serializeCreationState(state.creation) }
+				: {}),
 		},
 	};
 }

@@ -115,6 +115,7 @@ export function SpontaneousSpellDesigner({
 	const [ceremonialSpace, setCeremonialSpace] =
 		useState<CeremonialSpaceId>('none');
 	const [applyMagicalFocus, setApplyMagicalFocus] = useState<boolean>(false);
+	const [selectedPotentIndex, setSelectedPotentIndex] = useState<number>(-1);
 	const [applyCyclicPositive, setApplyCyclicPositive] =
 		useState<boolean>(false);
 	const [applyCyclicNegative, setApplyCyclicNegative] =
@@ -155,6 +156,11 @@ export function SpontaneousSpellDesigner({
 		? findTargetOption(selectedGuideline.baseTarget, technique)
 		: targetOptions[0]!;
 
+	const selectedPotentBonus =
+		selectedPotentIndex >= 0
+			? (context.castingTraits.potentMagic[selectedPotentIndex]?.bonus ?? 0)
+			: 0;
+
 	const design = computeSpontaneousDesign(
 		{
 			baseLevel,
@@ -176,6 +182,7 @@ export function SpontaneousSpellDesigner({
 			ceremonialPropBonus,
 			ceremonialSpace,
 			applyMagicalFocus,
+			potentMagicBonus: selectedPotentBonus,
 			applyCyclicPositive,
 			applyCyclicNegative,
 			applySpecialCircumstances,
@@ -239,6 +246,7 @@ export function SpontaneousSpellDesigner({
 		(design.visBonus > 0 ? 1 : 0) +
 		(design.ceremonialPropBonus > 0 || ceremonialSpace !== 'none' ? 1 : 0) +
 		(design.magicalFocusBonus > 0 ? 1 : 0) +
+		(design.potentMagicBonus > 0 ? 1 : 0) +
 		(design.situationalScoreBonus !== 0 ? 1 : 0) +
 		(design.deleteriousApplied ? 1 : 0) +
 		(design.castingTotalBonus > 0 ? 1 : 0) +
@@ -344,6 +352,7 @@ export function SpontaneousSpellDesigner({
 					ceremonialPropBonus={ceremonialPropBonus}
 					ceremonialSpace={ceremonialSpace}
 					applyMagicalFocus={applyMagicalFocus}
+					selectedPotentIndex={selectedPotentIndex}
 					applyCyclicPositive={applyCyclicPositive}
 					applyCyclicNegative={applyCyclicNegative}
 					applySpecialCircumstances={applySpecialCircumstances}
@@ -362,6 +371,7 @@ export function SpontaneousSpellDesigner({
 					onCeremonialPropChange={setCeremonialPropBonus}
 					onCeremonialSpaceChange={setCeremonialSpace}
 					onToggleMagicalFocus={setApplyMagicalFocus}
+					onSelectPotentIndex={setSelectedPotentIndex}
 					onToggleCyclicPositive={setApplyCyclicPositive}
 					onToggleCyclicNegative={setApplyCyclicNegative}
 					onToggleSpecialCircumstances={setApplySpecialCircumstances}

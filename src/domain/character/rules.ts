@@ -1,5 +1,13 @@
 import type { CrossEntityContext } from '../../core/entity-types';
-import type { ReferenceLookup } from '../../vault/reference-types';
+import {
+	getVirtueFlawCosts,
+	getVirtueFlawTypeInfo,
+} from '../../vault/frontmatter-parsers';
+import type {
+	FlawRef,
+	ReferenceLookup,
+	VirtueRef,
+} from '../../vault/reference-types';
 import { lookupKeysForRef, wikilinkDisplayLabel } from '../../vault/wikilink';
 import {
 	CHARACTERISTIC_KEYS,
@@ -13,6 +21,7 @@ import {
 	type Technique,
 } from '../shared/types';
 import { scoreFromXp, xpToNextScore } from '../shared/xp-pyramid';
+import { applyVirtueFlawCompatibilityChecks } from './virtue-flaw-compatibility';
 import {
 	matchCanonicalArt,
 	matchCanonicalCharacteristicKey,
@@ -259,6 +268,7 @@ function collectCastingTraits(
 		mysticalChoreography: false,
 		shortRangedMagic: false,
 		hasMagicalFocus: false,
+		potentMagic: [],
 		cyclicMagicPositive: false,
 		cyclicMagicNegative: false,
 		specialCircumstances: false,
@@ -311,18 +321,42 @@ function collectCastingTraits(
 			traits.mysticalChoreography = true;
 		} else if (
 			lower.startsWith('major magical focus') ||
-			lower.startsWith('minor magical focus')
+			lower.startsWith('minor magical focus') ||
+			lower === 'mythic blood'
 		) {
 			traits.hasMagicalFocus = true;
 			const label =
 				raw.target?.trim() ||
-				derived.displayName
-					.replace(/^(?:major|minor)\s+magical\s+focus\s*/i, '')
-					.replace(/^\((.+)\)$/, '$1')
-					.trim();
+				(lower === 'mythic blood'
+					? ''
+					: derived.displayName
+							.replace(/^(?:major|minor)\s+magical\s+focus\s*/i, '')
+							.replace(/^\((.+)\)$/, '$1')
+							.trim());
 			if (label && !traits.magicalFocusLabel) {
 				traits.magicalFocusLabel = label;
 			}
+		} else if (
+			lower.startsWith('potent magic') ||
+			lower.startsWith('minor potent magic') ||
+			lower.startsWith('major potent magic')
+		) {
+			const isMajor =
+				lower.startsWith('major potent magic') ||
+				(derived.cost ?? '').trim().toLowerCase() === 'major' ||
+				derived.points >= 3;
+			const targetLabel =
+				raw.target?.trim() ||
+				derived.displayName
+					.replace(/^(?:(?:major|minor)\s+)?potent\s+magic\s*/i, '')
+					.replace(/^\((.+)\)$/, '$1')
+					.trim() ||
+				undefined;
+			traits.potentMagic.push({
+				...(targetLabel ? { targetLabel } : {}),
+				cost: isMajor ? 'Major' : 'Minor',
+				bonus: isMajor ? 6 : 3,
+			});
 		} else if (lower.startsWith('cyclic magic')) {
 			if (!lower.includes('negative')) {
 				traits.cyclicMagicPositive = true;
@@ -613,6 +647,85 @@ export function formatSigned(value: number): string {
 	return value > 0 ? `+${value}` : String(value);
 }
 
+function matchChoiceOption(
+	raw: string | undefined,
+	options: readonly string[],
+): string | null {
+	const trimmed = raw?.trim();
+	if (!trimmed) {
+		return null;
+	}
+	const lower = trimmed.toLowerCase();
+	const exact = options.find((opt) => opt.toLowerCase() === lower);
+	return exact ?? trimmed;
+}
+
+function deriveVirtueFlawEntry(
+	entry: VirtueFlawEntry,
+	index: number,
+	refNote: VirtueRef | FlawRef | undefined,
+	refs: ReferenceLookup,
+): DerivedVirtueFlaw {
+	const availableCosts = refNote ? getVirtueFlawCosts(refNote) : [];
+	const typeInfo = refNote
+		? getVirtueFlawTypeInfo(refNote)
+		: { fixedTypes: [], typeChoices: [], allTypes: [] };
+	const availableTypes = typeInfo.typeChoices;
+	const requiresCostChoice = availableCosts.length > 1;
+	const requiresTypeChoice = typeInfo.typeChoices.length > 1;
+
+	const chosenCost = matchChoiceOption(entry.cost, availableCosts);
+	const resolvedCost =
+		chosenCost ?? (!requiresCostChoice ? (availableCosts[0] ?? null) : null);
+	const isCostMissing = requiresCostChoice && !resolvedCost;
+
+	const chosenType = matchChoiceOption(entry.type, availableTypes);
+	const resolvedTypes: string[] = [...typeInfo.fixedTypes];
+	if (requiresTypeChoice) {
+		if (
+			chosenType &&
+			!resolvedTypes.some((t) => t.toLowerCase() === chosenType.toLowerCase())
+		) {
+			resolvedTypes.push(chosenType);
+		}
+	} else if (chosenType && resolvedTypes.length === 0) {
+		resolvedTypes.push(chosenType);
+	}
+	const isTypeMissing = requiresTypeChoice && !chosenType;
+
+	const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+	const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
+		displayName,
+		refNote,
+	);
+	const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
+	const presentation = resolveTargetPresentation(entry.target, targetKind, refs);
+
+	return {
+		index,
+		ref: entry.ref,
+		displayName,
+		cost: resolvedCost,
+		availableCosts,
+		requiresCostChoice,
+		isCostMissing,
+		points: virtueFlawPoints(resolvedCost),
+		types: resolvedTypes,
+		availableTypes,
+		requiresTypeChoice,
+		isTypeMissing,
+		target: entry.target,
+		targetKind,
+		requiresTarget,
+		isTargetMissing: requiresTarget && !hasTarget,
+		selectionWarnings: [],
+		targetDisplayLabel: presentation.displayLabel,
+		targetLinkRef: presentation.linkRef,
+		notes: entry.notes,
+		resolved: Boolean(refNote),
+	};
+}
+
 /**
  * Computes all derived Ars Magica 5th Edition character totals from persisted state and vault references.
  */
@@ -621,69 +734,21 @@ export function computeCharacterDerived(
 	refs: ReferenceLookup,
 	_linked: CrossEntityContext,
 ): DerivedCharacterSummary {
-	const virtues: DerivedVirtueFlaw[] = state.virtues.map((entry, index) => {
-		const refNote = refs.getVirtue(entry.ref);
-		const cost = refNote?.cost ?? null;
-		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
-		const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
-			displayName,
-			refNote,
-		);
-		const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
-		const presentation = resolveTargetPresentation(
-			entry.target,
-			targetKind,
-			refs,
-		);
-		return {
-			index,
-			ref: entry.ref,
-			displayName,
-			cost,
-			points: virtueFlawPoints(cost),
-			types: refNote?.types ?? [],
-			target: entry.target,
-			targetKind,
-			requiresTarget,
-			isTargetMissing: requiresTarget && !hasTarget,
-			targetDisplayLabel: presentation.displayLabel,
-			targetLinkRef: presentation.linkRef,
-			notes: entry.notes,
-			resolved: Boolean(refNote),
-		};
-	});
+	const virtues: DerivedVirtueFlaw[] = state.virtues.map((entry, index) =>
+		deriveVirtueFlawEntry(entry, index, refs.getVirtue(entry.ref), refs),
+	);
 
-	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) => {
-		const refNote = refs.getFlaw(entry.ref);
-		const cost = refNote?.cost ?? null;
-		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
-		const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
-			displayName,
-			refNote,
-		);
-		const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
-		const presentation = resolveTargetPresentation(
-			entry.target,
-			targetKind,
-			refs,
-		);
-		return {
-			index,
-			ref: entry.ref,
-			displayName,
-			cost,
-			points: virtueFlawPoints(cost),
-			types: refNote?.types ?? [],
-			target: entry.target,
-			targetKind,
-			requiresTarget,
-			isTargetMissing: requiresTarget && !hasTarget,
-			targetDisplayLabel: presentation.displayLabel,
-			targetLinkRef: presentation.linkRef,
-			notes: entry.notes,
-			resolved: Boolean(refNote),
-		};
-	});
+	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) =>
+		deriveVirtueFlawEntry(entry, index, refs.getFlaw(entry.ref), refs),
+	);
+
+	applyVirtueFlawCompatibilityChecks(
+		state.virtues,
+		virtues,
+		state.flaws,
+		flaws,
+		refs,
+	);
 
 	const virtuePoints = virtues.reduce((sum, v) => sum + v.points, 0);
 	const flawPoints = flaws.reduce((sum, f) => sum + f.points, 0);
@@ -1009,6 +1074,12 @@ export function computeCharacterDerived(
 	};
 
 	// Spells
+	const hasMajorPotent = castingTraits.potentMagic.some(
+		(p) => p.cost === 'Major',
+	);
+	const hasMinorPotent = castingTraits.potentMagic.some(
+		(p) => p.cost === 'Minor',
+	);
 	const spells: DerivedSpell[] = state.spells.map((entry, index) => {
 		const refNote = refs.getSpell(entry.ref);
 		const masteryScore = scoreFromXp(entry.masteryXp, 5);
@@ -1019,6 +1090,19 @@ export function computeCharacterDerived(
 			entry.level >= 1
 				? Math.trunc(entry.level)
 				: null;
+		const magicalFocus = Boolean(entry.magicalFocus);
+		const potentMagic = entry.potentMagic;
+		const potentMagicBonus = !potentMagic
+			? 0
+			: potentMagic === 'major'
+				? hasMajorPotent
+					? 6
+					: hasMinorPotent
+						? 3
+						: 0
+				: hasMinorPotent || hasMajorPotent
+					? 3
+					: 0;
 
 		if (!refNote) {
 			return {
@@ -1042,6 +1126,11 @@ export function computeCharacterDerived(
 				masteryAbilities: entry.masteryAbilities,
 				techniqueScore: null,
 				formScore: null,
+				magicalFocus,
+				magicalFocusBonus: 0,
+				...(potentMagic ? { potentMagic } : {}),
+				potentMagicBonus,
+				...(entry.creationStage ? { creationStage: entry.creationStage } : {}),
 				isDeficient: false,
 				deficientArts: [],
 				unhalvedBaseCastingTotal: null,
@@ -1070,6 +1159,14 @@ export function computeCharacterDerived(
 		const formScores = matchedForms.map((f) => arts[f].effectiveScore);
 		const formScore = formScores.length > 0 ? Math.min(...formScores) : null;
 
+		const magicalFocusBonus =
+			magicalFocus &&
+			castingTraits.hasMagicalFocus &&
+			techniqueScore !== null &&
+			formScore !== null
+				? Math.min(techniqueScore, formScore)
+				: 0;
+
 		const deficientArts = Array.from(
 			new Set<Art>(
 				[...matchedTechs, ...matchedForms].filter((art) =>
@@ -1084,6 +1181,8 @@ export function computeCharacterDerived(
 			techniqueScore !== null && formScore !== null
 				? techniqueScore +
 					formScore +
+					magicalFocusBonus +
+					potentMagicBonus +
 					sta -
 					encumbrance +
 					totalPenalty +
@@ -1116,6 +1215,11 @@ export function computeCharacterDerived(
 			masteryAbilities: entry.masteryAbilities,
 			techniqueScore,
 			formScore,
+			magicalFocus,
+			magicalFocusBonus,
+			...(potentMagic ? { potentMagic } : {}),
+			potentMagicBonus,
+			...(entry.creationStage ? { creationStage: entry.creationStage } : {}),
 			isDeficient,
 			deficientArts,
 			unhalvedBaseCastingTotal,

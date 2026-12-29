@@ -3,6 +3,7 @@ import { DEFAULT_SETTINGS } from '../../src/settings/types';
 import { parseReferenceFrontmatter } from '../../src/vault/frontmatter-parsers';
 import {
 	buildDesignedSpellFrontmatter,
+	extractSpellDescriptionFromMarkdown,
 	formatDesignedSpellMarkdown,
 	resolveDefaultSpellsFolder,
 	sanitizeSpellFilename,
@@ -124,5 +125,66 @@ describe('Designed spell note formatting and round-trip parsing', () => {
 		expect(ritualFm['ritual']).toBe(true);
 		expect(ritualFm['tags']).toContain('ritual');
 		expect(ritualFm['guideline']).toBe('[[Creo-Ignem-Guidelines#Level General]]');
+
+		// Round-trips description back out of formatted spell markdown
+		expect(extractSpellDescriptionFromMarkdown(markdown)).toBe(
+			'Hurls a spear of freezing blue fire.',
+		);
+	});
+
+	it('extracts clean description prose from compendium spell notes with page anchors and formula footers', () => {
+		const compendiumMd = [
+			'---',
+			'name: "Ball of Abysmal Flame"',
+			'category: "Spell"',
+			'---',
+			'',
+			'# Ball of Abysmal Flame',
+			'',
+			'> [!metadata] **CrIg 35**',
+			'> - **R:** Voice, **D:** Momentary, **T:** Individual',
+			'> - **Base:** 25 | **Total Magnitudes:** +2 (+2 Voice)',
+			'> - **Guideline:** [[Creo-Ignem-Guidelines#Level 25|Creo Ignem Base 25]]',
+			'',
+			'A ball of flame shoots from your hand to strike a single target, doing +30 damage.',
+			'',
+			'<!-- p. 342 --><a id="page-342"></a>',
+			'',
+			"Marius of Tremere's version of the spell causes the ball to make a loud bang.<br>",
+			'(Base 25, +2 Voice; cosmetic effect)',
+			'',
+			'---',
+			'',
+		].join('\n');
+
+		expect(extractSpellDescriptionFromMarkdown(compendiumMd)).toBe(
+			"A ball of flame shoots from your hand to strike a single target, doing +30 damage.\n\nMarius of Tremere's version of the spell causes the ball to make a loud bang.",
+		);
+
+		// Empty description when note only has the generated formula line
+		const minimalMd = formatDesignedSpellMarkdown(
+			{
+				name: 'Minimal Spell',
+				technique: 'Creo',
+				form: 'Ignem',
+				level: 15,
+				techniqueRequisites: [],
+				formRequisites: [],
+				range: 'Voice',
+				duration: 'Momentary',
+				target: 'Individual',
+				ritual: false,
+				baseLevel: 5,
+				isGeneralGuideline: false,
+				rangeMagnitude: 2,
+				durationMagnitude: 0,
+				targetMagnitude: 0,
+				additionalMagnitudes: 0,
+				totalMagnitudes: 2,
+				description: '',
+			},
+			testYamlCodec,
+		);
+		expect(extractSpellDescriptionFromMarkdown(minimalMd)).toBe('');
 	});
 });

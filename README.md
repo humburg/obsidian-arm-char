@@ -87,8 +87,21 @@ You can download the Open License Ars Magica compendium notes directly into your
 ### Using character sheets
 
 1. Open the Command Palette (`Ctrl+P` / `Cmd+P`) and select **Ars Magica Character Sheet: Create new character sheet**.
-2. Enter a character name, choose **Magus** (and select or enter a House), **Companion**, or **Grog**, and optionally specify a target folder.
+2. Enter a character name, choose **Magus** (and select or enter a House), **Companion**, or **Grog**, choose **Guided character creation** (default) or **Blank sheet (manual edit)**, and optionally specify a target folder.
 3. Select **Create character** to create a hybrid Markdown note (with `arm_sheet: character` frontmatter and a structured `arm-data` YAML block) and open it directly in the interactive sheet view.
+
+#### Guided character creation (Definitive Edition)
+
+Characters created in **Guided character creation** mode open directly into an interactive in-sheet creation workflow that auto-saves progress into `arm-data` so you can pause, browse compendium notes, and resume anytime:
+
+1. **Concept & age**: Configure character type, Hermetic House (with automatic free House Virtues — including choosing **Puissant Magic Theory** or **Puissant Intrigue** for House Bonisagus, or **Puissant Ignem** / **Puissant Perdo** for House Flambeau), starting age, apprenticeship timing, visual life-path timeline, and optional troupe budget overrides.
+2. **Virtues & flaws**: Balance points against Magus/Companion (10) or Grog (3 Minor) limits with Free House/mandatory markers, category-limit checks, and automatic detection of creation modifiers (*Improved/Weak Characteristics*, *Wealthy/Poor*, *Educated*, *Warrior*, *Arcane Lore*, *Skilled/Weak Parens*, *Flawless Magic*, *Strong Faerie Blood*, *Self-Confident*, Size traits).
+3. **Characteristics**: Triangular point-buy (`−3` to `+3`) with live remaining points, per-step cost hints, and *Great/Poor Characteristic* integration.
+4. **Early childhood**: Free Native Language (Score 5 / 75 XP) plus 45 XP across standard childhood abilities.
+5. **Later life**: Tracks `years × rate` XP plus dedicated 50 XP Virtue bonus pools and age-based creation ability caps.
+6. **Apprenticeship** *(Magi)*: Live remaining Apprenticeship XP (240 ± 60) and Spell Levels (120 ± 30), mandatory milestone checklist (**Latin 4**, **Artes Liberales 1**, **Magic Theory 3**, free **Parma Magica 1**) with one-click XP helpers, 3-column Arts allocator, and starting grimoire picker with per-spell level cap checks.
+7. **Post-gauntlet & pre-game aging** *(Older characters)*: Allocates Post-Gauntlet XP (`30 XP/yr` across Abilities, Arts, Mastery, or Spell Levels 1:1) and resolves all yearly Winter aging rolls from age 35 (or 50 with *Strong Faerie Blood*), including Longevity Rituals, Warping, Characteristic reductions, Decrepitude, and Aging Crises so completed characters start immediately ready to play.
+8. **Final touches & review**: Identity, Confidence, Size, Personality Traits, Reputations, starting Equipment, full stage audit checklist, and **Finish creation & open Play mode**.
 
 You can switch between the interactive sheet view and the underlying Markdown note at any time using the **Open as Markdown** / **Open as Ars Magica sheet** view header button or the **Toggle Ars Magica sheet view** command. Freeform prose outside the `arm-data` block is preserved byte-for-byte when saving changes from the sheet.
 
@@ -100,6 +113,7 @@ The character sheet uses a persistent header (name, type, House, Covenant, Labor
 - **Combat & social**: Size-adjusted Wound ranges and clickable wound boxes, interactive Fatigue ladder (with Long-term fatigue), Combat summary (Soak, Load, Burden, Encumbrance), Weapons (auto-computed Init, Atk, Dfn, Dam, and Strength requirement warnings), Armor & equipment, Personality traits, and Reputations.
 - **Magic** *(Magus only)*: Magic resistance breakdown, 3-column Magical arts grid (5 Techniques and 10 Forms computed from the 1× XP pyramid), Base casting formulas and Hermetic totals (Fast casting speed, Determining effect, Base targeting, Concentration, Magic resistance, Multiple casting), Basic lab total, and optional Longevity ritual & twilight scars.
 - **Spells** *(Magus only)*: Searchable, Technique/Form-filterable grimoire organized by Form and Technique, displaying per-TeFo casting and spontaneous totals, **Guidelines** previews, a **Spont** spontaneous spell designer, spell cards (Arts & Level, R/D/T, Requisites, Mastery score & abilities, live Casting Totals), and a transient session **Aura** control shared with the **Magic** tab.
+- **Notes**: Freeform Markdown editor and rendered Obsidian preview (with clickable `[[wikilinks]]` and hover previews) stored directly as the note's body text below the `arm-data` block.
 
 #### Designing and adding spells
 

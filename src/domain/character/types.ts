@@ -11,6 +11,7 @@ import type {
 	VirtueFlawTargetKind,
 	WeaponKind,
 } from '../../vault/reference-types';
+import type { CharacterCreationState } from './creation-types';
 
 export interface CharacteristicEntry {
 	score: number;
@@ -21,6 +22,8 @@ export interface CharacteristicEntry {
 export interface VirtueFlawEntry {
 	ref: LinkRef;
 	target?: string;
+	cost?: string;
+	type?: string;
 	notes?: string;
 }
 
@@ -35,9 +38,23 @@ export interface ArtEntry {
 	xp: number;
 }
 
+export type PotentMagicTier = 'minor' | 'major';
+
+export type SpellCreationStage = 'apprenticeship' | 'post-gauntlet';
+
+export interface PotentMagicTrait {
+	targetLabel?: string;
+	cost: 'Minor' | 'Major';
+	bonus: 3 | 6;
+}
+
 export interface SpellEntry {
 	ref: LinkRef;
 	level?: number;
+	magicalFocus?: boolean;
+	potentMagic?: PotentMagicTier;
+	/** Optional creation stage provenance when created via Guided Character Creation. */
+	creationStage?: SpellCreationStage;
 	masteryXp: number;
 	masteryAbilities: string[];
 	notes?: string;
@@ -142,6 +159,7 @@ export interface CharacterData {
 	personalityTraits: PersonalityTraitEntry[];
 	reputations: ReputationEntry[];
 	advancementLog: AdvancementEntry[];
+	creation?: CharacterCreationState;
 }
 
 export interface DerivedCharacteristic {
@@ -158,13 +176,20 @@ export interface DerivedVirtueFlaw {
 	ref: LinkRef;
 	displayName: string;
 	cost: string | null;
+	availableCosts: string[];
+	requiresCostChoice: boolean;
+	isCostMissing: boolean;
 	points: number;
 	types: string[];
+	availableTypes: string[];
+	requiresTypeChoice: boolean;
+	isTypeMissing: boolean;
 	target?: string;
 	targetKind: VirtueFlawTargetKind;
 	requiresTarget: boolean;
 	isTargetMissing: boolean;
 	prerequisiteWarning?: string;
+	selectionWarnings: string[];
 	targetDisplayLabel?: string;
 	targetLinkRef?: LinkRef;
 	notes?: string;
@@ -312,6 +337,7 @@ export interface DerivedCastingTraits {
 	shortRangedMagic: boolean;
 	hasMagicalFocus: boolean;
 	magicalFocusLabel?: string;
+	potentMagic: PotentMagicTrait[];
 	cyclicMagicPositive: boolean;
 	cyclicMagicNegative: boolean;
 	specialCircumstances: boolean;
@@ -356,6 +382,11 @@ export interface DerivedSpell {
 	masteryAbilities: string[];
 	techniqueScore: number | null;
 	formScore: number | null;
+	magicalFocus: boolean;
+	magicalFocusBonus: number;
+	potentMagic?: PotentMagicTier;
+	potentMagicBonus: number;
+	creationStage?: SpellCreationStage;
 	isDeficient: boolean;
 	deficientArts: Art[];
 	unhalvedBaseCastingTotal: number | null;

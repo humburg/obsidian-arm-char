@@ -11,9 +11,16 @@ import { CharacterHeader } from './CharacterHeader';
 import { CharacterTab } from './CharacterTab';
 import { CombatSocialTab } from './CombatSocialTab';
 import { MagicTab } from './MagicTab';
+import { NotesTab } from './NotesTab';
 import { SpellsTab } from './SpellsTab';
+import { CharacterCreationWizard } from '../creation/CharacterCreationWizard';
 
-type CharacterSheetTabId = 'character' | 'combat' | 'magic' | 'spells';
+type CharacterSheetTabId =
+	| 'character'
+	| 'combat'
+	| 'magic'
+	| 'spells'
+	| 'notes';
 
 interface TabSpec {
 	id: CharacterSheetTabId;
@@ -26,6 +33,7 @@ const SHEET_TABS: readonly TabSpec[] = [
 	{ id: 'combat', label: 'Combat & social' },
 	{ id: 'magic', label: 'Magic', magusOnly: true },
 	{ id: 'spells', label: 'Spells', magusOnly: true },
+	{ id: 'notes', label: 'Notes' },
 ];
 
 /**
@@ -34,15 +42,24 @@ const SHEET_TABS: readonly TabSpec[] = [
 export function CharacterSheet({
 	state,
 	derived,
+	body,
 	mode,
 	sourcePath,
 	onChange,
+	onBodyChange,
 	onToggleMode,
 }: EntitySheetProps<CharacterData, DerivedCharacterSummary>): JSX.Element {
 	const [activeTab, setActiveTab] = useState<CharacterSheetTabId>('character');
 	const [sessionAura, setSessionAura] = useState<number>(0);
 	const [sessionAuraType, setSessionAuraType] = useState<Realm>('Magic');
 	const [hideEmptyTeFo, setHideEmptyTeFo] = useState<boolean>(true);
+	const [creationOpen, setCreationOpen] = useState<boolean>(
+		state.creation?.status === 'in_progress',
+	);
+
+	useEffect(() => {
+		setCreationOpen(state.creation?.status === 'in_progress');
+	}, [sourcePath]);
 
 	const isMagus = state.characterType === 'Magus';
 	const auraModifier = computeAuraModifier(
@@ -64,6 +81,24 @@ export function CharacterSheet({
 		? activeTab
 		: 'character';
 
+	if (creationOpen && state.creation) {
+		return (
+			<CharacterCreationWizard
+				state={state}
+				derived={derived}
+				body={body}
+				sourcePath={sourcePath}
+				onChange={onChange}
+				onBodyChange={onBodyChange}
+				onPreviewSheet={() => setCreationOpen(false)}
+				onFinished={() => {
+					setCreationOpen(false);
+					onToggleMode('play');
+				}}
+			/>
+		);
+	}
+
 	return (
 		<div class={`arm-sheet ${mode === 'edit' ? 'is-edit' : 'is-play'}`}>
 			<CharacterHeader
@@ -73,6 +108,9 @@ export function CharacterSheet({
 				sourcePath={sourcePath}
 				onChange={onChange}
 				onToggleMode={onToggleMode}
+				onOpenCreation={
+					state.creation ? () => setCreationOpen(true) : undefined
+				}
 			/>
 
 			<nav class="arm-tab-bar" role="tablist" aria-label="Character sheet tabs">
@@ -145,6 +183,14 @@ export function CharacterSheet({
 						onAuraTypeChange={setSessionAuraType}
 						onHideEmptyTeFoChange={setHideEmptyTeFo}
 						onChange={onChange}
+					/>
+				)}
+				{resolvedTab === 'notes' && (
+					<NotesTab
+						body={body}
+						mode={mode}
+						sourcePath={sourcePath}
+						onBodyChange={onBodyChange}
 					/>
 				)}
 			</div>

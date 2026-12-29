@@ -14,9 +14,11 @@ export interface CrossEntityContext {
 export interface EntitySheetProps<TState, TDerived> {
 	state: TState;
 	derived: TDerived;
+	body: string;
 	mode: SheetMode;
 	sourcePath: string;
 	onChange: (nextState: TState) => void;
+	onBodyChange: (nextBody: string) => void;
 	onToggleMode: (nextMode: SheetMode) => void;
 }
 

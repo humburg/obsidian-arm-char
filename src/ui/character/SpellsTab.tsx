@@ -1,6 +1,7 @@
 import { TFile } from 'obsidian';
 import type { JSX } from 'preact';
 import { useMemo, useState } from 'preact/hooks';
+import { isSpellSelectionDuplicate } from '../../domain/character/spell-picker';
 import {
 	groupSpellsByForm,
 	type TeFoCastingStats,
@@ -98,6 +99,11 @@ export function SpellsTab({
 			app,
 			referenceIndex,
 			(selection) => {
+				if (
+					isSpellSelectionDuplicate(derived.spells, selection, referenceIndex)
+				) {
+					return;
+				}
 				onChange({
 					...state,
 					spells: [
@@ -106,6 +112,10 @@ export function SpellsTab({
 							ref: selection.option.ref,
 							...(selection.level !== undefined
 								? { level: selection.level }
+								: {}),
+							...(selection.magicalFocus ? { magicalFocus: true } : {}),
+							...(selection.potentMagic
+								? { potentMagic: selection.potentMagic }
 								: {}),
 							masteryXp: 0,
 							masteryAbilities: [],
@@ -294,6 +304,7 @@ export function SpellsTab({
 								auraRating={auraRating}
 								auraType={auraType}
 								auraModifier={auraModifier}
+								castingTraits={derived.castingTraits}
 								isEdit={isEdit}
 								sourcePath={sourcePath}
 								onUpdateSpell={updateSpell}
@@ -342,6 +353,7 @@ export function SpellsTab({
 												auraRating={auraRating}
 												auraType={auraType}
 												auraModifier={auraModifier}
+												castingTraits={derived.castingTraits}
 												isEdit={isEdit}
 												sourcePath={sourcePath}
 												onUpdate={updateSpell}

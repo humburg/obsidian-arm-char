@@ -14,7 +14,7 @@ import {
 } from '../../domain/character/virtue-flaw-targets';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { VirtueFlawPickerModal } from '../components/VirtueFlawPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 
@@ -83,13 +83,29 @@ export function VirtuesFlawsSection({
 	};
 
 	const openAddVirtueFlaw = (kind: 'virtue' | 'flaw') => {
-		new ReferencePickerModal(app, referenceIndex, kind, (item) => {
-			const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
-			onChange({
-				...state,
-				[listKey]: [...state[listKey], { ref: item.ref }],
-			});
-		}).open();
+		new VirtueFlawPickerModal(
+			app,
+			referenceIndex,
+			kind,
+			(selection) => {
+				const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
+				onChange({
+					...state,
+					[listKey]: [
+						...state[listKey],
+						{
+							ref: selection.option.ref,
+							...(selection.cost ? { cost: selection.cost } : {}),
+							...(selection.type ? { type: selection.type } : {}),
+						},
+					],
+				});
+			},
+			{
+				existingVirtues: state.virtues,
+				existingFlaws: state.flaws,
+			},
+		).open();
 	};
 
 	const renderTargetControl = (
@@ -243,7 +259,11 @@ export function VirtuesFlawsSection({
 				{items.map((item) => (
 					<li
 						key={`${kind}-${item.index}`}
-						class={`arm-vf-item ${item.prerequisiteWarning ? 'is-warning' : ''}`}
+						class={`arm-vf-item ${
+							item.prerequisiteWarning || item.selectionWarnings.length > 0
+								? 'is-warning'
+								: ''
+						}`}
 					>
 						<div class="arm-vf-main">
 							<VaultLink
@@ -261,6 +281,12 @@ export function VirtuesFlawsSection({
 									{t}
 								</span>
 							))}
+							{item.isCostMissing && (
+								<span class="arm-pill arm-pill-warn">Choose cost</span>
+							)}
+							{item.isTypeMissing && (
+								<span class="arm-pill arm-pill-warn">Choose type</span>
+							)}
 							{item.isTargetMissing && (
 								<span class="arm-pill arm-pill-warn">
 									{TARGET_KIND_META[item.targetKind].missingLabel}
@@ -289,6 +315,15 @@ export function VirtuesFlawsSection({
 									{item.prerequisiteWarning}
 								</span>
 							)}
+							{item.selectionWarnings.map((warning, wIdx) => (
+								<span
+									key={`sw-${wIdx}`}
+									class="arm-pill arm-pill-warn"
+									title={warning}
+								>
+									{warning}
+								</span>
+							))}
 							{isEdit && (
 								<button
 									type="button"
@@ -302,6 +337,44 @@ export function VirtuesFlawsSection({
 						</div>
 						{isEdit ? (
 							<div class="arm-vf-edit-row">
+								{item.requiresCostChoice && (
+									<select
+										class={`arm-inline-select ${item.isCostMissing ? 'arm-select-warn' : ''}`}
+										aria-label={`${item.displayName} cost`}
+										value={item.cost ?? ''}
+										onChange={(e) =>
+											updateVirtueFlaw(kind, item.index, {
+												cost: (e.target as HTMLSelectElement).value || undefined,
+											})
+										}
+									>
+										<option value="">Choose cost...</option>
+										{item.availableCosts.map((c) => (
+											<option key={c} value={c}>
+												{c}
+											</option>
+										))}
+									</select>
+								)}
+								{item.requiresTypeChoice && (
+									<select
+										class={`arm-inline-select ${item.isTypeMissing ? 'arm-select-warn' : ''}`}
+										aria-label={`${item.displayName} type`}
+										value={state[kind][item.index]?.type ?? ''}
+										onChange={(e) =>
+											updateVirtueFlaw(kind, item.index, {
+												type: (e.target as HTMLSelectElement).value || undefined,
+											})
+										}
+									>
+										<option value="">Choose type...</option>
+										{item.availableTypes.map((t) => (
+											<option key={t} value={t}>
+												{t}
+											</option>
+										))}
+									</select>
+								)}
 								{renderTargetControl(kind, item)}
 								<input
 									type="text"

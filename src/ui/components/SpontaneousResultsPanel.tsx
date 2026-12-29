@@ -65,6 +65,9 @@ export function SpontaneousResultsPanel({
 	if (design.magicalFocusBonus > 0) {
 		castingScoreParts.push(`Focus +${design.magicalFocusBonus}`);
 	}
+	if (design.potentMagicBonus > 0) {
+		castingScoreParts.push(`Potent +${design.potentMagicBonus}`);
+	}
 	if (design.wordsModifier !== 0 || design.gesturesModifier !== 0) {
 		castingScoreParts.push(
 			`W/G ${formatSigned(design.wordsModifier + design.gesturesModifier)}`,

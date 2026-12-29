@@ -55,6 +55,112 @@ describe('obsidian-ars-magica frontmatter parsers', () => {
 		}
 	});
 
+	it('distinguishes simultaneous multi-types from exclusive type choices and multi-cost choices', () => {
+		// Compendium simultaneous array (e.g. Suppressed Gift)
+		const suppressedGift = parseReferenceFrontmatter(
+			{ path: 'flaws/Suppressed-Gift.md', basename: 'Suppressed-Gift' },
+			{
+				name: 'Suppressed Gift',
+				category: 'Flaw',
+				cost: 'Major',
+				type: ['Hermetic', 'Story'],
+			},
+		);
+		expect(suppressedGift?.category).toBe('flaw');
+		if (suppressedGift?.category === 'flaw') {
+			expect(suppressedGift.fixedTypes).toEqual(['Hermetic', 'Story']);
+			expect(suppressedGift.typeChoices).toEqual([]);
+			expect(suppressedGift.types).toEqual(['Hermetic', 'Story']);
+		}
+
+		// Compendium "and" compound (e.g. Primogeniture Lineage)
+		const primogeniture = parseReferenceFrontmatter(
+			{
+				path: 'flaws/Primogeniture-Lineage.md',
+				basename: 'Primogeniture-Lineage',
+			},
+			{
+				name: 'Primogeniture Lineage',
+				category: 'Flaw',
+				cost: 'Minor',
+				type: ['Story and Hermetic'],
+			},
+		);
+		expect(primogeniture?.category).toBe('flaw');
+		if (primogeniture?.category === 'flaw') {
+			expect(primogeniture.fixedTypes).toEqual(['Story', 'Hermetic']);
+			expect(primogeniture.typeChoices).toEqual([]);
+			expect(primogeniture.types).toEqual(['Story', 'Hermetic']);
+		}
+
+		// Compendium "or" choice (e.g. Curse of Slander) + Minor or Major cost
+		const curseChoice = parseReferenceFrontmatter(
+			{ path: 'flaws/Curse-of-Slander.md', basename: 'Curse-of-Slander' },
+			{
+				name: 'Curse of Slander',
+				category: 'Flaw',
+				cost: 'Minor or Major',
+				type: ['General or Supernatural'],
+			},
+		);
+		expect(curseChoice?.category).toBe('flaw');
+		if (curseChoice?.category === 'flaw') {
+			expect(curseChoice.costs).toEqual(['Minor', 'Major']);
+			expect(curseChoice.fixedTypes).toEqual([]);
+			expect(curseChoice.typeChoices).toEqual(['General', 'Supernatural']);
+			expect(curseChoice.types).toEqual(['General', 'Supernatural']);
+		}
+
+		// Compendium v1.3.0 selection & incompatibility metadata
+		const puissantArt = parseReferenceFrontmatter(
+			{ path: 'virtues/Puissant-Art.md', basename: 'Puissant-Art' },
+			{
+				name: 'Puissant Art',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['Hermetic'],
+				selection: 'Twice',
+				selection_note: 'different Arts',
+				exclusivity_group: null,
+				incompatible_with: [],
+				incompatibility_note: null,
+			},
+		);
+		expect(puissantArt?.category).toBe('virtue');
+		if (puissantArt?.category === 'virtue') {
+			expect(puissantArt.selection).toBe('twice');
+			expect(puissantArt.selectionNote).toBe('different Arts');
+			expect(puissantArt.exclusivityGroup).toBeUndefined();
+			expect(puissantArt.incompatibleWith).toBeUndefined();
+		}
+
+		const giantBlood = parseReferenceFrontmatter(
+			{ path: 'virtues/Giant-Blood.md', basename: 'Giant-Blood' },
+			{
+				name: 'Giant Blood',
+				category: 'Virtue',
+				cost: 'Major',
+				type: ['General'],
+				selection: 'Once',
+				exclusivity_group: 'Size',
+				incompatible_with: ['[[Dwarf]]', '[[Small-Frame|Small Frame]]'],
+				incompatibility_note: 'Cannot combine with other Size traits',
+			},
+		);
+		expect(giantBlood?.category).toBe('virtue');
+		if (giantBlood?.category === 'virtue') {
+			expect(giantBlood.selection).toBe('once');
+			expect(giantBlood.exclusivityGroup).toBe('Size');
+			expect(giantBlood.incompatibleWith).toEqual([
+				'[[Dwarf]]',
+				'[[Small-Frame|Small Frame]]',
+			]);
+			expect(giantBlood.incompatibilityNote).toBe(
+				'Cannot combine with other Size traits',
+			);
+		}
+	});
+
 	it('parses optional targetType metadata from Virtue and Flaw frontmatter', () => {
 		const byField = parseReferenceFrontmatter(
 			{ path: 'virtues/Custom-Art-Gift.md', basename: 'Custom-Art-Gift' },

@@ -229,3 +229,42 @@ export function formatDesignedSpellMarkdown(
 
 	return `---\n${yamlText}\n---\n\n# ${name}\n\n${callout}\n\n${bodySection}\n`;
 }
+
+/**
+ * Extracts editable spell description prose from a compendium or plugin-generated
+ * spell note, stripping YAML frontmatter, top heading, `[!metadata]` callout,
+ * compendium page anchors, trailing rules, and the trailing `(Base ...)` design formula.
+ */
+export function extractSpellDescriptionFromMarkdown(markdown: string): string {
+	let text = markdown.replace(/\r\n/g, '\n');
+
+	// Strip leading YAML frontmatter
+	text = text.replace(/^---\n[\s\S]*?\n---\n*/, '');
+
+	// Strip leading H1 title
+	text = text.replace(/^\s*#\s+[^\n]+\n*/, '');
+
+	// Strip leading metadata callout block
+	text = text.replace(/^\s*>\s*\[!metadata\][^\n]*(?:\n>[^\n]*)*\n*/i, '');
+
+	// Remove compendium page anchors like `<!-- p. 371 --><a id="page-371"></a>`
+	text = text.replace(
+		/<!--\s*p\.\s*\d+\s*-->(?:\s*<a\s+id="page-\d+"><\/a>)?/gi,
+		'',
+	);
+
+	// Remove trailing horizontal rule separators
+	text = text.replace(/(?:\n\s*---\s*)+$/g, '');
+
+	// Strip trailing `(Base ...)` design formula line (with optional `<br>` before it)
+	text = text.replace(
+		/(?:\s*<br\s*\/?>)?\s*(?:^|\n)\(\s*Base\b[^\n]*\)\s*$/i,
+		'',
+	);
+
+	// Clean any stray trailing `<br>` and collapse excessive blank lines
+	text = text.replace(/\s*<br\s*\/?>\s*$/i, '');
+	text = text.replace(/\n{3,}/g, '\n\n');
+
+	return text.trim();
+}

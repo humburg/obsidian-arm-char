@@ -4,7 +4,10 @@ import type {
 	TeFoCastingStats,
 	TeFoFormGroup,
 } from '../../domain/character/tefo';
-import type { SpellEntry } from '../../domain/character/types';
+import type {
+	DerivedCastingTraits,
+	SpellEntry,
+} from '../../domain/character/types';
 import type { Form, Realm, Technique } from '../../domain/shared/types';
 import { TeFoSubsection } from './TeFoSubsection';
 
@@ -27,6 +30,7 @@ export interface FormSpellGroupProps {
 	auraRating: number;
 	auraType: Realm;
 	auraModifier: number;
+	castingTraits: DerivedCastingTraits;
 	isEdit: boolean;
 	sourcePath: string;
 	onUpdateSpell: (index: number, patch: Partial<SpellEntry>) => void;
@@ -52,6 +56,7 @@ export function FormSpellGroup({
 	auraRating,
 	auraType,
 	auraModifier,
+	castingTraits,
 	isEdit,
 	sourcePath,
 	onUpdateSpell,
@@ -110,6 +115,7 @@ export function FormSpellGroup({
 								auraRating={auraRating}
 								auraType={auraType}
 								auraModifier={auraModifier}
+								castingTraits={castingTraits}
 								isEdit={isEdit}
 								sourcePath={sourcePath}
 								guidelineFile={resolveGuidelineFile(

@@ -5,14 +5,18 @@ import {
 	SPELL_TARGETS,
 	SPONTANEOUS_DURATIONS,
 	SPONTANEOUS_TARGETS,
+	buildModifiedSpellBaseline,
 	computeFormulaicDesign,
 	findDurationOption,
 	findRangeOption,
 	findTargetOption,
 	formatMagnitudeBreakdown,
 	getSpellTargets,
+	hasModifiedSpellChanged,
+	suggestModifiedSpellName,
 	type FormulaicDesignContext,
 } from '../../src/domain/character/spell-design';
+import type { SpellRef } from '../../src/vault/reference-types';
 import { FORMS, TECHNIQUES, type Art } from '../../src/domain/shared/types';
 import type { DerivedArt } from '../../src/domain/character/types';
 
@@ -309,5 +313,178 @@ describe('Shared spell parameters & formulaic/ritual spell design', () => {
 		// Unhalved Lab Total = Int 3 + MT 5 + 6 + 8 + Aura 3 = 25 => floor(25 / 4) = 6
 		expect(design.labTotal).toBe(6);
 		expect(design.seasonsToInvent).toBeNull();
+	});
+
+	it('applies Magical Focus and Potent Magic to both Casting Total and Lab Total', () => {
+		const design = computeFormulaicDesign(
+			{
+				baseLevel: 10,
+				range: findRangeOption('Voice'),
+				duration: findDurationOption('Momentary', true),
+				target: findTargetOption('Individual', 'Creo', true),
+				additionalMagnitudes: 0,
+				applyMagicalFocus: true,
+				potentMagicBonus: 6,
+			},
+			makeContext({
+				arts: makeArts({
+					Creo: { score: 8 },
+					Ignem: { score: 12 },
+				}),
+			}),
+		);
+
+		expect(design.magicalFocusBonus).toBe(8);
+		expect(design.potentMagicBonus).toBe(6);
+		// CT = Cr 8 + Ig 12 + Focus 8 + Potent 6 + Sta 2 + Aura 3 = 39
+		expect(design.castingTotal).toBe(39);
+		// Lab Total = Int 3 + MT 5 + Cr 8 + Ig 12 + Focus 8 + Potent 6 + Aura 3 = 45
+		expect(design.labTotal).toBe(45);
+	});
+
+	it('builds modified spell baselines, detects changes, and suggests variant names across standard, custom R/D/T, unique-base, and General spells', () => {
+		const makeSpellRef = (
+			overrides: Partial<SpellRef> & { name: string },
+		): SpellRef => ({
+			path: `spells/${overrides.name.replace(/\s+/g, '-')}.md`,
+			basename: overrides.name.replace(/\s+/g, '-'),
+			aliases: [],
+			tags: [],
+			category: 'spell',
+			technique: 'Creo',
+			form: 'Ignem',
+			arts: 'CrIg',
+			level: 20,
+			isGeneral: false,
+			techniqueRequisites: [],
+			formRequisites: [],
+			range: 'Voice',
+			duration: 'Momentary',
+			target: 'Individual',
+			ritual: false,
+			baseLevel: 10,
+			rangeMagnitude: 2,
+			durationMagnitude: 0,
+			targetMagnitude: 0,
+			additionalMagnitudes: 0,
+			totalMagnitudes: 2,
+			guideline: null,
+			...overrides,
+		});
+
+		// 1. Standard fixed-level spell (Pilum of Fire)
+		const pilum = makeSpellRef({ name: 'Pilum of Fire' });
+		const pilumBase = buildModifiedSpellBaseline(pilum, 'A jet of fire.');
+		expect(pilumBase).toMatchObject({
+			name: 'Pilum of Fire',
+			technique: 'Creo',
+			form: 'Ignem',
+			baseLevel: 10,
+			rangeName: 'Voice',
+			durationName: 'Momentary',
+			targetName: 'Individual',
+			additionalMagnitudes: 0,
+			isRitual: false,
+			isGeneralSource: false,
+			description: 'A jet of fire.',
+		});
+		expect(pilumBase.customRangeOption).toBeUndefined();
+		expect(pilumBase.customDurationOption).toBeUndefined();
+		expect(pilumBase.customTargetOption).toBeUndefined();
+		expect(hasModifiedSpellChanged(pilumBase, pilumBase)).toBe(false);
+
+		// Changing range triggers modification and suggests "(Sight)"
+		const sightVariant = { ...pilumBase, rangeName: 'Sight' };
+		expect(hasModifiedSpellChanged(pilumBase, sightVariant)).toBe(true);
+		expect(suggestModifiedSpellName(pilumBase, sightVariant)).toBe(
+			'Pilum of Fire (Sight)',
+		);
+
+		// Changing description or base level also triggers modification
+		expect(
+			hasModifiedSpellChanged(pilumBase, {
+				...pilumBase,
+				description: 'A hotter jet of fire.',
+			}),
+		).toBe(true);
+		expect(
+			hasModifiedSpellChanged(pilumBase, { ...pilumBase, baseLevel: 15 }),
+		).toBe(true);
+
+		// 2. Non-standard Duration/Target (Mists of Change: Sun & Year, +4; The Bountiful Feast: Target Special, +0)
+		const mists = makeSpellRef({
+			name: 'Mists of Change',
+			technique: 'Muto',
+			form: 'Corpus',
+			arts: 'MuCo',
+			level: 60,
+			formRequisites: ['Animal'],
+			range: 'Voice',
+			duration: 'Sun & Year',
+			target: 'Boundary',
+			ritual: true,
+			baseLevel: 10,
+			rangeMagnitude: 2,
+			durationMagnitude: 4,
+			targetMagnitude: 4,
+			additionalMagnitudes: 0,
+			totalMagnitudes: 10,
+		});
+		const mistsBase = buildModifiedSpellBaseline(mists);
+		expect(mistsBase.durationName).toBe('Sun & Year');
+		expect(mistsBase.customDurationOption).toEqual({
+			name: 'Sun & Year',
+			magnitude: 4,
+		});
+		expect(mistsBase.formRequisites).toEqual(['Animal']);
+
+		// 3. Fixed-level spell with non-numeric base_level (Whispering Winds: level 15, totalMag 4 -> base 3)
+		const whispering = makeSpellRef({
+			name: 'Whispering Winds',
+			technique: 'Intellego',
+			form: 'Auram',
+			arts: 'InAu',
+			level: 15,
+			baseLevel: null,
+			range: 'Sight',
+			duration: 'Concentration',
+			target: 'Individual',
+			rangeMagnitude: 3,
+			durationMagnitude: 1,
+			targetMagnitude: 0,
+			additionalMagnitudes: 0,
+			totalMagnitudes: 4,
+		});
+		const whisperingBase = buildModifiedSpellBaseline(whispering);
+		expect(whisperingBase.baseLevel).toBe(3);
+
+		// 4. General guideline spell (Aegis of the Hearth): changing only baseLevel does NOT count as modified definition
+		const aegis = makeSpellRef({
+			name: 'Aegis of the Hearth',
+			technique: 'Rego',
+			form: 'Vim',
+			arts: 'ReVi',
+			level: null,
+			isGeneral: true,
+			baseLevel: null,
+			range: 'Touch',
+			duration: 'Year',
+			target: 'Boundary',
+			ritual: true,
+			rangeMagnitude: 1,
+			durationMagnitude: 4,
+			targetMagnitude: 4,
+			additionalMagnitudes: 0,
+			totalMagnitudes: 9,
+		});
+		const aegisBase = buildModifiedSpellBaseline(aegis);
+		expect(aegisBase.isGeneralSource).toBe(true);
+		expect(aegisBase.baseLevel).toBe(1);
+		expect(
+			hasModifiedSpellChanged(aegisBase, { ...aegisBase, baseLevel: 10 }),
+		).toBe(false);
+		expect(
+			hasModifiedSpellChanged(aegisBase, { ...aegisBase, durationName: 'Moon' }),
+		).toBe(true);
 	});
 });

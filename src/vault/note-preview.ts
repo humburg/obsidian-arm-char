@@ -32,12 +32,14 @@ export interface SizeLike {
 export interface PositionOptions {
 	gap?: number;
 	margin?: number;
+	/** Prefer placing the popover to the right or left of the anchor (ideal for vertical modal lists). */
+	preferSide?: boolean;
 }
 
 export interface PopoverPosition {
 	top: number;
 	left: number;
-	placement: 'below' | 'above';
+	placement: 'below' | 'above' | 'right' | 'left';
 }
 
 const LEADING_BLANK_LINES_RE = /^(?:[ \t]*\r?\n)+/;
@@ -135,6 +137,28 @@ export function computePopoverPosition(
 ): PopoverPosition {
 	const gap = options?.gap ?? 8;
 	const margin = options?.margin ?? 12;
+
+	if (options?.preferSide) {
+		const spaceRight = viewport.width - anchor.right - gap - margin;
+		const spaceLeft = anchor.left - gap - margin;
+		const maxTop = Math.max(margin, viewport.height - popover.height - margin);
+		const sideTop = Math.round(Math.max(margin, Math.min(anchor.top, maxTop)));
+
+		if (popover.width <= spaceRight) {
+			return {
+				top: sideTop,
+				left: Math.round(anchor.right + gap),
+				placement: 'right',
+			};
+		}
+		if (popover.width <= spaceLeft) {
+			return {
+				top: sideTop,
+				left: Math.round(anchor.left - gap - popover.width),
+				placement: 'left',
+			};
+		}
+	}
 
 	const spaceBelow = viewport.height - anchor.bottom - gap - margin;
 	const spaceAbove = anchor.top - gap - margin;
