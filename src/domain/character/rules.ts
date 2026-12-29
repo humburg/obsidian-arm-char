@@ -714,6 +714,7 @@ function deriveVirtueFlawEntry(
 			types: resolvedTypes,
 		},
 		characterType,
+		refNote,
 	);
 
 	return {

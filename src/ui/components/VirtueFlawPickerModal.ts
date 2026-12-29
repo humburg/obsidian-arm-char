@@ -29,10 +29,11 @@ export interface VirtueFlawPickerInitialFilters {
 export class VirtueFlawPickerModal extends Modal {
 	private readonly referenceIndex: ReferenceIndex;
 	private readonly kind: VirtueFlawKind;
-	private readonly items: VirtueFlawRef[];
+	private items: VirtueFlawRef[];
 	private readonly initialFilters: VirtueFlawPickerInitialFilters;
 	private readonly linkPreview: LinkPreviewController;
 	private readonly onSelect: (selection: VirtueFlawPickerSelection) => void;
+	private unsubscribeIndex: (() => void) | null = null;
 
 	constructor(
 		app: App,
@@ -59,7 +60,22 @@ export class VirtueFlawPickerModal extends Modal {
 	onOpen(): void {
 		this.modalEl.addClass('arm-spell-picker-modal');
 		this.contentEl.empty();
+		this.renderPicker();
 
+		this.unsubscribeIndex = this.referenceIndex.subscribe(() => {
+			this.items =
+				this.kind === 'virtue'
+					? this.referenceIndex.listVirtues()
+					: this.referenceIndex.listFlaws();
+			this.renderPicker();
+		});
+
+		if (this.initialFilters.characterType === 'Grog') {
+			void this.referenceIndex.ensureVirtueFlawDescriptionsLoaded();
+		}
+	}
+
+	private renderPicker(): void {
 		render(
 			h(VirtueFlawPickerView, {
 				kind: this.kind,
@@ -84,6 +100,8 @@ export class VirtueFlawPickerModal extends Modal {
 	}
 
 	onClose(): void {
+		this.unsubscribeIndex?.();
+		this.unsubscribeIndex = null;
 		this.linkPreview.dispose();
 		render(null, this.contentEl);
 		this.contentEl.empty();

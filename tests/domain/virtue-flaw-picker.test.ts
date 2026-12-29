@@ -364,4 +364,67 @@ describe('Virtue & Flaw picker filtering and ranking', () => {
 			),
 		).toEqual(['Personality', 'Story']);
 	});
+
+	it('treats description-disallowed traits, Mythic Companion virtues, and Apprentice as unavailable to Grogs', () => {
+		const virtues: VirtueRef[] = [
+			makeVirtue('Temporal Influence', 'Minor', ['General']),
+			makeVirtue('Apprentice', 'Free', ['Social Status']),
+			makeVirtue('Devil Child', 'Free', ['Mythic Companion']),
+			{
+				...makeVirtue('Homebrew Baron', 'Minor', ['Social Status']),
+				grogDisallowed: true,
+			},
+			makeVirtue('Warrior', 'Minor', ['General']),
+		];
+		const flaws: FlawRef[] = [
+			makeFlaw('Outlaw Leader', 'Minor', ['Social Status']),
+			{
+				...makeFlaw('Homebrew Nemesis', 'Minor', ['General']),
+				grogDisallowed: true,
+			},
+			makeFlaw('Small Frame', 'Minor', ['General']),
+		];
+
+		// Creation Mode hides all of them and removes Mythic Companion from Type options
+		expect(extractVirtueFlawTypes(virtues, 'Grog', 'virtue')).toEqual([
+			'General',
+		]);
+		const grogVirtues = filterAndRankVirtuesFlaws(
+			virtues,
+			{ query: '', type: '', cost: '' },
+			'virtue',
+			undefined,
+			'Grog',
+		);
+		expect(grogVirtues.options.map((o) => o.label)).toEqual(['Warrior']);
+
+		const grogFlaws = filterAndRankVirtuesFlaws(
+			flaws,
+			{ query: '', type: '', cost: '' },
+			'flaw',
+			undefined,
+			'Grog',
+		);
+		expect(grogFlaws.options.map((o) => o.label)).toEqual(['Small Frame']);
+
+		// Edit Mode flags each with a clear non-blocking warning
+		expect(evaluateCandidateCharacterTypeWarnings(virtues[0]!, 'Grog')).toEqual([
+			'Grogs may not take this Virtue',
+		]);
+		expect(evaluateCandidateCharacterTypeWarnings(virtues[1]!, 'Grog')).toEqual([
+			'Grogs may not take this Virtue',
+		]);
+		expect(evaluateCandidateCharacterTypeWarnings(virtues[2]!, 'Grog')).toEqual([
+			'Grogs may not take Mythic Companion Virtues',
+		]);
+		expect(evaluateCandidateCharacterTypeWarnings(virtues[3]!, 'Grog')).toEqual([
+			'Grogs may not take this Virtue',
+		]);
+		expect(evaluateCandidateCharacterTypeWarnings(flaws[0]!, 'Grog')).toEqual([
+			'Grogs may not take this Flaw',
+		]);
+		expect(evaluateCandidateCharacterTypeWarnings(flaws[1]!, 'Grog')).toEqual([
+			'Grogs may not take this Flaw',
+		]);
+	});
 });

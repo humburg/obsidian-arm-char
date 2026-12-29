@@ -1353,4 +1353,101 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.flaws[2]?.restrictionWarnings).toEqual([]);
 		expect(derived.flaws[3]?.restrictionWarnings).toEqual([]);
 	});
+
+	it('flags description-disallowed Virtues and Flaws (and Mythic Companion Virtues) on Grogs', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Temporal-Influence.md',
+					basename: 'Temporal-Influence',
+					name: 'Temporal Influence',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Devil-Child.md',
+					basename: 'Devil-Child',
+					name: 'Devil Child',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Free',
+					types: ['Mythic Companion'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Custom-Heir.md',
+					basename: 'Custom-Heir',
+					name: 'Custom Heir',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					grogDisallowed: true,
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Outlaw-Leader.md',
+					basename: 'Outlaw-Leader',
+					name: 'Outlaw Leader',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['Social Status'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Custom-Curse.md',
+					basename: 'Custom-Curse',
+					name: 'Custom Curse',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					grogDisallowed: true,
+				},
+			],
+		});
+
+		const grog = createDefaultCharacter({
+			name: 'Wat',
+			characterType: 'Grog',
+		});
+		grog.virtues = [
+			{ ref: '[[Temporal-Influence|Temporal Influence]]' },
+			{ ref: '[[Devil-Child|Devil Child]]' },
+			{ ref: '[[Custom-Heir|Custom Heir]]' },
+		];
+		grog.flaws = [
+			{ ref: '[[Outlaw-Leader|Outlaw Leader]]' },
+			{ ref: '[[Custom-Curse|Custom Curse]]' },
+		];
+
+		const derived = computeCharacterDerived(grog, refs, { linkedData: {} });
+		expect(derived.virtues[0]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Virtue',
+		]);
+		expect(derived.virtues[1]?.restrictionWarnings).toEqual([
+			'Grogs may not take Mythic Companion Virtues',
+		]);
+		expect(derived.virtues[2]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Virtue',
+		]);
+		expect(derived.flaws[0]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Flaw',
+		]);
+		expect(derived.flaws[1]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Flaw',
+		]);
+	});
 });

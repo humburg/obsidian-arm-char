@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
 import type { CreationSummary } from '../../domain/character/creation-types';
 import type {
 	CharacterData,
@@ -68,6 +69,12 @@ export function VirtuesFlawsStage({
 	onUpdate,
 }: VirtuesFlawsStageProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
+	useEffect(() => {
+		if (state.characterType === 'Grog') {
+			void referenceIndex.ensureVirtueFlawDescriptionsLoaded();
+		}
+	}, [state.characterType, referenceIndex]);
+
 	const creation = state.creation;
 	if (!creation) {
 		return <div />;

@@ -235,6 +235,7 @@ export function VirtueFlawPickerView({
 						types: previewTypes,
 					},
 					warnCharacterType,
+					pendingOption.item,
 				)
 			: [];
 

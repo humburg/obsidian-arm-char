@@ -27,6 +27,7 @@ import {
 } from './creation-types';
 import { analyzeCreationVirtues } from './creation-virtues';
 import { ALL_ARTS, computeCharacterDerived } from './rules';
+import { isTraitDisallowedByDescriptionOrRule } from './virtue-flaw-restrictions';
 import type {
 	AbilityEntry,
 	CharacterData,
@@ -814,6 +815,22 @@ export function computeCreationSummary(
 		) {
 			nonMagusHasHermetic = true;
 		}
+		if (
+			isGrog &&
+			(typesLower.includes('mythic companion') ||
+				isTraitDisallowedByDescriptionOrRule(
+					'virtue',
+					v.displayName,
+					refs.getVirtue(v.ref),
+				))
+		) {
+			addIssue(
+				'virtues-flaws',
+				`grog-disallowed-virtue-${v.index}`,
+				'warning',
+				`${v.displayName} may not be taken by Grogs.`,
+			);
+		}
 		if (v.isCostMissing) {
 			addIssue(
 				'virtues-flaws',
@@ -890,6 +907,21 @@ export function computeCreationSummary(
 		}
 		if (isGrog && f.points >= 3) {
 			grogHasMajor = true;
+		}
+		if (
+			isGrog &&
+			isTraitDisallowedByDescriptionOrRule(
+				'flaw',
+				f.displayName,
+				refs.getFlaw(f.ref),
+			)
+		) {
+			addIssue(
+				'virtues-flaws',
+				`grog-disallowed-flaw-${f.index}`,
+				'warning',
+				`${f.displayName} may not be taken by Grogs.`,
+			);
 		}
 		if (!isFree) {
 			paidFlawPoints += f.points;

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { parseReferenceFrontmatter } from '../../src/vault/frontmatter-parsers';
+import {
+	descriptionDisallowsGrogs,
+	parseReferenceFrontmatter,
+} from '../../src/vault/frontmatter-parsers';
 import {
 	formatWikilink,
 	lookupKeysForRef,
@@ -419,6 +422,80 @@ describe('obsidian-ars-magica frontmatter parsers', () => {
 			expect(teeth.strength).toBeNull();
 			expect(teeth.load).toBeNull();
 		}
+	});
+
+	it('detects grog-disallowed traits from markdown descriptions and optional frontmatter', () => {
+		expect(
+			descriptionDisallowsGrogs(
+				'---\nname: "Temporal Influence"\n---\n# Temporal Influence\n\nGrogs may not take this Virtue.',
+			),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('You lead outlaws. Grogs may not take this Flaw.'),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('Magi and Grogs may not take this Virtue.'),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('This trait cannot be taken by grogs.'),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('Not available to grogs in standard sagas.'),
+		).toBe(true);
+
+		// Positive / incidental grog mentions must not trigger false positives
+		expect(
+			descriptionDisallowsGrogs('You may be a grog, or a specialist, or a manager.'),
+		).toBe(false);
+		expect(
+			descriptionDisallowsGrogs('This Virtue may be taken by any grog or covenfolk.'),
+		).toBe(false);
+		expect(
+			descriptionDisallowsGrogs('This Flaw may only be taken by grogs.'),
+		).toBe(false);
+		expect(
+			descriptionDisallowsGrogs('Grogs may take the Minor version.'),
+		).toBe(false);
+
+		const byBool = parseReferenceFrontmatter(
+			{ path: 'virtues/Custom-Lord.md', basename: 'Custom-Lord' },
+			{
+				name: 'Custom Lord',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['Social Status'],
+				grogs_allowed: false,
+			},
+		);
+		expect(byBool?.category === 'virtue' && byBool.grogDisallowed).toBe(true);
+
+		const byAllowed = parseReferenceFrontmatter(
+			{ path: 'flaws/Custom-Oath.md', basename: 'Custom-Oath' },
+			{
+				name: 'Custom Oath',
+				category: 'Flaw',
+				cost: 'Minor',
+				type: ['General'],
+				allowed_character_types: ['Magus', 'Companion'],
+			},
+		);
+		expect(byAllowed?.category === 'flaw' && byAllowed.grogDisallowed).toBe(
+			true,
+		);
+
+		const byProperty = parseReferenceFrontmatter(
+			{ path: 'virtues/Custom-Rank.md', basename: 'Custom-Rank' },
+			{
+				name: 'Custom Rank',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['General'],
+				properties: ['Not for Grogs'],
+			},
+		);
+		expect(byProperty?.category === 'virtue' && byProperty.grogDisallowed).toBe(
+			true,
+		);
 	});
 });
 

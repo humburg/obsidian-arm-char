@@ -1,4 +1,5 @@
 import type { JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
@@ -53,6 +54,12 @@ export function VirtuesFlawsSection({
 	onChange,
 }: VirtuesFlawsSectionProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
+	useEffect(() => {
+		if (state.characterType === 'Grog') {
+			void referenceIndex.ensureVirtueFlawDescriptionsLoaded();
+		}
+	}, [state.characterType, referenceIndex]);
+
 	const isEdit = mode === 'edit';
 
 	const abilityGroups = buildAbilityTargetGroups(

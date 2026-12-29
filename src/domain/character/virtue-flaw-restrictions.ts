@@ -54,6 +54,14 @@ function dedupeStrings(values: readonly string[]): string[] {
 	return result;
 }
 
+const GROG_DISALLOWED_VIRTUE_NAMES = new Set([
+	'temporal influence',
+	'blood of the nephilim',
+	'apprentice',
+]);
+
+const GROG_DISALLOWED_FLAW_NAMES = new Set(['outlaw leader']);
+
 /** Matches *The Gift*, *Gentle Gift*, and *Blatant Gift*. */
 export function isGiftTraitName(name: string): boolean {
 	const norm = normalizeTraitToken(name);
@@ -67,19 +75,42 @@ export function isHermeticMagusName(name: string): boolean {
 	return normalizeTraitToken(name) === 'hermetic magus';
 }
 
+/**
+ * Matches Virtues/Flaws that explicitly state in their rules/description (or
+ * frontmatter) that Grogs may not take them (e.g. *Temporal Influence*,
+ * *Outlaw Leader*, *Blood of the Nephilim*, *Apprentice*, or any vault note
+ * flagged with `grogDisallowed`).
+ */
+export function isTraitDisallowedByDescriptionOrRule(
+	kind: VirtueFlawCategoryKind,
+	name: string,
+	refNote?: Pick<VirtueFlawReference, 'grogDisallowed'>,
+): boolean {
+	if (refNote?.grogDisallowed) {
+		return true;
+	}
+	const norm = normalizeTraitToken(name);
+	return kind === 'virtue'
+		? GROG_DISALLOWED_VIRTUE_NAMES.has(norm)
+		: GROG_DISALLOWED_FLAW_NAMES.has(norm);
+}
+
 /** Grogs may take Minor Virtues/Flaws and Free Social Status traits, never Major. */
 export function isGrogAllowedCost(cost: string): boolean {
 	const norm = cost.trim().toLowerCase();
 	return norm === 'minor' || norm === 'free';
 }
 
-/** Grogs may not take Hermetic Virtues/Flaws (require The Gift) or Story Flaws. */
+/**
+ * Grogs may not take Hermetic Virtues/Flaws (require The Gift), Mythic Companion
+ * Virtues, or Story Flaws.
+ */
 export function isGrogAllowedType(
 	type: string,
 	kind: VirtueFlawCategoryKind,
 ): boolean {
 	const norm = normalizeTraitToken(type);
-	if (norm === 'hermetic') {
+	if (norm === 'hermetic' || norm === 'mythic companion') {
 		return false;
 	}
 	if (kind === 'flaw' && norm === 'story') {
@@ -112,7 +143,11 @@ export function getCharacterTypeVirtueFlawEligibility(
 		};
 	}
 
-	if (isGiftTraitName(item.name) || isHermeticMagusName(item.name)) {
+	if (
+		isGiftTraitName(item.name) ||
+		isHermeticMagusName(item.name) ||
+		isTraitDisallowedByDescriptionOrRule(kind, item.name, item)
+	) {
 		return {
 			eligible: false,
 			allowedCosts: [],
@@ -196,6 +231,7 @@ export function evaluateCharacterTypeTraitWarnings(
 	kind: VirtueFlawCategoryKind,
 	trait: Pick<DerivedVirtueFlaw, 'displayName' | 'cost' | 'points' | 'types'>,
 	characterType: CharacterType,
+	refNote?: Pick<VirtueFlawReference, 'grogDisallowed'>,
 ): string[] {
 	if (characterType !== 'Grog') {
 		return [];
@@ -210,6 +246,11 @@ export function evaluateCharacterTypeTraitWarnings(
 
 	const isGift = isGiftTraitName(trait.displayName);
 	const isHermeticMagus = isHermeticMagusName(trait.displayName);
+	const isDisallowedByText = isTraitDisallowedByDescriptionOrRule(
+		kind,
+		trait.displayName,
+		refNote,
+	);
 	const typesLower = trait.types.map((t) => normalizeTraitToken(t));
 	const isMajor =
 		trait.points >= 3 || (trait.cost ?? '').trim().toLowerCase() === 'major';
@@ -226,8 +267,18 @@ export function evaluateCharacterTypeTraitWarnings(
 	if (kind === 'flaw' && typesLower.includes('story')) {
 		pushUnique('Grogs may not take Story Flaws');
 	}
+	if (typesLower.includes('mythic companion')) {
+		pushUnique('Grogs may not take Mythic Companion Virtues');
+	}
 	if (!isGift && typesLower.includes('hermetic')) {
 		pushUnique('Grogs may not take Hermetic Virtues or Flaws');
+	}
+	if (isDisallowedByText && !isGift && !isHermeticMagus) {
+		pushUnique(
+			kind === 'virtue'
+				? 'Grogs may not take this Virtue'
+				: 'Grogs may not take this Flaw',
+		);
 	}
 
 	return warnings;
@@ -259,6 +310,11 @@ export function evaluateCandidateCharacterTypeWarnings(
 	const typeInfo = getVirtueFlawTypeInfo(item);
 	const isGift = isGiftTraitName(item.name);
 	const isHermeticMagus = isHermeticMagusName(item.name);
+	const isDisallowedByText = isTraitDisallowedByDescriptionOrRule(
+		kind,
+		item.name,
+		item,
+	);
 
 	if (isGift) {
 		pushUnique('Grogs may not have The Gift');
@@ -284,11 +340,24 @@ export function evaluateCandidateCharacterTypeWarnings(
 		pushUnique('Grogs may not take Story Flaws');
 	}
 	if (
+		fixedLower.includes('mythic companion') ||
+		(allChoicesDisallowed && choiceLower.includes('mythic companion'))
+	) {
+		pushUnique('Grogs may not take Mythic Companion Virtues');
+	}
+	if (
 		!isGift &&
 		(fixedLower.includes('hermetic') ||
 			(allChoicesDisallowed && choiceLower.includes('hermetic')))
 	) {
 		pushUnique('Grogs may not take Hermetic Virtues or Flaws');
+	}
+	if (isDisallowedByText && !isGift && !isHermeticMagus) {
+		pushUnique(
+			kind === 'virtue'
+				? 'Grogs may not take this Virtue'
+				: 'Grogs may not take this Flaw',
+		);
 	}
 
 	return warnings;

@@ -359,6 +359,68 @@ function parseCompatibilityMeta(fm: Record<string, unknown>): {
 	};
 }
 
+const GROG_DISALLOWED_DESCRIPTION_PATTERNS: readonly RegExp[] = [
+	/\bgrogs?\s+(?:may\s+not|cannot|can't|must\s+not|are\s+not\s+allowed\s+to)\s+(?:take|have|select|choose)\s+(?:this(?:\s+(?:virtue|flaw))?|it)\b/i,
+	/\b(?:may\s+not|cannot|can't)\s+be\s+taken\s+by\s+(?:[^.\n]*?\b)?grogs?\b/i,
+	/\bnot\s+available\s+to\s+(?:[^.\n]*?\b)?grogs?\b/i,
+	/\b(?:unavailable|forbidden|prohibited)\s+(?:to|for)\s+(?:[^.\n]*?\b)?grogs?\b/i,
+	/\bnot\s+for\s+grogs?\b/i,
+];
+
+/**
+ * Strips leading YAML frontmatter from a markdown note and checks whether the
+ * description body states that grogs may not take this Virtue or Flaw.
+ */
+export function descriptionDisallowsGrogs(markdownOrBody: string): boolean {
+	const body = markdownOrBody.replace(/^---\r?\n[\s\S]*?\r?\n---\s*/, '');
+	return GROG_DISALLOWED_DESCRIPTION_PATTERNS.some((pattern) =>
+		pattern.test(body),
+	);
+}
+
+function parseGrogDisallowedFromFrontmatter(
+	fm: Record<string, unknown>,
+	properties: readonly string[],
+): boolean {
+	if (fm['grogs_allowed'] !== undefined && !asBoolean(fm['grogs_allowed'], true)) {
+		return true;
+	}
+	if (fm['grog_allowed'] !== undefined && !asBoolean(fm['grog_allowed'], true)) {
+		return true;
+	}
+	if (
+		asBoolean(fm['grog_disallowed'], false) ||
+		asBoolean(fm['no_grogs'], false)
+	) {
+		return true;
+	}
+
+	const disallowedFor = [
+		...asStringArray(fm['disallowed_for']),
+		...asStringArray(fm['excluded_character_types']),
+	];
+	if (disallowedFor.some((entry) => /^grogs?$/i.test(entry))) {
+		return true;
+	}
+
+	const allowedTypes = [
+		...asStringArray(fm['allowed_character_types']),
+		...asStringArray(fm['character_types']),
+	];
+	if (
+		allowedTypes.length > 0 &&
+		!allowedTypes.some((entry) => /^grogs?$/i.test(entry))
+	) {
+		return true;
+	}
+
+	return properties.some(
+		(prop) =>
+			/^(?:no\s+grogs?|not\s+for\s+grogs?)$/i.test(prop) ||
+			descriptionDisallowsGrogs(prop),
+	);
+}
+
 function parseVirtue(
 	note: NoteIdentity,
 	fm: Record<string, unknown>,
@@ -369,6 +431,7 @@ function parseVirtue(
 	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
 	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
 	const compat = parseCompatibilityMeta(fm);
+	const grogDisallowed = parseGrogDisallowedFromFrontmatter(fm, properties);
 	return {
 		...parseBase(note, fm, 'virtue'),
 		category: 'virtue',
@@ -380,6 +443,7 @@ function parseVirtue(
 		properties,
 		...(targetType ? { targetType } : {}),
 		...compat,
+		...(grogDisallowed ? { grogDisallowed: true } : {}),
 	};
 }
 
@@ -393,6 +457,7 @@ function parseFlaw(
 	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
 	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
 	const compat = parseCompatibilityMeta(fm);
+	const grogDisallowed = parseGrogDisallowedFromFrontmatter(fm, properties);
 	return {
 		...parseBase(note, fm, 'flaw'),
 		category: 'flaw',
@@ -404,6 +469,7 @@ function parseFlaw(
 		properties,
 		...(targetType ? { targetType } : {}),
 		...compat,
+		...(grogDisallowed ? { grogDisallowed: true } : {}),
 	};
 }
 

@@ -52,6 +52,7 @@ export interface VirtueRef extends BaseReferenceNote {
 	exclusivityGroup?: string;
 	incompatibleWith?: string[];
 	incompatibilityNote?: string;
+	grogDisallowed?: boolean;
 }
 
 export interface FlawRef extends BaseReferenceNote {
@@ -68,6 +69,7 @@ export interface FlawRef extends BaseReferenceNote {
 	exclusivityGroup?: string;
 	incompatibleWith?: string[];
 	incompatibilityNote?: string;
+	grogDisallowed?: boolean;
 }
 
 export interface SpellRef extends BaseReferenceNote {

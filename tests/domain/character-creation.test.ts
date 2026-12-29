@@ -356,6 +356,60 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		expect(switched.creation?.freeVirtueIndices).toEqual([0]);
 	});
 
+	it('flags description-disallowed traits and Mythic Companion virtues on Grogs in Stage 2 creation validation', () => {
+		const extraRefs = createMockRefs({
+			virtues: [
+				makeVirtue('Temporal Influence', 'Minor', ['General']),
+				makeVirtue('Devil Child', 'Free', ['Mythic Companion']),
+				{
+					...makeVirtue('Custom Noble Heir', 'Minor', ['General']),
+					grogDisallowed: true,
+				},
+			],
+			flaws: [
+				makeFlaw('Outlaw Leader', 'Minor', ['Social Status']),
+				{
+					...makeFlaw('Custom Grog Forbidden', 'Minor', ['General']),
+					grogDisallowed: true,
+				},
+			],
+		});
+
+		const grog = createDefaultCharacter({
+			name: 'Rowan',
+			characterType: 'Grog',
+		});
+		grog.creation = createInitialCreationState('Grog');
+		grog.virtues = [
+			{ ref: '[[Temporal-Influence|Temporal Influence]]' },
+			{ ref: '[[Devil-Child|Devil Child]]' },
+			{ ref: '[[Custom-Noble-Heir|Custom Noble Heir]]' },
+		];
+		grog.flaws = [
+			{ ref: '[[Outlaw-Leader|Outlaw Leader]]' },
+			{ ref: '[[Custom-Grog-Forbidden|Custom Grog Forbidden]]' },
+		];
+
+		const derived = computeCharacterDerived(grog, extraRefs, { linkedData: {} });
+		const summary = computeCreationSummary(grog, derived, extraRefs);
+
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-virtue-0')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-virtue-1')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-virtue-2')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-flaw-0')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-flaw-1')).toBe(
+			true,
+		);
+	});
+
 	it('keeps simultaneous multi-types together (e.g. Suppressed Gift) while requiring choices for "or" types/costs', () => {
 		const flexRefs = createMockRefs({
 			flaws: [

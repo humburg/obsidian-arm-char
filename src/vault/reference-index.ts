@@ -1,7 +1,10 @@
 import { TAbstractFile, TFile } from 'obsidian';
 import type ArmCharPlugin from '../main';
 import type { ReferenceFolderOverrides } from '../settings/types';
-import { parseReferenceFrontmatter } from './frontmatter-parsers';
+import {
+	descriptionDisallowsGrogs,
+	parseReferenceFrontmatter,
+} from './frontmatter-parsers';
 import type {
 	AbilityRef,
 	AnyReferenceNote,
@@ -71,6 +74,9 @@ export class ReferenceIndex implements ReferenceLookup {
 		Map<string, AnyReferenceNote>
 	>();
 	private readonly listeners = new Set<IndexListener>();
+	private readonly descriptionCheckedPaths = new Set<string>();
+	private descriptionsActivated = false;
+	private descriptionScanPromise: Promise<void> | null = null;
 	private revision = 0;
 
 	constructor(plugin: ArmCharPlugin) {
@@ -92,8 +98,15 @@ export class ReferenceIndex implements ReferenceLookup {
 
 		this.plugin.registerEvent(
 			metadataCache.on('changed', (file: TFile) => {
+				this.descriptionCheckedPaths.delete(file.path);
 				this.indexFile(file);
 				this.notify();
+				if (this.descriptionsActivated) {
+					const indexed = this.byPath.get(file.path);
+					if (indexed?.category === 'virtue' || indexed?.category === 'flaw') {
+						void this.ensureVirtueFlawDescriptionsLoaded();
+					}
+				}
 			}),
 		);
 
@@ -115,6 +128,12 @@ export class ReferenceIndex implements ReferenceLookup {
 				if (removed || added) {
 					this.notify();
 				}
+				if (this.descriptionsActivated) {
+					const indexed = this.byPath.get(file.path);
+					if (indexed?.category === 'virtue' || indexed?.category === 'flaw') {
+						void this.ensureVirtueFlawDescriptionsLoaded();
+					}
+				}
 			}),
 		);
 
@@ -133,11 +152,77 @@ export class ReferenceIndex implements ReferenceLookup {
 		this.byPath.clear();
 		this.byCategory.clear();
 		this.keyIndex.clear();
+		this.descriptionCheckedPaths.clear();
 
 		for (const file of this.plugin.app.vault.getMarkdownFiles()) {
 			this.indexFile(file);
 		}
 		this.notify();
+		if (this.descriptionsActivated) {
+			void this.ensureVirtueFlawDescriptionsLoaded();
+		}
+	}
+
+	/**
+	 * Lazily scans indexed Virtue and Flaw markdown note bodies (using Obsidian's
+	 * `vault.cachedRead`) to detect descriptions stating that Grogs may not take
+	 * the trait. Avoids startup disk reads and caches results per file path until
+	 * the file changes or the index rebuilds.
+	 */
+	ensureVirtueFlawDescriptionsLoaded(): Promise<void> {
+		this.descriptionsActivated = true;
+		if (this.descriptionScanPromise) {
+			return this.descriptionScanPromise;
+		}
+
+		const runScan = async (): Promise<void> => {
+			let updatedAny = false;
+			const targets = [
+				...(this.byCategory.get('virtue')?.values() ?? []),
+				...(this.byCategory.get('flaw')?.values() ?? []),
+			] as (VirtueRef | FlawRef)[];
+
+			for (const note of targets) {
+				if (this.descriptionCheckedPaths.has(note.path)) {
+					continue;
+				}
+				this.descriptionCheckedPaths.add(note.path);
+				if (note.grogDisallowed) {
+					continue;
+				}
+				const file = this.plugin.app.vault.getAbstractFileByPath(note.path);
+				if (!(file instanceof TFile)) {
+					continue;
+				}
+				try {
+					const content = await this.plugin.app.vault.cachedRead(file);
+					const current = this.byPath.get(note.path);
+					if (
+						current &&
+						(current.category === 'virtue' || current.category === 'flaw') &&
+						!current.grogDisallowed &&
+						descriptionDisallowsGrogs(content)
+					) {
+						current.grogDisallowed = true;
+						updatedAny = true;
+					}
+				} catch {
+					// Ignore transient read errors; frontmatter & built-in rules remain active.
+				}
+			}
+
+			if (updatedAny) {
+				this.notify();
+			}
+		};
+
+		const promise = runScan().finally(() => {
+			if (this.descriptionScanPromise === promise) {
+				this.descriptionScanPromise = null;
+			}
+		});
+		this.descriptionScanPromise = promise;
+		return promise;
 	}
 
 	getAbility(ref: string): AbilityRef | undefined {
@@ -360,6 +445,7 @@ export class ReferenceIndex implements ReferenceLookup {
 	}
 
 	private removeFile(filePath: string): boolean {
+		this.descriptionCheckedPaths.delete(filePath);
 		const existing = this.byPath.get(filePath);
 		if (!existing) {
 			return false;
