@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/humburg/obsidian-arm-char/compare/0.4.0...0.5.0) (2026-12-29)
+
+
+### Features
+
+* Character creator ([#12](https://github.com/humburg/obsidian-arm-char/issues/12)) ([ebb191a](https://github.com/humburg/obsidian-arm-char/commit/ebb191a9429be65f0b214190dc960dfc7fc4d0f0))
+
 ## [0.4.0](https://github.com/humburg/obsidian-arm-char/compare/0.3.0...0.4.0) (2026-12-28)
 
 
