@@ -1,4 +1,5 @@
-import type { Art, Form, Technique } from '../shared/types';
+import type { SpellRef } from '../../vault/reference-types';
+import { FORMS, TECHNIQUES, type Art, type Form, type Technique } from '../shared/types';
 import { formatSigned } from './rules';
 import type { DerivedArt, DerivedCharacterSummary } from './types';
 
@@ -625,4 +626,289 @@ export function computeFormulaicDesign(
 		issues,
 		hasBlockingIssue,
 	};
+}
+
+export interface ModifiedSpellSnapshot {
+	name: string;
+	technique: Technique;
+	form: Form;
+	baseLevel: number;
+	rangeName: string;
+	durationName: string;
+	targetName: string;
+	additionalMagnitudes: number;
+	isRitual: boolean;
+	techniqueRequisites: readonly Technique[];
+	formRequisites: readonly Form[];
+	description: string;
+}
+
+export interface ModifiedSpellBaseline extends ModifiedSpellSnapshot {
+	isGeneralSource: boolean;
+	customRangeOption?: SpellParameterOption;
+	customDurationOption?: SpellParameterOption;
+	customTargetOption?: SpellParameterOption;
+}
+
+function matchCanonicalTechnique(raw: string): Technique | null {
+	const lower = raw.trim().toLowerCase();
+	return TECHNIQUES.find((t) => t.toLowerCase() === lower) ?? null;
+}
+
+function matchCanonicalForm(raw: string): Form | null {
+	const lower = raw.trim().toLowerCase();
+	return FORMS.find((f) => f.toLowerCase() === lower) ?? null;
+}
+
+function resolveParamWithCustom(
+	rawName: string,
+	rawMagnitude: number | null,
+	standardOptions: readonly SpellParameterOption[],
+	fallbackOption: SpellParameterOption,
+): { name: string; customOption?: SpellParameterOption } {
+	const trimmed = rawName.trim();
+	if (!trimmed) {
+		return { name: fallbackOption.name };
+	}
+	const existing = standardOptions.find(
+		(opt) => opt.name.toLowerCase() === trimmed.toLowerCase(),
+	);
+	if (existing) {
+		return { name: existing.name };
+	}
+	const customOption: SpellParameterOption = {
+		name: trimmed,
+		magnitude:
+			rawMagnitude !== null && Number.isFinite(rawMagnitude)
+				? Math.trunc(rawMagnitude)
+				: 0,
+	};
+	return { name: customOption.name, customOption };
+}
+
+function defaultGeneralBaseLevel(
+	isRitual: boolean,
+	totalMagnitudes: number,
+): number {
+	if (!isRitual) {
+		return 5;
+	}
+	if (totalMagnitudes <= 0) {
+		return MIN_RITUAL_LEVEL;
+	}
+	const candidates = [1, 2, 3, 4, 5, 10, 15, 20];
+	for (const candidate of candidates) {
+		if (addMagnitudes(candidate, totalMagnitudes) >= MIN_RITUAL_LEVEL) {
+			return candidate;
+		}
+	}
+	return MIN_RITUAL_LEVEL;
+}
+
+/**
+ * Builds the pre-populated Formulaic Spell Designer state from an indexed vault spell,
+ * preserving non-standard Range/Duration/Target parameters and deriving an accurate
+ * starting Base Level for General or unique-base spells.
+ */
+export function buildModifiedSpellBaseline(
+	spell: SpellRef,
+	description = '',
+): ModifiedSpellBaseline {
+	const technique: Technique =
+		matchCanonicalTechnique(spell.technique) ?? 'Creo';
+	const form: Form = matchCanonicalForm(spell.form) ?? 'Animal';
+
+	const techniqueRequisites = Array.from(
+		new Set(
+			spell.techniqueRequisites
+				.map(matchCanonicalTechnique)
+				.filter((t): t is Technique => t !== null && t !== technique),
+		),
+	);
+	const formRequisites = Array.from(
+		new Set(
+			spell.formRequisites
+				.map(matchCanonicalForm)
+				.filter((f): f is Form => f !== null && f !== form),
+		),
+	);
+
+	const targetPool = getSpellTargets(technique, true);
+	const rangeResolved = resolveParamWithCustom(
+		spell.range,
+		spell.rangeMagnitude,
+		SPELL_RANGES,
+		SPELL_RANGES[0]!,
+	);
+	const durationResolved = resolveParamWithCustom(
+		spell.duration,
+		spell.durationMagnitude,
+		SPELL_DURATIONS,
+		SPELL_DURATIONS[0]!,
+	);
+	const targetResolved = resolveParamWithCustom(
+		spell.target,
+		spell.targetMagnitude,
+		targetPool,
+		targetPool[0]!,
+	);
+
+	const rangeMag =
+		rangeResolved.customOption?.magnitude ??
+		findRangeOption(rangeResolved.name).magnitude;
+	const durationMag =
+		durationResolved.customOption?.magnitude ??
+		findDurationOption(durationResolved.name, true).magnitude;
+	const targetMag =
+		targetResolved.customOption?.magnitude ??
+		findTargetOption(targetResolved.name, technique, true).magnitude;
+
+	let additionalMagnitudes =
+		spell.additionalMagnitudes !== null &&
+		Number.isFinite(spell.additionalMagnitudes)
+			? Math.trunc(spell.additionalMagnitudes)
+			: 0;
+
+	const totalRdtAndAdd =
+		spell.totalMagnitudes !== null && Number.isFinite(spell.totalMagnitudes)
+			? Math.trunc(spell.totalMagnitudes)
+			: rangeMag + durationMag + targetMag + additionalMagnitudes;
+
+	let baseLevel: number;
+	if (spell.baseLevel !== null && Number.isFinite(spell.baseLevel) && spell.baseLevel >= 1) {
+		baseLevel = Math.trunc(spell.baseLevel);
+		// If a custom spell note omitted additional_magnitudes, infer residual magnitudes to match level
+		if (
+			spell.additionalMagnitudes === null &&
+			spell.level !== null &&
+			Number.isFinite(spell.level)
+		) {
+			const rdtOnly = rangeMag + durationMag + targetMag;
+			const targetLvl = Math.trunc(spell.level);
+			for (let delta = -10; delta <= 20; delta++) {
+				if (addMagnitudes(baseLevel, rdtOnly + delta) === targetLvl) {
+					additionalMagnitudes = delta;
+					break;
+				}
+			}
+		}
+	} else if (spell.isGeneral) {
+		baseLevel = defaultGeneralBaseLevel(spell.ritual, totalRdtAndAdd);
+	} else if (spell.level !== null && Number.isFinite(spell.level)) {
+		baseLevel = addMagnitudes(Math.trunc(spell.level), -totalRdtAndAdd);
+	} else {
+		baseLevel = 1;
+	}
+
+	return {
+		name: spell.name.trim(),
+		technique,
+		form,
+		baseLevel,
+		rangeName: rangeResolved.name,
+		durationName: durationResolved.name,
+		targetName: targetResolved.name,
+		additionalMagnitudes,
+		isRitual: spell.ritual,
+		techniqueRequisites,
+		formRequisites,
+		description: description.trim(),
+		isGeneralSource: spell.isGeneral,
+		...(rangeResolved.customOption
+			? { customRangeOption: rangeResolved.customOption }
+			: {}),
+		...(durationResolved.customOption
+			? { customDurationOption: durationResolved.customOption }
+			: {}),
+		...(targetResolved.customOption
+			? { customTargetOption: targetResolved.customOption }
+			: {}),
+	};
+}
+
+function sameSortedStrings(
+	a: readonly string[],
+	b: readonly string[],
+): boolean {
+	if (a.length !== b.length) {
+		return false;
+	}
+	const sa = [...a].sort();
+	const sb = [...b].sort();
+	return sa.every((val, idx) => val === sb[idx]);
+}
+
+function normalizeDescriptionText(text: string): string {
+	return text.replace(/\r\n/g, '\n').trim();
+}
+
+/**
+ * Returns true when the user has modified any spell property relative to the original
+ * spell baseline. For General guideline source spells, changing only `baseLevel`
+ * without altering any other definition field is treated as selecting a level of the
+ * original spell rather than creating a new spell copy.
+ */
+export function hasModifiedSpellChanged(
+	baseline: ModifiedSpellBaseline,
+	current: ModifiedSpellSnapshot,
+): boolean {
+	if (baseline.name.trim() !== current.name.trim()) return true;
+	if (baseline.technique !== current.technique) return true;
+	if (baseline.form !== current.form) return true;
+	if (!baseline.isGeneralSource && baseline.baseLevel !== current.baseLevel) {
+		return true;
+	}
+	if (baseline.rangeName !== current.rangeName) return true;
+	if (baseline.durationName !== current.durationName) return true;
+	if (baseline.targetName !== current.targetName) return true;
+	if (baseline.additionalMagnitudes !== current.additionalMagnitudes) {
+		return true;
+	}
+	if (baseline.isRitual !== current.isRitual) return true;
+	if (
+		!sameSortedStrings(
+			baseline.techniqueRequisites,
+			current.techniqueRequisites,
+		)
+	) {
+		return true;
+	}
+	if (!sameSortedStrings(baseline.formRequisites, current.formRequisites)) {
+		return true;
+	}
+	if (
+		normalizeDescriptionText(baseline.description) !==
+		normalizeDescriptionText(current.description)
+	) {
+		return true;
+	}
+	return false;
+}
+
+/**
+ * Suggests a concise disambiguated spell name when a modified copy still uses
+ * the original spell's name and collides with an existing note.
+ */
+export function suggestModifiedSpellName(
+	baseline: ModifiedSpellBaseline,
+	current: ModifiedSpellSnapshot,
+): string {
+	const baseName = current.name.trim() || baseline.name.trim() || 'Custom Spell';
+	const changedLabels: string[] = [];
+	if (current.rangeName !== baseline.rangeName) {
+		changedLabels.push(current.rangeName);
+	}
+	if (current.durationName !== baseline.durationName) {
+		changedLabels.push(current.durationName);
+	}
+	if (current.targetName !== baseline.targetName) {
+		changedLabels.push(current.targetName);
+	}
+	if (changedLabels.length > 0 && changedLabels.length <= 2) {
+		return `${baseName} (${changedLabels.join(', ')})`;
+	}
+	if (current.technique !== baseline.technique || current.form !== baseline.form) {
+		return `${baseName} (${current.technique.slice(0, 2)}${current.form.slice(0, 2)})`;
+	}
+	return `${baseName} (Variant)`;
 }
