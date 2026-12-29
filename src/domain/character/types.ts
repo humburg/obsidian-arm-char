@@ -190,6 +190,7 @@ export interface DerivedVirtueFlaw {
 	isTargetMissing: boolean;
 	prerequisiteWarning?: string;
 	selectionWarnings: string[];
+	restrictionWarnings: string[];
 	targetDisplayLabel?: string;
 	targetLinkRef?: LinkRef;
 	notes?: string;

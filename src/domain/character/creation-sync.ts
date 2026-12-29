@@ -190,6 +190,55 @@ export function applyMagusStarterVirtues(
 }
 
 /**
+ * Removes auto-added Magus starting traits (*The Gift*, *Hermetic Magus*, and House
+ * free Virtues) and re-indexes `creation.freeVirtueIndices` when switching away from Magus.
+ */
+export function removeMagusStarterVirtues(state: CharacterData): CharacterData {
+	if (!state.creation) {
+		return state;
+	}
+
+	const isAutoHouseNote = (entry: VirtueFlawEntry): boolean => {
+		const note = (entry.notes ?? '').toLowerCase();
+		return note.startsWith('house ') && note.endsWith('free virtue');
+	};
+
+	const normalizeRefName = (ref: string): string =>
+		wikilinkDisplayLabel(ref).trim().toLowerCase();
+
+	const oldFreeSet = new Set(state.creation.freeVirtueIndices);
+	const keptVirtues: VirtueFlawEntry[] = [];
+	const nextFreeIndices: number[] = [];
+
+	state.virtues.forEach((v, idx) => {
+		const norm = normalizeRefName(v.ref);
+		const isMagusStarter =
+			isAutoHouseNote(v) || norm === 'the gift' || norm === 'hermetic magus';
+		if (isMagusStarter) {
+			return;
+		}
+		const newIdx = keptVirtues.length;
+		keptVirtues.push(v);
+		if (oldFreeSet.has(idx)) {
+			nextFreeIndices.push(newIdx);
+		}
+	});
+
+	if (keptVirtues.length === state.virtues.length) {
+		return state;
+	}
+
+	return {
+		...state,
+		virtues: keptVirtues,
+		creation: {
+			...state.creation,
+			freeVirtueIndices: nextFreeIndices,
+		},
+	};
+}
+
+/**
  * Synchronizes all stage-based creation allocations, free starting traits (Native Language 75 XP,
  * Magus free Parma Magica 5 XP, Flawless Magic Mastery 1), Virtue-derived Size/Confidence,
  * and Pre-Game Aging outcomes onto the canonical `CharacterData` fields so the sheet is always

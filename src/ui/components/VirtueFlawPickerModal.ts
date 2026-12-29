@@ -6,6 +6,8 @@ import type {
 	VirtueFlawPickerSelection,
 	VirtueFlawRef,
 } from '../../domain/character/virtue-flaw-picker';
+import type { VirtueFlawRestrictionMode } from '../../domain/character/virtue-flaw-restrictions';
+import type { CharacterType } from '../../domain/shared/types';
 import type { ReferenceIndex } from '../../vault/reference-index';
 import { LinkPreviewController } from './LinkPreviewController';
 import { VirtueFlawPickerView } from './VirtueFlawPickerView';
@@ -13,6 +15,8 @@ import { VirtueFlawPickerView } from './VirtueFlawPickerView';
 export interface VirtueFlawPickerInitialFilters {
 	type?: string;
 	cost?: string;
+	characterType?: CharacterType;
+	restrictionMode?: VirtueFlawRestrictionMode;
 	existingVirtues?: readonly VirtueFlawEntry[];
 	existingFlaws?: readonly VirtueFlawEntry[];
 }
@@ -62,6 +66,8 @@ export class VirtueFlawPickerModal extends Modal {
 				items: this.items,
 				initialType: this.initialFilters.type,
 				initialCost: this.initialFilters.cost,
+				characterType: this.initialFilters.characterType,
+				restrictionMode: this.initialFilters.restrictionMode,
 				existingVirtues: this.initialFilters.existingVirtues,
 				existingFlaws: this.initialFilters.existingFlaws,
 				referenceLookup: this.referenceIndex,

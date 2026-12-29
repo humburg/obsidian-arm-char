@@ -13,6 +13,10 @@ import {
 	matchTargetOptionValue,
 	type TargetOption,
 } from '../../domain/character/virtue-flaw-targets';
+import {
+	filterAllowedCostsForCharacterType,
+	filterAllowedTypesForCharacterType,
+} from '../../domain/character/virtue-flaw-restrictions';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
 import { VirtueFlawPickerModal } from '../components/VirtueFlawPickerModal';
 import { VaultLink } from '../components/VaultLink';
@@ -151,7 +155,8 @@ export function VirtuesFlawsStage({
 				});
 			},
 			{
-				...(state.characterType === 'Grog' ? { cost: 'Minor' } : {}),
+				characterType: state.characterType,
+				restrictionMode: 'enforce',
 				existingVirtues: state.virtues,
 				existingFlaws: state.flaws,
 			},
@@ -292,11 +297,25 @@ export function VirtuesFlawsStage({
 						item.displayName.toLowerCase() === 'hermetic magus';
 					const isFree = isExplicitFree || isInherentFree;
 
+					const allowedCostOptions = filterAllowedCostsForCharacterType(
+						item.availableCosts,
+						item.cost,
+						state.characterType,
+					);
+					const allowedTypeOptions = filterAllowedTypesForCharacterType(
+						item.availableTypes,
+						state[kind][item.index]?.type,
+						kind === 'virtues' ? 'virtue' : 'flaw',
+						state.characterType,
+					);
+
 					return (
 						<li
 							key={`${kind}-${item.index}`}
 							class={`arm-vf-item ${
-								item.prerequisiteWarning || item.selectionWarnings.length > 0
+								item.prerequisiteWarning ||
+								item.selectionWarnings.length > 0 ||
+								item.restrictionWarnings.length > 0
 									? 'is-warning'
 									: ''
 							}`}
@@ -351,6 +370,15 @@ export function VirtuesFlawsStage({
 										{warning}
 									</span>
 								))}
+								{item.restrictionWarnings.map((warning, wIdx) => (
+									<span
+										key={`rw-${wIdx}`}
+										class="arm-pill arm-pill-warn"
+										title={warning}
+									>
+										{warning}
+									</span>
+								))}
 								{!isInherentFree && (
 									<button
 										type="button"
@@ -383,7 +411,7 @@ export function VirtuesFlawsStage({
 										}
 									>
 										<option value="">Choose cost...</option>
-										{item.availableCosts.map((c) => (
+										{allowedCostOptions.map((c) => (
 											<option key={c} value={c}>
 												{c}
 											</option>
@@ -402,7 +430,7 @@ export function VirtuesFlawsStage({
 										}
 									>
 										<option value="">Choose type...</option>
-										{item.availableTypes.map((t) => (
+										{allowedTypeOptions.map((t) => (
 											<option key={t} value={t}>
 												{t}
 											</option>
@@ -437,7 +465,11 @@ export function VirtuesFlawsStage({
 		<div class="arm-tab-stack">
 			<CreationBudgetBanner
 				title="Stage 2: Virtues & flaws"
-				subtitle={`Balance up to ${vf.limit} points of Virtues with an equal number of Flaws. Creation-modifying Virtues & Flaws automatically adjust budgets in later stages.`}
+				subtitle={
+					state.characterType === 'Grog'
+						? `Grogs may take up to ${vf.limit} points of Minor Flaws and a matching number of Minor Virtues (plus a Free Social Status). Major Virtues/Flaws, The Gift, Hermetic traits, and Story Flaws are not allowed.`
+						: `Balance up to ${vf.limit} points of Virtues with an equal number of Flaws. Creation-modifying Virtues & Flaws automatically adjust budgets in later stages.`
+				}
 				metrics={[
 					{
 						label: 'Virtues',

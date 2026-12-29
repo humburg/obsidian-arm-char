@@ -1202,4 +1202,155 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.spells[1]?.potentMagicBonus).toBe(6);
 		expect(derived.spells[1]?.baseCastingTotal).toBe(28);
 	});
+
+	it('attaches Grog restrictionWarnings on disallowed Virtues and Flaws while keeping valid Minor/Free traits clean', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/The-Gift.md',
+					basename: 'The-Gift',
+					name: 'The Gift',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Free',
+					types: ['Special'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Hermetic-Magus.md',
+					basename: 'Hermetic-Magus',
+					name: 'Hermetic Magus',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Free',
+					types: ['Social Status'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Wealthy.md',
+					basename: 'Wealthy',
+					name: 'Wealthy',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Major',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Skilled-Parens.md',
+					basename: 'Skilled-Parens',
+					name: 'Skilled Parens',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Warrior.md',
+					basename: 'Warrior',
+					name: 'Warrior',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Dark-Secret.md',
+					basename: 'Dark-Secret',
+					name: 'Dark Secret',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['Story'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Blatant-Gift.md',
+					basename: 'Blatant-Gift',
+					name: 'Blatant Gift',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Covenfolk.md',
+					basename: 'Covenfolk',
+					name: 'Covenfolk',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Free',
+					types: ['Social Status'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Small-Frame.md',
+					basename: 'Small-Frame',
+					name: 'Small Frame',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+		});
+
+		const grog = createDefaultCharacter({
+			name: 'Bran',
+			characterType: 'Grog',
+		});
+		grog.virtues = [
+			{ ref: '[[The-Gift|The Gift]]' },
+			{ ref: '[[Hermetic-Magus|Hermetic Magus]]' },
+			{ ref: '[[Wealthy]]' },
+			{ ref: '[[Skilled-Parens|Skilled Parens]]' },
+			{ ref: '[[Warrior]]' },
+		];
+		grog.flaws = [
+			{ ref: '[[Dark-Secret|Dark Secret]]' },
+			{ ref: '[[Blatant-Gift|Blatant Gift]]' },
+			{ ref: '[[Covenfolk]]' },
+			{ ref: '[[Small-Frame|Small Frame]]' },
+		];
+
+		const derived = computeCharacterDerived(grog, refs, { linkedData: {} });
+		expect(derived.virtues[0]?.restrictionWarnings).toEqual([
+			'Grogs may not have The Gift',
+		]);
+		expect(derived.virtues[1]?.restrictionWarnings).toEqual([
+			'Grogs may not take Hermetic Magus',
+		]);
+		expect(derived.virtues[2]?.restrictionWarnings).toEqual([
+			'Grogs may only take Minor Virtues and Flaws',
+		]);
+		expect(derived.virtues[3]?.restrictionWarnings).toEqual([
+			'Grogs may not take Hermetic Virtues or Flaws',
+		]);
+		expect(derived.virtues[4]?.restrictionWarnings).toEqual([]);
+
+		expect(derived.flaws[0]?.restrictionWarnings).toEqual([
+			'Grogs may not take Story Flaws',
+		]);
+		expect(derived.flaws[1]?.restrictionWarnings).toEqual([
+			'Grogs may not have The Gift',
+			'Grogs may only take Minor Virtues and Flaws',
+		]);
+		expect(derived.flaws[2]?.restrictionWarnings).toEqual([]);
+		expect(derived.flaws[3]?.restrictionWarnings).toEqual([]);
+	});
 });

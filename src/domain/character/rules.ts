@@ -14,6 +14,7 @@ import {
 	FORMS,
 	TECHNIQUES,
 	type Art,
+	type CharacterType,
 	type CharacteristicKey,
 	type Form,
 	type Realm,
@@ -22,6 +23,7 @@ import {
 } from '../shared/types';
 import { scoreFromXp, xpToNextScore } from '../shared/xp-pyramid';
 import { applyVirtueFlawCompatibilityChecks } from './virtue-flaw-compatibility';
+import { evaluateCharacterTypeTraitWarnings } from './virtue-flaw-restrictions';
 import {
 	matchCanonicalArt,
 	matchCanonicalCharacteristicKey,
@@ -661,10 +663,12 @@ function matchChoiceOption(
 }
 
 function deriveVirtueFlawEntry(
+	kind: 'virtue' | 'flaw',
 	entry: VirtueFlawEntry,
 	index: number,
 	refNote: VirtueRef | FlawRef | undefined,
 	refs: ReferenceLookup,
+	characterType: CharacterType,
 ): DerivedVirtueFlaw {
 	const availableCosts = refNote ? getVirtueFlawCosts(refNote) : [];
 	const typeInfo = refNote
@@ -694,12 +698,23 @@ function deriveVirtueFlawEntry(
 	const isTypeMissing = requiresTypeChoice && !chosenType;
 
 	const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+	const points = virtueFlawPoints(resolvedCost);
 	const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
 		displayName,
 		refNote,
 	);
 	const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
 	const presentation = resolveTargetPresentation(entry.target, targetKind, refs);
+	const restrictionWarnings = evaluateCharacterTypeTraitWarnings(
+		kind,
+		{
+			displayName,
+			cost: resolvedCost,
+			points,
+			types: resolvedTypes,
+		},
+		characterType,
+	);
 
 	return {
 		index,
@@ -709,7 +724,7 @@ function deriveVirtueFlawEntry(
 		availableCosts,
 		requiresCostChoice,
 		isCostMissing,
-		points: virtueFlawPoints(resolvedCost),
+		points,
 		types: resolvedTypes,
 		availableTypes,
 		requiresTypeChoice,
@@ -719,6 +734,7 @@ function deriveVirtueFlawEntry(
 		requiresTarget,
 		isTargetMissing: requiresTarget && !hasTarget,
 		selectionWarnings: [],
+		restrictionWarnings,
 		targetDisplayLabel: presentation.displayLabel,
 		targetLinkRef: presentation.linkRef,
 		notes: entry.notes,
@@ -735,11 +751,25 @@ export function computeCharacterDerived(
 	_linked: CrossEntityContext,
 ): DerivedCharacterSummary {
 	const virtues: DerivedVirtueFlaw[] = state.virtues.map((entry, index) =>
-		deriveVirtueFlawEntry(entry, index, refs.getVirtue(entry.ref), refs),
+		deriveVirtueFlawEntry(
+			'virtue',
+			entry,
+			index,
+			refs.getVirtue(entry.ref),
+			refs,
+			state.characterType,
+		),
 	);
 
 	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) =>
-		deriveVirtueFlawEntry(entry, index, refs.getFlaw(entry.ref), refs),
+		deriveVirtueFlawEntry(
+			'flaw',
+			entry,
+			index,
+			refs.getFlaw(entry.ref),
+			refs,
+			state.characterType,
+		),
 	);
 
 	applyVirtueFlawCompatibilityChecks(

@@ -1,7 +1,10 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { getHousePackage } from '../../domain/character/creation-houses';
-import { applyMagusStarterVirtues } from '../../domain/character/creation-sync';
+import {
+	applyMagusStarterVirtues,
+	removeMagusStarterVirtues,
+} from '../../domain/character/creation-sync';
 import type {
 	CreationBudgetOverrides,
 	CreationSummary,
@@ -88,8 +91,12 @@ export function ConceptStage({
 				realmAlignment: nextType === 'Magus' ? 'Magic' : 'Mundane',
 			},
 		};
-		if (nextType === 'Magus' && next.house.trim()) {
-			next = applyMagusStarterVirtues(next, referenceIndex);
+		if (nextType === 'Magus') {
+			if (next.house.trim()) {
+				next = applyMagusStarterVirtues(next, referenceIndex);
+			}
+		} else if (state.characterType === 'Magus') {
+			next = removeMagusStarterVirtues(next);
 		}
 		onUpdate(next);
 	};
@@ -328,7 +335,7 @@ export function ConceptStage({
 									? '10 pts V/F, Apprenticeship (240 XP + 120 spell levels), free Gift, Hermetic Magus, and House Virtue.'
 									: state.characterType === 'Companion'
 										? '10 pts V/F, Confidence 1 (3 pts), full Later Life progression.'
-										: 'Up to 3 Minor V/F (no Major or Story flaws), Confidence 0.'}
+										: 'Up to 3 pts of Minor Virtues & Flaws (no Major, The Gift, or Story Flaws), Confidence 0.'}
 							</span>
 						</div>
 

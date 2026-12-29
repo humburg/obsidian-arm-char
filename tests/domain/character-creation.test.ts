@@ -26,6 +26,7 @@ import {
 	applyMagusStarterVirtues,
 	createInitialCreationState,
 	finalizeCreation,
+	removeMagusStarterVirtues,
 	syncCharacterFromCreation,
 } from '../../src/domain/character/creation-sync';
 import { createDefaultCharacter } from '../../src/domain/character/defaults';
@@ -303,13 +304,18 @@ describe('Hermetic House packages (including Bonisagus choice)', () => {
 });
 
 describe('DE Virtue & Flaw rules and creation budgets', () => {
-	it('enforces Grog 3-pt Minor-only cap, no Major/Story flaws, and skips Apprenticeship', () => {
+	it('enforces Grog 3-pt Minor-only cap, no The Gift/Hermetic/Major/Story flaws, and skips Apprenticeship', () => {
 		const grog = createDefaultCharacter({
 			name: 'Hector',
 			characterType: 'Grog',
 		});
 		grog.creation = createInitialCreationState('Grog');
-		grog.virtues = [{ ref: '[[Wealthy]]' }]; // Major - disallowed for grog
+		grog.virtues = [
+			{ ref: '[[The-Gift|The Gift]]' }, // Gift - disallowed for grog
+			{ ref: '[[Wealthy]]' }, // Major - disallowed even if marked free
+			{ ref: '[[Skilled-Parens|Skilled Parens]]' }, // Hermetic - disallowed even if The Gift is present
+		];
+		grog.creation.freeVirtueIndices = [1]; // Marking Major Virtue free still flags grog-major-vf
 		grog.flaws = [{ ref: '[[Dark-Secret|Dark Secret]]' }]; // Major Story - disallowed
 
 		const derived = computeCharacterDerived(grog, STANDARD_REFS, {
@@ -319,10 +325,35 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 
 		expect(summary.activeStages).not.toContain('apprenticeship');
 		expect(summary.virtuesFlaws.limit).toBe(3);
+		expect(summary.issues.some((i) => i.code === 'grog-has-gift')).toBe(true);
 		expect(summary.issues.some((i) => i.code === 'grog-major-vf')).toBe(true);
+		expect(summary.issues.some((i) => i.code === 'non-magus-hermetic')).toBe(
+			true,
+		);
 		expect(summary.issues.some((i) => i.code === 'too-many-story-flaws')).toBe(
 			true,
 		);
+	});
+
+	it('removes auto-added Magus starter virtues and re-indexes free virtues when switching Magus to Grog', () => {
+		let ch = createDefaultCharacter({
+			name: 'Marcus',
+			characterType: 'Magus',
+			house: 'Bonisagus',
+		});
+		ch.creation = createInitialCreationState('Magus', 'Bonisagus');
+		ch = applyMagusStarterVirtues(ch, STANDARD_REFS);
+		// Add a user virtue after the 3 auto-added starters and mark it free
+		ch.virtues.push({ ref: '[[Warrior]]' });
+		ch.creation?.freeVirtueIndices.push(3);
+
+		const switched = removeMagusStarterVirtues({
+			...ch,
+			characterType: 'Grog',
+			house: '',
+		});
+		expect(switched.virtues).toEqual([{ ref: '[[Warrior]]' }]);
+		expect(switched.creation?.freeVirtueIndices).toEqual([0]);
 	});
 
 	it('keeps simultaneous multi-types together (e.g. Suppressed Gift) while requiring choices for "or" types/costs', () => {

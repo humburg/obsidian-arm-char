@@ -802,13 +802,16 @@ export function computeCreationSummary(
 		) {
 			socialStatusCount += 1;
 		}
+		if (isGrog && v.points >= 3) {
+			grogHasMajor = true;
+		}
 		if (!isFree) {
 			paidVirtuePoints += v.points;
-			if (isGrog && v.points >= 3) {
-				grogHasMajor = true;
-			}
 		}
-		if (!isMagus && !hasGift && typesLower.includes('hermetic')) {
+		if (
+			(isGrog && (typesLower.includes('hermetic') || normName === 'hermetic magus')) ||
+			(!isMagus && !hasGift && typesLower.includes('hermetic'))
+		) {
 			nonMagusHasHermetic = true;
 		}
 		if (v.isCostMissing) {
@@ -854,10 +857,15 @@ export function computeCreationSummary(
 	}
 
 	for (const f of derived.flaws) {
+		const normName = normalizeName(f.displayName);
 		const typesLower = f.types.map((t) => normalizeName(t));
 		const isFree =
 			freeFlawSet.has(f.index) ||
 			(f.cost ?? '').trim().toLowerCase() === 'free';
+
+		if (normName === 'blatant gift') {
+			hasGift = true;
+		}
 
 		if (
 			typesLower.includes('social status') ||
@@ -867,7 +875,7 @@ export function computeCreationSummary(
 		}
 		if (typesLower.includes('hermetic')) {
 			hasHermeticFlaw = true;
-			if (!isMagus && !hasGift) {
+			if (isGrog || (!isMagus && !hasGift)) {
 				nonMagusHasHermetic = true;
 			}
 		}
@@ -880,13 +888,13 @@ export function computeCreationSummary(
 				majorPersonalityFlawCount += 1;
 			}
 		}
+		if (isGrog && f.points >= 3) {
+			grogHasMajor = true;
+		}
 		if (!isFree) {
 			paidFlawPoints += f.points;
 			if (f.points === 1) {
 				minorFlawCount += 1;
-			}
-			if (isGrog && f.points >= 3) {
-				grogHasMajor = true;
 			}
 		}
 		if (f.isCostMissing) {
@@ -960,6 +968,14 @@ export function computeCreationSummary(
 			`Virtues (${paidVirtuePoints} pts) exceed Flaws (${paidFlawPoints} pts) by ${paidVirtuePoints - paidFlawPoints}.`,
 		);
 	}
+	if (isGrog && hasGift) {
+		addIssue(
+			'virtues-flaws',
+			'grog-has-gift',
+			'warning',
+			'Grogs may not have The Gift.',
+		);
+	}
 	if (grogHasMajor) {
 		addIssue(
 			'virtues-flaws',
@@ -982,7 +998,7 @@ export function computeCreationSummary(
 			'too-many-story-flaws',
 			'warning',
 			isGrog
-				? 'Grogs should not take Story Flaws.'
+				? 'Grogs may not take Story Flaws.'
 				: `Too many Story Flaws (${storyFlawCount}; maximum ${maxStoryFlaws}).`,
 		);
 	}
@@ -1030,7 +1046,9 @@ export function computeCreationSummary(
 			'virtues-flaws',
 			'non-magus-hermetic',
 			'warning',
-			`${state.characterType} characters cannot normally take Hermetic Virtues or Flaws without The Gift.`,
+			isGrog
+				? 'Grogs may not take Hermetic Virtues or Flaws.'
+				: `${state.characterType} characters cannot normally take Hermetic Virtues or Flaws without The Gift.`,
 		);
 	}
 

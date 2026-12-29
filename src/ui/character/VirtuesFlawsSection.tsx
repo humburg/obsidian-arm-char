@@ -102,6 +102,8 @@ export function VirtuesFlawsSection({
 				});
 			},
 			{
+				characterType: state.characterType,
+				restrictionMode: 'warn',
 				existingVirtues: state.virtues,
 				existingFlaws: state.flaws,
 			},
@@ -260,7 +262,9 @@ export function VirtuesFlawsSection({
 					<li
 						key={`${kind}-${item.index}`}
 						class={`arm-vf-item ${
-							item.prerequisiteWarning || item.selectionWarnings.length > 0
+							item.prerequisiteWarning ||
+							item.selectionWarnings.length > 0 ||
+							item.restrictionWarnings.length > 0
 								? 'is-warning'
 								: ''
 						}`}
@@ -318,6 +322,15 @@ export function VirtuesFlawsSection({
 							{item.selectionWarnings.map((warning, wIdx) => (
 								<span
 									key={`sw-${wIdx}`}
+									class="arm-pill arm-pill-warn"
+									title={warning}
+								>
+									{warning}
+								</span>
+							))}
+							{item.restrictionWarnings.map((warning, wIdx) => (
+								<span
+									key={`rw-${wIdx}`}
 									class="arm-pill arm-pill-warn"
 									title={warning}
 								>
@@ -398,14 +411,49 @@ export function VirtuesFlawsSection({
 		);
 	};
 
+	const isGrog = state.characterType === 'Grog';
+	const grogVfLimit =
+		state.creation?.budgetOverrides?.virtueFlawLimit !== undefined
+			? Math.max(0, Math.trunc(state.creation.budgetOverrides.virtueFlawLimit))
+			: 3;
+	const grogBudgetWarnings: string[] = [];
+	if (isGrog) {
+		if (derived.flawPoints > grogVfLimit) {
+			grogBudgetWarnings.push(
+				`Flaw points (${derived.flawPoints}) exceed Grog limit of ${grogVfLimit}`,
+			);
+		}
+		if (derived.virtuePoints > grogVfLimit) {
+			grogBudgetWarnings.push(
+				`Virtue points (${derived.virtuePoints}) exceed Grog limit of ${grogVfLimit}`,
+			);
+		}
+		if (derived.virtuePoints > derived.flawPoints) {
+			grogBudgetWarnings.push(
+				`Virtues (${derived.virtuePoints}) exceed Flaws (${derived.flawPoints})`,
+			);
+		}
+	}
+
 	return (
 		<section class="arm-card">
 			<div class="arm-section-header">
 				<h2 class="arm-section-title">Virtues &amp; flaws</h2>
 				<span class="arm-section-meta">
-					Virtues {derived.virtuePoints} · Flaws {derived.flawPoints}
+					{isGrog
+						? `Virtues ${derived.virtuePoints}/${grogVfLimit} · Flaws ${derived.flawPoints}/${grogVfLimit}`
+						: `Virtues ${derived.virtuePoints} · Flaws ${derived.flawPoints}`}
 				</span>
 			</div>
+			{grogBudgetWarnings.length > 0 && (
+				<div class="arm-spell-picker-item-title-wrap">
+					{grogBudgetWarnings.map((warning, idx) => (
+						<span key={`gbw-${idx}`} class="arm-pill arm-pill-warn">
+							{warning}
+						</span>
+					))}
+				</div>
+			)}
 
 			<div class="arm-subsection">
 				<div class="arm-subsection-header">
