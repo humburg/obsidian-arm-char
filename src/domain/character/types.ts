@@ -40,6 +40,8 @@ export interface ArtEntry {
 
 export type PotentMagicTier = 'minor' | 'major';
 
+export type SpellCreationStage = 'apprenticeship' | 'post-gauntlet';
+
 export interface PotentMagicTrait {
 	targetLabel?: string;
 	cost: 'Minor' | 'Major';
@@ -51,6 +53,8 @@ export interface SpellEntry {
 	level?: number;
 	magicalFocus?: boolean;
 	potentMagic?: PotentMagicTier;
+	/** Optional creation stage provenance when created via Guided Character Creation. */
+	creationStage?: SpellCreationStage;
 	masteryXp: number;
 	masteryAbilities: string[];
 	notes?: string;
@@ -382,6 +386,7 @@ export interface DerivedSpell {
 	magicalFocusBonus: number;
 	potentMagic?: PotentMagicTier;
 	potentMagicBonus: number;
+	creationStage?: SpellCreationStage;
 	isDeficient: boolean;
 	deficientArts: Art[];
 	unhalvedBaseCastingTotal: number | null;

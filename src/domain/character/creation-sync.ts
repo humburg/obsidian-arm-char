@@ -408,7 +408,10 @@ export function finalizeCreation(
 	}
 	if (options.removeCreationData) {
 		const { creation: _removed, ...clean } = synced;
-		return clean;
+		return {
+			...clean,
+			spells: clean.spells.map(({ creationStage: _stage, ...spell }) => spell),
+		};
 	}
 	return {
 		...synced,

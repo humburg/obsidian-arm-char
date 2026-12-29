@@ -1,6 +1,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import {
+	computeApprenticeshipDerived,
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
 } from '../../domain/character/creation-rules';
@@ -66,6 +67,14 @@ export function ApprenticeshipStage({
 	}
 
 	const appSummary = summary.apprenticeship;
+	const apprenticeshipDerived = computeApprenticeshipDerived(
+		state,
+		derived,
+		referenceIndex,
+	);
+	const apprenticeshipSpells = apprenticeshipDerived.spells.filter(
+		(sp) => sp.creationStage !== 'post-gauntlet',
+	);
 
 	const resolveAbilityRef = (name: string): string => {
 		const found = referenceIndex.getAbility(name);
@@ -186,6 +195,7 @@ export function ApprenticeshipStage({
 							...(selection.potentMagic
 								? { potentMagic: selection.potentMagic }
 								: {}),
+							creationStage: 'apprenticeship',
 							masteryXp: 0,
 							masteryAbilities: [],
 						},
@@ -194,7 +204,7 @@ export function ApprenticeshipStage({
 			},
 			{},
 			{
-				derived,
+				derived: apprenticeshipDerived,
 				auraRating: 0,
 				auraType: 'Magic',
 				auraModifier: 0,
@@ -207,13 +217,17 @@ export function ApprenticeshipStage({
 
 	const removeSpell = (index: number) => {
 		const removed = state.spells[index];
+		const remainingSpells = state.spells.filter((_, idx) => idx !== index);
 		const nextMastery = { ...creation.allocations.apprenticeshipMastery };
-		if (removed) {
+		if (
+			removed &&
+			!remainingSpells.some((sp) => sp.ref === removed.ref)
+		) {
 			delete nextMastery[removed.ref];
 		}
 		onUpdate({
 			...state,
-			spells: state.spells.filter((_, idx) => idx !== index),
+			spells: remainingSpells,
 			creation: {
 				...creation,
 				allocations: {
@@ -229,7 +243,7 @@ export function ApprenticeshipStage({
 	);
 	const priorApprenticeship = getPriorStageAbilities(
 		state,
-		derived,
+		apprenticeshipDerived,
 		'apprenticeship',
 		referenceIndex,
 	);
@@ -273,7 +287,7 @@ export function ApprenticeshipStage({
 						label: 'Spell levels left',
 						value:
 							appSummary.spellLevelsRemaining >= 0
-								? `${appSummary.spellLevelsRemaining} / ${appSummary.spellLevelsTotalBudget}`
+								? `${appSummary.spellLevelsRemaining} / ${appSummary.spellLevelsBudget}`
 								: `${Math.abs(appSummary.spellLevelsRemaining)} over`,
 						tone:
 							appSummary.spellLevelsRemaining < 0
@@ -283,8 +297,8 @@ export function ApprenticeshipStage({
 									: 'accent',
 					},
 					{
-						label: 'Spells known',
-						value: String(derived.spells.length),
+						label: 'Apprenticeship spells',
+						value: String(appSummary.spellCount),
 					},
 				]}
 				issues={summary.issuesByStage.apprenticeship}
@@ -349,8 +363,8 @@ export function ApprenticeshipStage({
 					class={`arm-choice-chip ${subTab === 'spells' ? 'is-active' : ''}`}
 					onClick={() => setSubTab('spells')}
 				>
-					Starting spells ({appSummary.spellLevelsSpent} /{' '}
-					{appSummary.spellLevelsTotalBudget} lvls
+					Apprenticeship spells ({appSummary.spellLevelsSpent} /{' '}
+					{appSummary.spellLevelsBudget} lvls
 					{appSummary.masteryXpSpent > 0
 						? ` · ${appSummary.masteryXpSpent} XP`
 						: ''}
@@ -365,7 +379,7 @@ export function ApprenticeshipStage({
 					allocations={creation.allocations.apprenticeshipAbilities}
 					remainingXp={appSummary.xpRemaining}
 					state={state}
-					derived={derived}
+					derived={apprenticeshipDerived}
 					sourcePath={sourcePath}
 					age={state.age}
 					quickAddNames={APPRENTICESHIP_QUICK_ABILITIES}
@@ -387,7 +401,7 @@ export function ApprenticeshipStage({
 					title="Hermetic arts (1× XP pyramid)"
 					subtitle="Arts advance on the 1× triangular pyramid (Score 5 = 15 XP, Score 10 = 55 XP) and have no age-based cap."
 					allocations={creation.allocations.apprenticeshipArts}
-					derived={derived}
+					derived={apprenticeshipDerived}
 					onChangeArtXp={setArtXp}
 				/>
 			)}
@@ -397,15 +411,16 @@ export function ApprenticeshipStage({
 					<div class="arm-section-header">
 						<div>
 							<h3 class="arm-section-title">
-								Starting grimoire ({appSummary.spellLevelsSpent} /{' '}
-								{appSummary.spellLevelsTotalBudget} levels)
+								Apprenticeship grimoire ({appSummary.spellLevelsSpent} /{' '}
+								{appSummary.spellLevelsBudget} levels)
 							</h3>
 							<p class="arm-tiny arm-muted arm-creation-sub">
 								Max spell level = Te + Fo + Int (
-								{derived.characteristics.int.effectiveScore >= 0
-									? `+${derived.characteristics.int.effectiveScore}`
-									: derived.characteristics.int.effectiveScore}
-								) + Magic Theory ({derived.hermetic.magicTheory}) + 3.
+								{apprenticeshipDerived.characteristics.int.effectiveScore >= 0
+									? `+${apprenticeshipDerived.characteristics.int.effectiveScore}`
+									: apprenticeshipDerived.characteristics.int.effectiveScore}
+								) + Magic Theory ({apprenticeshipDerived.hermetic.magicTheory})
+								+ 3.
 								{summary.virtueEffects.flawlessMagic
 									? ' Flawless Magic: every starting spell begins at Mastery 1!'
 									: ''}
@@ -420,9 +435,9 @@ export function ApprenticeshipStage({
 						</button>
 					</div>
 
-					{derived.spells.length === 0 ? (
+					{apprenticeshipSpells.length === 0 ? (
 						<p class="arm-empty-hint">
-							No starting spells selected yet. Select{' '}
+							No apprenticeship spells selected yet. Select{' '}
 							<strong>+ Add / design spell</strong> to browse vault spells or
 							design custom formulaic spells.
 						</p>
@@ -441,11 +456,11 @@ export function ApprenticeshipStage({
 									</tr>
 								</thead>
 								<tbody>
-									{derived.spells.map((sp) => {
+									{apprenticeshipSpells.map((sp) => {
 										const check = capCheckByIndex.get(sp.index);
 										const masteryStageXp =
 											creation.allocations.apprenticeshipMastery[sp.ref] ?? 0;
-										const { castingTraits } = derived;
+										const { castingTraits } = apprenticeshipDerived;
 										const hasMinorPotent = castingTraits.potentMagic.some(
 											(p) => p.cost === 'Minor',
 										);

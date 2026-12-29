@@ -26,8 +26,9 @@ import {
 	type StartingSpellCapCheck,
 } from './creation-types';
 import { analyzeCreationVirtues } from './creation-virtues';
-import { ALL_ARTS } from './rules';
+import { ALL_ARTS, computeCharacterDerived } from './rules';
 import type {
+	AbilityEntry,
 	CharacterData,
 	DerivedAbility,
 	DerivedCharacterSummary,
@@ -583,6 +584,123 @@ export function computeStartingSpellMaxLevel(
 }
 
 /**
+ * Returns a derived character summary representing the Magus at the end of Apprenticeship
+ * (using base pre-aging Characteristics and excluding Post-Gauntlet Abilities/Arts),
+ * while keeping all spells intact for duplicate detection. This ensures navigating between
+ * Stage 6 (Apprenticeship) and Stage 7 (Post-Gauntlet & Aging) never alters Stage 6 caps
+ * or milestones.
+ */
+export function computeApprenticeshipDerived(
+	state: CharacterData,
+	derived: DerivedCharacterSummary,
+	refs: ReferenceLookup,
+): DerivedCharacterSummary {
+	const creation = state.creation;
+	if (!creation || state.characterType !== 'Magus') {
+		return derived;
+	}
+
+	const hasPostAbilities = Object.values(
+		creation.allocations.postGauntletAbilities,
+	).some((xp) => xp > 0);
+	const hasPostArts = ALL_ARTS.some(
+		(art) => (creation.allocations.postGauntletArts[art] ?? 0) > 0,
+	);
+	const hasCharDiff = CHARACTERISTIC_KEYS.some(
+		(key) => state.characteristics[key].score !== creation.baseCharacteristics[key],
+	);
+
+	if (!hasPostAbilities && !hasPostArts && !hasCharDiff) {
+		return derived;
+	}
+
+	const virtueEffects = analyzeCreationVirtues(state, derived);
+	const xpByKey = new Map<string, { ref: string; xp: number }>();
+	const addAbilityXp = (rawRef: string, amount: number) => {
+		if (!rawRef.trim() || amount <= 0) return;
+		const key = normalizeAbilityKeyForLookup(rawRef, refs);
+		const existing = xpByKey.get(key);
+		if (existing) {
+			existing.xp += Math.trunc(amount);
+		} else {
+			xpByKey.set(key, { ref: rawRef, xp: Math.trunc(amount) });
+		}
+	};
+
+	if (creation.nativeLanguageRef?.trim()) {
+		addAbilityXp(creation.nativeLanguageRef, 75);
+	}
+	for (const [ref, xp] of Object.entries(creation.allocations.childhood)) {
+		addAbilityXp(ref, xp);
+	}
+	for (const [ref, xp] of Object.entries(creation.allocations.laterLife)) {
+		addAbilityXp(ref, xp);
+	}
+	for (const poolSpec of virtueEffects.bonusXpPools) {
+		const poolAlloc = creation.allocations.virtuePools[poolSpec.id];
+		if (!poolAlloc) continue;
+		for (const [ref, xp] of Object.entries(poolAlloc)) {
+			addAbilityXp(ref, xp);
+		}
+	}
+	addAbilityXp('Parma Magica', 5);
+	for (const [ref, xp] of Object.entries(
+		creation.allocations.apprenticeshipAbilities,
+	)) {
+		addAbilityXp(ref, xp);
+	}
+
+	const existingByKey = new Map<string, AbilityEntry>();
+	for (const ab of state.abilities) {
+		const key = normalizeAbilityKeyForLookup(ab.ref, refs);
+		if (!existingByKey.has(key)) {
+			existingByKey.set(key, ab);
+		}
+	}
+	const gauntletAbilities: AbilityEntry[] = [];
+	for (const [key, allocated] of xpByKey.entries()) {
+		const existing = existingByKey.get(key);
+		gauntletAbilities.push({
+			ref: existing?.ref ?? allocated.ref,
+			xp: allocated.xp,
+			...(existing?.specialty ? { specialty: existing.specialty } : {}),
+			...(existing?.notes ? { notes: existing.notes } : {}),
+		});
+	}
+
+	const gauntletArts: CharacterData['arts'] = {};
+	for (const art of ALL_ARTS) {
+		const appXp = Math.max(
+			0,
+			Math.trunc(creation.allocations.apprenticeshipArts[art] ?? 0),
+		);
+		if (appXp > 0) {
+			gauntletArts[art] = { xp: appXp };
+		}
+	}
+
+	const gauntletCharacteristics = {} as CharacterData['characteristics'];
+	for (const key of CHARACTERISTIC_KEYS) {
+		gauntletCharacteristics[key] = {
+			...state.characteristics[key],
+			score: creation.baseCharacteristics[key],
+			agingPoints: 0,
+		};
+	}
+
+	return computeCharacterDerived(
+		{
+			...state,
+			characteristics: gauntletCharacteristics,
+			abilities: gauntletAbilities,
+			arts: gauntletArts,
+		},
+		refs,
+		{ linkedData: {} },
+	);
+}
+
+/**
  * Computes the complete Ars Magica DE character creation summary:
  * active stages, stage-by-stage budgets, remaining points, milestone checks,
  * pre-game aging summary, and non-blocking validation issues.
@@ -1090,6 +1208,21 @@ export function computeCreationSummary(
 	const apprenticeshipXpRemaining =
 		apprenticeshipXpBudget - apprenticeshipXpSpent;
 
+	// Separate Apprenticeship vs Post-Gauntlet spells cleanly
+	const apprenticeshipSpells = isMagus
+		? derived.spells.filter((sp) => sp.creationStage !== 'post-gauntlet')
+		: [];
+	const postGauntletSpells = isMagus
+		? derived.spells.filter((sp) => sp.creationStage === 'post-gauntlet')
+		: [];
+
+	const apprenticeshipSpellLevelsSpent = apprenticeshipSpells.reduce(
+		(sum, sp) => sum + (sp.level ?? 0),
+		0,
+	);
+	const apprenticeshipSpellLevelsRemaining =
+		apprenticeshipSpellLevelsBudget - apprenticeshipSpellLevelsSpent;
+
 	// Post-Gauntlet
 	const postGauntletYears = isMagus ? Math.max(0, age - gauntletAge) : 0;
 	const postGauntletRate =
@@ -1097,26 +1230,34 @@ export function computeCreationSummary(
 			? Math.max(0, Math.trunc(overrides.postGauntletRate))
 			: 30;
 	const postGauntletXpBudget = postGauntletYears * postGauntletRate;
-	const postGauntletSpellLevels =
+	const legacyConvertedSpellLevels =
 		isMagus && postGauntletYears > 0
 			? Math.max(0, Math.trunc(creation.allocations.postGauntletSpellLevels))
 			: 0;
-	const postGauntletXpSpent =
+	const postGauntletSpellLevelsFromSpells = postGauntletSpells.reduce(
+		(sum, sp) => sum + (sp.level ?? 0),
+		0,
+	);
+	const postGauntletSpellLevelsXpSpent =
+		postGauntletSpellLevelsFromSpells + legacyConvertedSpellLevels;
+	const postGauntletAbilitiesXpSpent =
 		isMagus && postGauntletYears > 0
-			? sumXpRecord(creation.allocations.postGauntletAbilities) +
-				sumArtRecord(creation.allocations.postGauntletArts) +
-				sumXpRecord(creation.allocations.postGauntletMastery) +
-				postGauntletSpellLevels
+			? sumXpRecord(creation.allocations.postGauntletAbilities)
 			: 0;
+	const postGauntletArtsXpSpent =
+		isMagus && postGauntletYears > 0
+			? sumArtRecord(creation.allocations.postGauntletArts)
+			: 0;
+	const postGauntletMasteryXpSpent =
+		isMagus && postGauntletYears > 0
+			? sumXpRecord(creation.allocations.postGauntletMastery)
+			: 0;
+	const postGauntletXpSpent =
+		postGauntletAbilitiesXpSpent +
+		postGauntletArtsXpSpent +
+		postGauntletMasteryXpSpent +
+		postGauntletSpellLevelsXpSpent;
 	const postGauntletXpRemaining = postGauntletXpBudget - postGauntletXpSpent;
-
-	// Spell levels total
-	const spellLevelsTotalBudget =
-		apprenticeshipSpellLevelsBudget + postGauntletSpellLevels;
-	const spellLevelsSpent = isMagus
-		? derived.spells.reduce((sum, sp) => sum + (sp.level ?? 0), 0)
-		: 0;
-	const spellLevelsRemaining = spellLevelsTotalBudget - spellLevelsSpent;
 
 	if (isMagus && apprenticeshipXpRemaining < 0) {
 		addIssue(
@@ -1126,12 +1267,20 @@ export function computeCreationSummary(
 			`Apprenticeship XP overspent by ${Math.abs(apprenticeshipXpRemaining)} (${apprenticeshipXpSpent} / ${apprenticeshipXpBudget}).`,
 		);
 	}
-	if (isMagus && spellLevelsRemaining < 0) {
+	if (isMagus && apprenticeshipSpellLevelsRemaining < 0) {
 		addIssue(
 			'apprenticeship',
 			'spell-levels-overspent',
 			'warning',
-			`Starting spell levels overspent by ${Math.abs(spellLevelsRemaining)} (${spellLevelsSpent} / ${spellLevelsTotalBudget}).`,
+			`Apprenticeship spell levels overspent by ${Math.abs(apprenticeshipSpellLevelsRemaining)} (${apprenticeshipSpellLevelsSpent} / ${apprenticeshipSpellLevelsBudget}).`,
+		);
+	}
+	if (isMagus && postGauntletYears === 0 && postGauntletSpells.length > 0) {
+		addIssue(
+			'post-gauntlet',
+			'post-gauntlet-spells-without-years',
+			'warning',
+			`${postGauntletSpells.length} Post-Gauntlet spell${postGauntletSpells.length === 1 ? '' : 's'} selected, but starting age (${age}) has no Post-Gauntlet years.`,
 		);
 	}
 
@@ -1210,10 +1359,13 @@ export function computeCreationSummary(
 		);
 	}
 
-	// Mandatory Apprenticeship Milestones
+	// Mandatory Apprenticeship Milestones (evaluated at end-of-Apprenticeship so Stage 7 changes don't drift Stage 6)
+	const apprenticeshipDerived = isMagus
+		? computeApprenticeshipDerived(state, derived, refs)
+		: derived;
 	const findDerivedAbility = (canonicalName: string) => {
 		const target = normalizeName(canonicalName);
-		return derived.abilities.find((ab) => {
+		return apprenticeshipDerived.abilities.find((ab) => {
 			const norm = normalizeName(ab.displayName);
 			return (
 				norm === target ||
@@ -1294,11 +1446,11 @@ export function computeCreationSummary(
 		}
 	}
 
-	// Starting spell max level checks: Te + Fo + Focus + Potent + Int + Magic Theory + 3 (halved per Deficient Art)
+	// Apprenticeship spell max level checks: Te + Fo + Focus + Potent + Int + Magic Theory + 3 (halved per Deficient Art)
 	const spellCapChecks: StartingSpellCapCheck[] = [];
 	if (isMagus) {
-		for (const sp of derived.spells) {
-			const capInfo = computeStartingSpellMaxLevel(derived, sp, {
+		for (const sp of apprenticeshipSpells) {
+			const capInfo = computeStartingSpellMaxLevel(apprenticeshipDerived, sp, {
 				magicalFocus: sp.magicalFocus,
 				potentMagic: sp.potentMagic,
 			});
@@ -1319,7 +1471,7 @@ export function computeCreationSummary(
 					'apprenticeship',
 					`spell-cap-${sp.index}`,
 					'warning',
-					`${sp.displayName} (Lvl ${sp.level}) exceeds starting spell cap ${maxAllowedLevel} (${capInfo?.formulaText ?? `${sp.technique} + ${sp.form} + Int + MT + 3`}).`,
+					`${sp.displayName} (Lvl ${sp.level}) exceeds apprenticeship spell cap ${maxAllowedLevel} (${capInfo?.formulaText ?? `${sp.technique} + ${sp.form} + Int + MT + 3`}).`,
 				);
 			}
 		}
@@ -1347,7 +1499,9 @@ export function computeCreationSummary(
 		virtueEffects,
 	);
 	const agingEnabled = aging.requiredYears.length > 0;
-	const postGauntletEnabled = (isMagus && postGauntletYears > 0) || agingEnabled;
+	const postGauntletEnabled =
+		(isMagus && (postGauntletYears > 0 || postGauntletSpells.length > 0)) ||
+		agingEnabled;
 
 	if (isMagus && postGauntletYears > 0 && postGauntletXpRemaining < 0) {
 		addIssue(
@@ -1517,13 +1671,14 @@ export function computeCreationSummary(
 			...STAGE_METADATA.apprenticeship,
 			status:
 				apprenticeshipXpRemaining < 0 ||
-				spellLevelsRemaining < 0 ||
+				apprenticeshipSpellLevelsRemaining < 0 ||
 				issuesByStage.apprenticeship.length > 0
 					? 'warning'
-					: apprenticeshipXpRemaining === 0 && spellLevelsRemaining === 0
+					: apprenticeshipXpRemaining === 0 &&
+						  apprenticeshipSpellLevelsRemaining === 0
 						? 'complete'
 						: 'remaining',
-			badgeText: `${apprenticeshipXpRemaining} XP · ${spellLevelsRemaining} lvl`,
+			badgeText: `${apprenticeshipXpRemaining} XP · ${apprenticeshipSpellLevelsRemaining} lvl`,
 		},
 		'post-gauntlet': {
 			id: 'post-gauntlet',
@@ -1605,11 +1760,9 @@ export function computeCreationSummary(
 			masteryXpSpent: apprenticeshipMasteryXpSpent,
 			xpRemaining: apprenticeshipXpRemaining,
 			spellLevelsBudget: apprenticeshipSpellLevelsBudget,
-			spellLevelsFromApprenticeship: apprenticeshipSpellLevelsBudget,
-			spellLevelsFromPostGauntlet: postGauntletSpellLevels,
-			spellLevelsTotalBudget,
-			spellLevelsSpent,
-			spellLevelsRemaining,
+			spellLevelsSpent: apprenticeshipSpellLevelsSpent,
+			spellLevelsRemaining: apprenticeshipSpellLevelsRemaining,
+			spellCount: apprenticeshipSpells.length,
 			milestones,
 			spellCapChecks,
 		},
@@ -1619,6 +1772,13 @@ export function computeCreationSummary(
 			rate: postGauntletRate,
 			xpBudget: postGauntletXpBudget,
 			xpSpent: postGauntletXpSpent,
+			abilitiesXpSpent: postGauntletAbilitiesXpSpent,
+			artsXpSpent: postGauntletArtsXpSpent,
+			spellLevelsFromSpells: postGauntletSpellLevelsFromSpells,
+			legacyConvertedSpellLevels,
+			spellLevelsXpSpent: postGauntletSpellLevelsXpSpent,
+			spellCount: postGauntletSpells.length,
+			masteryXpSpent: postGauntletMasteryXpSpent,
 			xpRemaining: postGauntletXpRemaining,
 			agingEnabled,
 			aging,

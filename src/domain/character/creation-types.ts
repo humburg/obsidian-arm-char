@@ -305,11 +305,9 @@ export interface CreationSummary {
 		masteryXpSpent: number;
 		xpRemaining: number;
 		spellLevelsBudget: number;
-		spellLevelsFromApprenticeship: number;
-		spellLevelsFromPostGauntlet: number;
-		spellLevelsTotalBudget: number;
 		spellLevelsSpent: number;
 		spellLevelsRemaining: number;
+		spellCount: number;
 		milestones: MandatoryMilestoneStatus[];
 		spellCapChecks: StartingSpellCapCheck[];
 	};
@@ -319,6 +317,13 @@ export interface CreationSummary {
 		rate: number;
 		xpBudget: number;
 		xpSpent: number;
+		abilitiesXpSpent: number;
+		artsXpSpent: number;
+		spellLevelsFromSpells: number;
+		legacyConvertedSpellLevels: number;
+		spellLevelsXpSpent: number;
+		spellCount: number;
+		masteryXpSpent: number;
 		xpRemaining: number;
 		agingEnabled: boolean;
 		aging: PreGameAgingSummary;

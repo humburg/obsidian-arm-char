@@ -760,9 +760,10 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		expect(summary.apprenticeship.artsXpSpent).toBe(110);
 		expect(summary.apprenticeship.masteryXpSpent).toBe(0);
 		expect(summary.apprenticeship.xpRemaining).toBe(155);
-		expect(summary.apprenticeship.spellLevelsTotalBudget).toBe(150);
+		expect(summary.apprenticeship.spellLevelsBudget).toBe(150);
 		expect(summary.apprenticeship.spellLevelsSpent).toBe(55);
 		expect(summary.apprenticeship.spellLevelsRemaining).toBe(95);
+		expect(summary.apprenticeship.spellCount).toBe(2);
 
 		// All 4 apprenticeship milestones met (including free Parma Magica 1!)
 		expect(summary.apprenticeship.milestones.every((m) => m.met)).toBe(true);
@@ -798,6 +799,8 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 		magus.creation!.allocations.postGauntletAbilities[
 			'[[Parma-Magica|Parma Magica]]'
 		] = 10;
+		magus.creation!.allocations.postGauntletArts.Rego = 25;
+		magus.creation!.allocations.postGauntletSpellLevels = 15;
 		magus = syncCharacterFromCreation(magus, STANDARD_REFS);
 		const postDerived = computeCharacterDerived(magus, STANDARD_REFS, {
 			linkedData: {},
@@ -810,6 +813,12 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 			postDerived.abilities.find((a) => a.displayName === 'Parma Magica')
 				?.baseScore,
 		).toBe(2);
+		expect(postSummary.postGauntlet.abilitiesXpSpent).toBe(10);
+		expect(postSummary.postGauntlet.artsXpSpent).toBe(25);
+		expect(postSummary.postGauntlet.spellLevelsXpSpent).toBe(15);
+		expect(postSummary.postGauntlet.masteryXpSpent).toBe(0);
+		expect(postSummary.postGauntlet.xpSpent).toBe(50);
+		expect(postSummary.postGauntlet.xpRemaining).toBe(100);
 
 		// Spell cap check flags Ball of Abysmal Flame (35 > 32)
 		expect(summary.apprenticeship.spellCapChecks[0]?.exceedsCap).toBe(false);
@@ -983,34 +992,89 @@ describe('DE Pre-Game Aging engine & Post-Gauntlet older characters', () => {
 		older.creation = createInitialCreationState('Magus', 'Merinita');
 		older.virtues = [{ ref: '[[Strong-Faerie-Blood|Strong Faerie Blood]]' }];
 		older.creation.allocations.postGauntletSpellLevels = 40;
+		older.spells = [
+			{
+				ref: '[[Pilum-of-Fire|Pilum of Fire]]',
+				creationStage: 'apprenticeship',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+			{
+				ref: '[[Ball-of-Abysmal-Flame|Ball of Abysmal Flame]]',
+				creationStage: 'post-gauntlet',
+				masteryXp: 0,
+				masteryAbilities: [],
+			},
+		];
+		older.creation.allocations.apprenticeshipArts.Creo = 15; // Score 5
+		older.creation.allocations.apprenticeshipArts.Ignem = 15; // Score 5
+		older.creation.allocations.postGauntletArts.Creo = 40; // Total 55 -> Score 10 after Gauntlet
+		older.creation.allocations.postGauntletArts.Ignem = 40; // Total 55 -> Score 10 after Gauntlet
 		older = syncCharacterFromCreation(older, STANDARD_REFS);
 
-		const derived = computeCharacterDerived(older, STANDARD_REFS, {
+		const derived2 = computeCharacterDerived(older, STANDARD_REFS, {
 			linkedData: {},
 		});
-		const summary = computeCreationSummary(older, derived, STANDARD_REFS);
+		const summary2 = computeCreationSummary(older, derived2, STANDARD_REFS);
 
-		// Post-Gauntlet: 45 - 25 = 20 yrs * 30 = 600 XP; Aging disabled until 50!
-		expect(summary.postGauntlet.enabled).toBe(true);
-		expect(summary.postGauntlet.xpBudget).toBe(600);
-		expect(summary.postGauntlet.xpSpent).toBe(40);
-		expect(summary.postGauntlet.agingEnabled).toBe(false);
-		expect(summary.apprenticeship.spellLevelsTotalBudget).toBe(160);
+		expect(summary2.postGauntlet.enabled).toBe(true);
+		expect(summary2.postGauntlet.xpBudget).toBe(600);
+		expect(summary2.postGauntlet.spellCount).toBe(1);
+		expect(summary2.postGauntlet.spellLevelsFromSpells).toBe(35);
+		expect(summary2.postGauntlet.legacyConvertedSpellLevels).toBe(40);
+		expect(summary2.postGauntlet.spellLevelsXpSpent).toBe(75);
+		expect(summary2.postGauntlet.artsXpSpent).toBe(80);
+		expect(summary2.postGauntlet.xpSpent).toBe(155);
+		expect(summary2.postGauntlet.agingEnabled).toBe(false);
 
-		// Serialization round-trip
-		const serialized = serializeCharacter(older, derived);
+		// Apprenticeship budget and spell count stay isolated from Post-Gauntlet spells
+		expect(summary2.apprenticeship.spellLevelsBudget).toBe(120);
+		expect(summary2.apprenticeship.spellLevelsSpent).toBe(20);
+		expect(summary2.apprenticeship.spellLevelsRemaining).toBe(100);
+		expect(summary2.apprenticeship.spellCount).toBe(1);
+		// Apprenticeship spell cap uses Gauntlet-stage Arts (Cr 5 + Ig 5 + Int 0 + MT 0 + 3 = 13), NOT Post-Gauntlet Arts!
+		expect(summary2.apprenticeship.spellCapChecks).toHaveLength(1);
+		expect(summary2.apprenticeship.spellCapChecks[0]?.maxAllowedLevel).toBe(13);
+		expect(summary2.apprenticeship.spellCapChecks[0]?.exceedsCap).toBe(true);
+
+		// Temporarily lowering age to 25 (no Post-Gauntlet years) preserves Post-Gauntlet spells safely and warns
+		older.age = 25;
+		const loweredDerived = computeCharacterDerived(older, STANDARD_REFS, {
+			linkedData: {},
+		});
+		const loweredSummary = computeCreationSummary(
+			older,
+			loweredDerived,
+			STANDARD_REFS,
+		);
+		expect(loweredSummary.postGauntlet.enabled).toBe(true);
+		expect(loweredSummary.postGauntlet.spellCount).toBe(1);
+		expect(
+			loweredSummary.issues.some(
+				(i) => i.code === 'post-gauntlet-spells-without-years',
+			),
+		).toBe(true);
+		older.age = 45;
+
+		// Serialization round-trip preserves creationStage on Post-Gauntlet spells
+		const serialized = serializeCharacter(older, derived2);
 		const restored = deserializeCharacter(
 			serialized.frontmatterPatch,
 			serialized.data,
 		);
 		expect(restored.creation?.allocations.postGauntletSpellLevels).toBe(40);
 		expect(restored.creation?.status).toBe('in_progress');
+		expect(restored.spells[0]?.creationStage).toBeUndefined();
+		expect(restored.spells[1]?.creationStage).toBe('post-gauntlet');
 
-		// Finalize with removeCreationData removes the creation block cleanly
+		// Finalize with removeCreationData removes both creation block and creationStage cleanly
 		const finished = finalizeCreation(restored, STANDARD_REFS, {
 			removeCreationData: true,
 		});
 		expect(finished.creation).toBeUndefined();
+		expect(finished.spells.every((sp) => sp.creationStage === undefined)).toBe(
+			true,
+		);
 	});
 
 	it('resolves Aging Crisis years (13 and 22+) with next-Decrepitude point allocation and Crisis Table roll', () => {

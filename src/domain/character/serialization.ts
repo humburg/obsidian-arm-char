@@ -34,6 +34,7 @@ import type {
 	PersonalityTraitEntry,
 	PotentMagicTier,
 	ReputationEntry,
+	SpellCreationStage,
 	SpellEntry,
 	VirtueFlawEntry,
 	WeaponItemEntry,
@@ -165,11 +166,21 @@ function readSpellList(value: unknown): SpellEntry[] {
 				rawPotent === 'minor' || rawPotent === 'major'
 					? rawPotent
 					: undefined;
+			const rawCreationStage =
+				typeof item['creation_stage'] === 'string'
+					? item['creation_stage'].trim().toLowerCase()
+					: '';
+			const creationStage: SpellCreationStage | undefined =
+				rawCreationStage === 'apprenticeship' ||
+				rawCreationStage === 'post-gauntlet'
+					? rawCreationStage
+					: undefined;
 			list.push({
 				ref: item['ref'],
 				...(level !== undefined ? { level } : {}),
 				...(magicalFocus ? { magicalFocus: true } : {}),
 				...(potentMagic ? { potentMagic } : {}),
+				...(creationStage ? { creationStage } : {}),
 				masteryXp: readNum(item['mastery_xp'], 0),
 				masteryAbilities: abilities,
 				notes: readOptStr(item['notes']),
@@ -896,6 +907,9 @@ export function serializeCharacter(
 				...(s.level !== undefined ? { level: s.level } : {}),
 				...(s.magicalFocus ? { magical_focus: true } : {}),
 				...(s.potentMagic ? { potent_magic: s.potentMagic } : {}),
+				...(s.creationStage === 'post-gauntlet'
+					? { creation_stage: s.creationStage }
+					: {}),
 				mastery_xp: s.masteryXp,
 				mastery_abilities: s.masteryAbilities,
 				...(s.notes ? { notes: s.notes } : {}),

@@ -8,6 +8,7 @@ import {
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
 } from '../../domain/character/creation-rules';
+import { isSpellSelectionDuplicate } from '../../domain/character/spell-picker';
 import type {
 	CreationAgingConfig,
 	CreationAgingYearEntry,
@@ -21,9 +22,12 @@ import {
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
+	SpellEntry,
 } from '../../domain/character/types';
 import type { Art, CharacteristicKey } from '../../domain/shared/types';
 import { wikilinkDisplayLabel } from '../../vault/wikilink';
+import { SpellPickerModal } from '../components/SpellPickerModal';
+import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 import { AbilityAllocatorTable } from './AbilityAllocatorTable';
 import { ArtsAllocatorGrid } from './ArtsAllocatorGrid';
@@ -53,9 +57,16 @@ export function PostGauntletStage({
 	sourcePath,
 	onUpdate,
 }: PostGauntletStageProps): JSX.Element {
-	const { referenceIndex } = usePluginContext();
+	const { app, settings, referenceIndex } = usePluginContext();
 	const pg = summary.postGauntlet;
-	const hasPostXp = state.characterType === 'Magus' && pg.years > 0;
+	const postGauntletSpells = derived.spells.filter(
+		(sp) => sp.creationStage === 'post-gauntlet',
+	);
+	const hasPostXp =
+		state.characterType === 'Magus' &&
+		(pg.years > 0 ||
+			postGauntletSpells.length > 0 ||
+			pg.legacyConvertedSpellLevels > 0);
 	const [subTab, setSubTab] = useState<PostSubTab>(
 		pg.agingEnabled ? 'aging' : 'abilities',
 	);
@@ -195,16 +206,129 @@ export function PostGauntletStage({
 		onUpdate({ ...state, abilities: nextAbilities });
 	};
 
+	const updateSpell = (index: number, patch: Partial<SpellEntry>) => {
+		onUpdate({
+			...state,
+			spells: state.spells.map((entry, idx) =>
+				idx === index ? { ...entry, ...patch } : entry,
+			),
+		});
+	};
+
+	const setPostSpellMasteryXp = (spellRef: string, nextXp: number) => {
+		const nextMap = { ...creation.allocations.postGauntletMastery };
+		if (nextXp <= 0) {
+			delete nextMap[spellRef];
+		} else {
+			nextMap[spellRef] = Math.trunc(nextXp);
+		}
+		onUpdate({
+			...state,
+			creation: {
+				...creation,
+				allocations: {
+					...creation.allocations,
+					postGauntletMastery: nextMap,
+				},
+			},
+		});
+	};
+
+	const openAddPostSpell = () => {
+		new SpellPickerModal(
+			app,
+			referenceIndex,
+			(selection) => {
+				if (
+					isSpellSelectionDuplicate(derived.spells, selection, referenceIndex)
+				) {
+					return;
+				}
+				onUpdate({
+					...state,
+					spells: [
+						...state.spells,
+						{
+							ref: selection.option.ref,
+							...(selection.level !== undefined
+								? { level: selection.level }
+								: {}),
+							...(selection.magicalFocus ? { magicalFocus: true } : {}),
+							...(selection.potentMagic
+								? { potentMagic: selection.potentMagic }
+								: {}),
+							creationStage: 'post-gauntlet',
+							masteryXp: 0,
+							masteryAbilities: [],
+						},
+					],
+				});
+			},
+			{},
+			{
+				derived,
+				auraRating: 0,
+				auraType: 'Magic',
+				auraModifier: 0,
+				sourcePath,
+				settings,
+			},
+		).open();
+	};
+
+	const removePostSpell = (index: number) => {
+		const removed = state.spells[index];
+		const remainingSpells = state.spells.filter((_, idx) => idx !== index);
+		const nextMastery = { ...creation.allocations.postGauntletMastery };
+		if (removed && !remainingSpells.some((sp) => sp.ref === removed.ref)) {
+			delete nextMastery[removed.ref];
+		}
+		onUpdate({
+			...state,
+			spells: remainingSpells,
+			creation: {
+				...creation,
+				allocations: {
+					...creation.allocations,
+					postGauntletMastery: nextMastery,
+				},
+			},
+		});
+	};
+
 	const metrics: BudgetMetricPill[] = [];
 	if (hasPostXp) {
-		metrics.push({
-			label: 'Post-Gauntlet XP',
-			value:
-				pg.xpRemaining >= 0
-					? `${pg.xpRemaining} / ${pg.xpBudget}`
-					: `${Math.abs(pg.xpRemaining)} over`,
-			tone: pg.xpRemaining < 0 ? 'warn' : pg.xpRemaining === 0 ? 'ok' : 'accent',
-		});
+		metrics.push(
+			{
+				label: 'Post-Gauntlet XP',
+				value:
+					pg.xpRemaining >= 0
+						? `${pg.xpRemaining} / ${pg.xpBudget}`
+						: `${Math.abs(pg.xpRemaining)} over`,
+				tone:
+					pg.xpRemaining < 0 ? 'warn' : pg.xpRemaining === 0 ? 'ok' : 'accent',
+			},
+			{
+				label: 'Abilities XP',
+				value: `${pg.abilitiesXpSpent} XP`,
+			},
+			{
+				label: 'Arts XP',
+				value: `${pg.artsXpSpent} XP`,
+			},
+			{
+				label: 'Spell levels XP',
+				value: `${pg.spellLevelsXpSpent} XP`,
+			},
+			...(pg.masteryXpSpent > 0
+				? [
+						{
+							label: 'Mastery XP',
+							value: `${pg.masteryXpSpent} XP`,
+						},
+					]
+				: []),
+		);
 	}
 	if (pg.agingEnabled) {
 		const pending =
@@ -245,61 +369,38 @@ export function PostGauntletStage({
 				issues={summary.issuesByStage['post-gauntlet']}
 			/>
 
-			{hasPostXp && pg.agingEnabled && (
+			{hasPostXp && (
 				<div class="arm-pool-tabs">
-					<button
-						type="button"
-						class={`arm-choice-chip ${effectiveSubTab === 'aging' ? 'is-active' : ''}`}
-						onClick={() => setSubTab('aging')}
-					>
-						Pre-game aging ({pg.aging.requiredYears.length} yrs)
-					</button>
+					{pg.agingEnabled && (
+						<button
+							type="button"
+							class={`arm-choice-chip ${effectiveSubTab === 'aging' ? 'is-active' : ''}`}
+							onClick={() => setSubTab('aging')}
+						>
+							Pre-game aging ({pg.aging.requiredYears.length} yrs)
+						</button>
+					)}
 					<button
 						type="button"
 						class={`arm-choice-chip ${effectiveSubTab === 'abilities' ? 'is-active' : ''}`}
 						onClick={() => setSubTab('abilities')}
 					>
-						Post-gauntlet abilities
+						Post-gauntlet abilities ({pg.abilitiesXpSpent} XP)
 					</button>
 					<button
 						type="button"
 						class={`arm-choice-chip ${effectiveSubTab === 'arts' ? 'is-active' : ''}`}
 						onClick={() => setSubTab('arts')}
 					>
-						Post-gauntlet arts
+						Post-gauntlet arts ({pg.artsXpSpent} XP)
 					</button>
 					<button
 						type="button"
 						class={`arm-choice-chip ${effectiveSubTab === 'spells' ? 'is-active' : ''}`}
 						onClick={() => setSubTab('spells')}
 					>
-						Spell levels ({creation.allocations.postGauntletSpellLevels} XP)
-					</button>
-				</div>
-			)}
-
-			{hasPostXp && !pg.agingEnabled && (
-				<div class="arm-pool-tabs">
-					<button
-						type="button"
-						class={`arm-choice-chip ${effectiveSubTab === 'abilities' ? 'is-active' : ''}`}
-						onClick={() => setSubTab('abilities')}
-					>
-						Post-gauntlet abilities
-					</button>
-					<button
-						type="button"
-						class={`arm-choice-chip ${effectiveSubTab === 'arts' ? 'is-active' : ''}`}
-						onClick={() => setSubTab('arts')}
-					>
-						Post-gauntlet arts
-					</button>
-					<button
-						type="button"
-						class={`arm-choice-chip ${effectiveSubTab === 'spells' ? 'is-active' : ''}`}
-						onClick={() => setSubTab('spells')}
-					>
-						Spell levels ({creation.allocations.postGauntletSpellLevels} XP)
+						Post-gauntlet spells ({pg.spellLevelsXpSpent} XP
+						{pg.masteryXpSpent > 0 ? ` · ${pg.masteryXpSpent} Mastery` : ''})
 					</button>
 				</div>
 			)}
@@ -681,60 +782,212 @@ export function PostGauntletStage({
 
 			{effectiveSubTab === 'spells' && hasPostXp && (
 				<section class="arm-card">
-					<h3 class="arm-section-title">Convert post-gauntlet XP to spell levels</h3>
-					<p class="arm-tiny arm-muted arm-creation-sub">
-						Post-Gauntlet Magi may convert Post-Gauntlet XP into starting spell
-						levels at 1 XP = 1 spell level. Converted levels are added directly
-						to your Starting Grimoire budget in Stage 6 (currently{' '}
-						{summary.apprenticeship.spellLevelsSpent} /{' '}
-						{summary.apprenticeship.spellLevelsTotalBudget} levels used).
-					</p>
-					<div class="arm-xp-stepper">
-						<span class="arm-label">Converted XP → Spell levels</span>
-						<input
-							type="number"
-							min={0}
-							class="arm-num-input"
-							aria-label="Post-gauntlet XP converted to spell levels"
-							value={creation.allocations.postGauntletSpellLevels}
-							onInput={(e) =>
-								onUpdate({
-									...state,
-									creation: {
-										...creation,
-										allocations: {
-											...creation.allocations,
-											postGauntletSpellLevels: Math.max(
-												0,
-												Math.trunc(
-													Number((e.target as HTMLInputElement).value) || 0,
-												),
-											),
-										},
-									},
-								})
-							}
-						/>
+					<div class="arm-section-header">
+						<div>
+							<h3 class="arm-section-title">
+								Post-gauntlet spells ({pg.spellLevelsFromSpells} levels /{' '}
+								{pg.spellLevelsXpSpent} XP)
+							</h3>
+							<p class="arm-tiny arm-muted arm-creation-sub">
+								Spells learned after Gauntlet cost 1 Post-Gauntlet XP per spell
+								level and are tracked separately from your Apprenticeship
+								grimoire.
+								{summary.virtueEffects.flawlessMagic
+									? ' Flawless Magic: every starting spell begins at Mastery 1!'
+									: ''}
+							</p>
+						</div>
 						<button
 							type="button"
-							class="arm-icon-btn"
-							onClick={() =>
-								onUpdate({
-									...state,
-									creation: {
-										...creation,
-										allocations: {
-											...creation.allocations,
-											postGauntletSpellLevels:
-												creation.allocations.postGauntletSpellLevels + 15,
-										},
-									},
-								})
-							}
+							class="arm-small-btn"
+							onClick={openAddPostSpell}
 						>
-							+15
+							+ Add / design spell
 						</button>
 					</div>
+
+					{pg.legacyConvertedSpellLevels > 0 && (
+						<div class="arm-formulaic-status-bar">
+							<span class="arm-tiny arm-muted">
+								This character has {pg.legacyConvertedSpellLevels} legacy
+								unallocated Post-Gauntlet spell-level XP from an earlier version.
+							</span>
+							<button
+								type="button"
+								class="arm-small-btn"
+								onClick={() =>
+									onUpdate({
+										...state,
+										creation: {
+											...creation,
+											allocations: {
+												...creation.allocations,
+												postGauntletSpellLevels: 0,
+											},
+										},
+									})
+								}
+							>
+								Clear legacy ({pg.legacyConvertedSpellLevels} XP)
+							</button>
+						</div>
+					)}
+
+					{postGauntletSpells.length === 0 ? (
+						<p class="arm-empty-hint">
+							No post-Gauntlet spells selected yet. Select{' '}
+							<strong>+ Add / design spell</strong> to add spells directly from
+							your Post-Gauntlet XP budget (1 XP per spell level).
+						</p>
+					) : (
+						<div class="arm-table-wrap">
+							<table class="arm-table">
+								<thead>
+									<tr>
+										<th>Spell</th>
+										<th>Arts</th>
+										<th class="arm-num-col">Level (XP)</th>
+										<th class="arm-num-col">Mastery XP</th>
+										<th class="arm-num-col">Mastery</th>
+										<th class="arm-action-col" />
+									</tr>
+								</thead>
+								<tbody>
+									{postGauntletSpells.map((sp) => {
+										const masteryStageXp =
+											creation.allocations.postGauntletMastery[sp.ref] ?? 0;
+										const { castingTraits } = derived;
+										const hasMinorPotent = castingTraits.potentMagic.some(
+											(p) => p.cost === 'Minor',
+										);
+										const hasMajorPotent = castingTraits.potentMagic.some(
+											(p) => p.cost === 'Major',
+										);
+										const showFocusToggle =
+											castingTraits.hasMagicalFocus || sp.magicalFocus;
+										const showPotentToggle =
+											castingTraits.potentMagic.length > 0 ||
+											Boolean(sp.potentMagic);
+										const singlePotentTier =
+											hasMajorPotent && !hasMinorPotent ? 'major' : 'minor';
+										const singlePotentBonus =
+											singlePotentTier === 'major' ? 6 : 3;
+										const cyclePotentMagic = () => {
+											if (hasMinorPotent && hasMajorPotent) {
+												const next = !sp.potentMagic
+													? 'minor'
+													: sp.potentMagic === 'minor'
+														? 'major'
+														: undefined;
+												updateSpell(sp.index, { potentMagic: next });
+											} else {
+												updateSpell(sp.index, {
+													potentMagic: sp.potentMagic
+														? undefined
+														: singlePotentTier,
+												});
+											}
+										};
+										return (
+											<tr key={`post-sp-${sp.index}`}>
+												<td>
+													<div class="arm-spell-picker-item-title-wrap">
+														<VaultLink
+															linkRef={sp.ref}
+															sourcePath={sourcePath}
+															displayLabel={sp.displayName}
+														/>
+														{sp.ritual && (
+															<span class="arm-pill arm-pill-subtle">Ritual</span>
+														)}
+														{showFocusToggle && (
+															<button
+																type="button"
+																class={`arm-mini-toggle ${sp.magicalFocus ? 'is-active' : ''}`}
+																title={
+																	sp.magicalFocus
+																		? `Covered by Magical Focus (+${sp.magicalFocusBonus})`
+																		: 'Mark spell as covered by Magical Focus'
+																}
+																onClick={() =>
+																	updateSpell(sp.index, {
+																		magicalFocus: sp.magicalFocus
+																			? undefined
+																			: true,
+																	})
+																}
+															>
+																Focus
+																{sp.magicalFocus && sp.magicalFocusBonus > 0
+																	? ` +${sp.magicalFocusBonus}`
+																	: ''}
+															</button>
+														)}
+														{showPotentToggle && (
+															<button
+																type="button"
+																class={`arm-mini-toggle ${sp.potentMagic ? 'is-active' : ''}`}
+																title={
+																	sp.potentMagic
+																		? `Covered by Potent Magic (+${sp.potentMagicBonus})`
+																		: `Mark spell as covered by Potent Magic (+${singlePotentBonus})`
+																}
+																onClick={cyclePotentMagic}
+															>
+																Potent
+																{sp.potentMagic && sp.potentMagicBonus > 0
+																	? ` +${sp.potentMagicBonus}`
+																	: ''}
+															</button>
+														)}
+													</div>
+												</td>
+												<td class="arm-muted">{sp.arts || '—'}</td>
+												<td class="arm-num-col arm-tabular">
+													{sp.level ?? '—'}
+												</td>
+												<td class="arm-num-col">
+													<input
+														type="number"
+														min={0}
+														class="arm-num-input"
+														aria-label={`${sp.displayName} post-gauntlet mastery XP`}
+														value={masteryStageXp}
+														onInput={(e) =>
+															setPostSpellMasteryXp(
+																sp.ref,
+																Math.max(
+																	0,
+																	Math.trunc(
+																		Number(
+																			(e.target as HTMLInputElement).value,
+																		) || 0,
+																	),
+																),
+															)
+														}
+													/>
+												</td>
+												<td class="arm-num-col arm-tabular">
+													{sp.masteryScore}
+												</td>
+												<td class="arm-action-col">
+													<button
+														type="button"
+														class="arm-icon-btn arm-remove-btn"
+														aria-label={`Remove ${sp.displayName}`}
+														onClick={() => removePostSpell(sp.index)}
+													>
+														×
+													</button>
+												</td>
+											</tr>
+										);
+									})}
+								</tbody>
+							</table>
+						</div>
+					)}
 				</section>
 			)}
 		</div>
