@@ -86,8 +86,10 @@ export function CharacterSheet({
 			<CharacterCreationWizard
 				state={state}
 				derived={derived}
+				body={body}
 				sourcePath={sourcePath}
 				onChange={onChange}
+				onBodyChange={onBodyChange}
 				onPreviewSheet={() => setCreationOpen(false)}
 				onFinished={() => {
 					setCreationOpen(false);

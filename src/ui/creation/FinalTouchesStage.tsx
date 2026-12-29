@@ -10,6 +10,7 @@ import type {
 	CharacterIdentity,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
+import { MarkdownPreview } from '../components/MarkdownPreview';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
@@ -19,27 +20,35 @@ export interface FinalTouchesStageProps {
 	state: CharacterData;
 	derived: DerivedCharacterSummary;
 	summary: CreationSummary;
+	body: string;
 	sourcePath: string;
 	onUpdate: (nextState: CharacterData) => void;
+	onBodyChange: (nextBody: string) => void;
 	onJumpToStage: (stage: CreationStageId) => void;
 	onFinish: (removeCreationData: boolean) => void;
 }
 
 /**
  * Stage 8: Final Touches (Identity, Confidence/Size, Personality Traits, Reputations,
- * Starting Equipment) and Full Creation Audit before transitioning to Play mode.
+ * Starting Equipment, Concept Notes) and Full Creation Audit before transitioning to Play mode.
  */
 export function FinalTouchesStage({
 	state,
 	derived,
 	summary,
+	body,
 	sourcePath,
 	onUpdate,
+	onBodyChange,
 	onJumpToStage,
 	onFinish,
 }: FinalTouchesStageProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
 	const [removeBreakdown, setRemoveBreakdown] = useState(false);
+	const [isEditingConcept, setIsEditingConcept] = useState(
+		body.trim().length === 0,
+	);
+
 	const creation = state.creation;
 	if (!creation) {
 		return <div />;
@@ -623,6 +632,65 @@ export function FinalTouchesStage({
 					</section>
 				</div>
 			</div>
+
+			<section class="arm-card">
+				<div class="arm-section-header">
+					<h3 class="arm-section-title">Character concept notes</h3>
+					<div
+						class="arm-notes-controls"
+						role="group"
+						aria-label="Concept notes view mode"
+					>
+						<button
+							type="button"
+							class={`arm-small-btn ${isEditingConcept ? 'is-active' : ''}`}
+							aria-pressed={isEditingConcept}
+							onClick={() => setIsEditingConcept(true)}
+						>
+							Edit
+						</button>
+						<button
+							type="button"
+							class={`arm-small-btn ${!isEditingConcept ? 'is-active' : ''}`}
+							aria-pressed={!isEditingConcept}
+							onClick={() => setIsEditingConcept(false)}
+						>
+							Preview
+						</button>
+					</div>
+				</div>
+
+				{isEditingConcept ? (
+					<div class="arm-creation-form">
+						<textarea
+							rows={5}
+							class="arm-textarea"
+							aria-label="Character concept notes"
+							placeholder="Describe your character concept, background, goals, and story hooks..."
+							value={body}
+							spellcheck={true}
+							onInput={(e) =>
+								onBodyChange((e.target as HTMLTextAreaElement).value)
+							}
+						/>
+						<span class="arm-tiny arm-muted">
+							Stored directly in the note body below the <code>arm-data</code>{' '}
+							block (supports Markdown and <code>[[wikilinks]]</code>).
+						</span>
+					</div>
+				) : body.trim().length > 0 ? (
+					<MarkdownPreview
+						markdown={body}
+						sourcePath={sourcePath}
+						className="arm-notes-preview"
+					/>
+				) : (
+					<p class="arm-empty-hint">
+						No concept notes entered yet. Select <strong>Edit</strong> or return
+						to Stage 1 to add concept notes.
+					</p>
+				)}
+			</section>
 
 			<section class="arm-card">
 				<h3 class="arm-section-title">Creation audit &amp; complete</h3>

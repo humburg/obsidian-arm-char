@@ -18,7 +18,9 @@ import { CreationBudgetBanner } from './CreationBudgetBanner';
 export interface ConceptStageProps {
 	state: CharacterData;
 	summary: CreationSummary;
+	body: string;
 	onUpdate: (nextState: CharacterData) => void;
+	onBodyChange: (nextBody: string) => void;
 }
 
 const CUSTOM_HOUSE = '__custom__';
@@ -30,7 +32,9 @@ const CUSTOM_HOUSE = '__custom__';
 export function ConceptStage({
 	state,
 	summary,
+	body,
 	onUpdate,
+	onBodyChange,
 }: ConceptStageProps): JSX.Element {
 	const { referenceIndex } = usePluginContext();
 	const [showOverrides, setShowOverrides] = useState(
@@ -429,6 +433,25 @@ export function ConceptStage({
 								)}
 							</>
 						)}
+
+						<label class="arm-field">
+							<span class="arm-label">Character concept notes</span>
+							<textarea
+								rows={5}
+								class="arm-textarea"
+								aria-label="Character concept notes"
+								placeholder="Describe your character concept, background, goals, and story hooks..."
+								value={body}
+								spellcheck={true}
+								onInput={(e) =>
+									onBodyChange((e.target as HTMLTextAreaElement).value)
+								}
+							/>
+							<span class="arm-tiny arm-muted">
+								Saved directly to the note body below the <code>arm-data</code>{' '}
+								block (supports Markdown and <code>[[wikilinks]]</code>).
+							</span>
+						</label>
 					</div>
 				</section>
 

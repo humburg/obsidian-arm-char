@@ -23,8 +23,10 @@ import { VirtuesFlawsStage } from './VirtuesFlawsStage';
 export interface CharacterCreationWizardProps {
 	state: CharacterData;
 	derived: DerivedCharacterSummary;
+	body: string;
 	sourcePath: string;
 	onChange: (nextState: CharacterData) => void;
+	onBodyChange: (nextBody: string) => void;
 	onPreviewSheet: () => void;
 	onFinished: () => void;
 }
@@ -37,8 +39,10 @@ export interface CharacterCreationWizardProps {
 export function CharacterCreationWizard({
 	state,
 	derived,
+	body,
 	sourcePath,
 	onChange,
+	onBodyChange,
 	onPreviewSheet,
 	onFinished,
 }: CharacterCreationWizardProps): JSX.Element {
@@ -102,7 +106,9 @@ export function CharacterCreationWizard({
 					<ConceptStage
 						state={state}
 						summary={summary}
+						body={body}
 						onUpdate={handleUpdate}
+						onBodyChange={onBodyChange}
 					/>
 				)}
 				{currentStage === 'virtues-flaws' && (
@@ -163,8 +169,10 @@ export function CharacterCreationWizard({
 						state={state}
 						derived={derived}
 						summary={summary}
+						body={body}
 						sourcePath={sourcePath}
 						onUpdate={handleUpdate}
+						onBodyChange={onBodyChange}
 						onJumpToStage={setStage}
 						onFinish={handleFinish}
 					/>
