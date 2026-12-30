@@ -207,7 +207,7 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.arts.Ignem.effectiveScore).toBe(13);
 	});
 
-	it('computes Soak, Armor Load, Weapon combat stats, Hermetic totals, and Spell Casting Totals', () => {
+	it('computes Soak, Combat Load, Weapon combat stats, Hermetic totals, and Spell Casting Totals', () => {
 		const refs = createMockRefs({
 			abilities: [
 				{
@@ -400,11 +400,15 @@ describe('Ars Magica derived character rules', () => {
 		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
 
 		// Load = 4 + 1 = 5 -> Burden 3 -> Encumbrance = 3 - Str(1) = 2
+		// Combat Load = 5 - (4 + 1) = 0 -> Combat Burden 0 -> Combat Encumbrance 0
 		expect(derived.combat.armorProtection).toBe(6);
 		expect(derived.combat.soak).toBe(8); // Sta 2 + Prot 6
 		expect(derived.combat.totalLoad).toBe(5);
 		expect(derived.combat.burden).toBe(3);
 		expect(derived.combat.encumbrance).toBe(2);
+		expect(derived.combat.combatLoad).toBe(0);
+		expect(derived.combat.combatBurden).toBe(0);
+		expect(derived.combat.combatEncumbrance).toBe(0);
 
 		// Long Sword: Init = Qik(1) + 2 - Enc(2) = 1; Atk = Dex(1) + 3 + 4 = 8; Dfn = Qik(1) + 3 + 1 = 5; Dam = Str(1) + 6 = 7
 		expect(derived.weapons[0]?.init).toBe(1);
@@ -1662,5 +1666,147 @@ describe('Ars Magica derived character rules', () => {
 		expect(overridden.weapons[1]?.abilityScore).toBe(6);
 		expect(overridden.weapons[1]?.atk).toBe(10);
 		expect(overridden.weapons[1]?.dfn).toBe(8);
+	});
+
+	it('applies Combat Encumbrance (from Combat Load) to Atk and Dfn while keeping Total Encumbrance for Init and Spell Casting', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: [],
+					untrained: false,
+				},
+			],
+			armor: [
+				{
+					path: 'equipment/armor/Chain-Mail.md',
+					basename: 'Chain-Mail',
+					name: 'Chain Mail',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					partialProt: 6,
+					partialLoad: 4,
+					fullProt: 9,
+					fullLoad: 6,
+					cost: 'Expensive',
+				},
+			],
+			weapons: [
+				{
+					path: 'equipment/melee-weapons/Long-Sword.md',
+					basename: 'Long-Sword',
+					name: 'Long Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 1,
+					dam: 6,
+					range: null,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					footnote: null,
+				},
+			],
+			spells: [
+				{
+					path: 'spells/Pilum-of-Fire.md',
+					basename: 'Pilum-of-Fire',
+					name: 'Pilum of Fire',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Creo',
+					form: 'Ignem',
+					arts: 'CrIg',
+					level: 20,
+					isGeneral: false,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: 10,
+					rangeMagnitude: 2,
+					durationMagnitude: 0,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 2,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Marius' });
+		ch.characteristics.str.score = 1;
+		ch.characteristics.sta.score = 2;
+		ch.characteristics.dex.score = 1;
+		ch.characteristics.qik.score = 1;
+		ch.abilities = [{ ref: '[[Single-Weapon]]', xp: 30 }]; // Score 3
+		ch.arts.Creo = { xp: 55 }; // 10
+		ch.arts.Ignem = { xp: 55 }; // 10
+		ch.spells = [
+			{ ref: '[[Pilum-of-Fire]]', masteryXp: 0, masteryAbilities: [] },
+		];
+		ch.equipment.armor = [
+			{ ref: '[[Chain-Mail]]', coverage: 'partial', equipped: true }, // Load 4
+			{ ref: '[[Chain-Mail]]', coverage: 'full', equipped: false }, // Unequipped: ignored
+		];
+		ch.equipment.weapons = [
+			{ ref: '[[Long-Sword]]', equipped: true }, // Load 1
+			{ ref: '[[Long-Sword]]', equipped: false }, // Unequipped: ignored
+		];
+		ch.equipment.miscLoad = 4;
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Total Load = 4 + 1 + 4 = 9 -> Burden 4 -> Total Encumbrance = 4 - Str(1) = 3
+		// Combat Load = 9 - (4 + 1) = 4 -> Combat Burden 3 -> Combat Encumbrance = 3 - Str(1) = 2
+		expect(derived.combat.armorLoad).toBe(4);
+		expect(derived.combat.weaponLoad).toBe(1);
+		expect(derived.combat.miscLoad).toBe(4);
+		expect(derived.combat.totalLoad).toBe(9);
+		expect(derived.combat.burden).toBe(4);
+		expect(derived.combat.encumbrance).toBe(3);
+		expect(derived.combat.combatLoad).toBe(4);
+		expect(derived.combat.combatBurden).toBe(3);
+		expect(derived.combat.combatEncumbrance).toBe(2);
+
+		// Long Sword:
+		// Init uses Total Encumbrance (3): Qik(1) + 2 - 3 = 0
+		// Atk uses Combat Encumbrance (2): Dex(1) + 3 + 4 - 2 = 6
+		// Dfn uses Combat Encumbrance (2): Qik(1) + 3 + 1 - 2 = 3
+		// Dam unaffected: Str(1) + 6 = 7
+		expect(derived.weapons[0]?.init).toBe(0);
+		expect(derived.weapons[0]?.atk).toBe(6);
+		expect(derived.weapons[0]?.dfn).toBe(3);
+		expect(derived.weapons[0]?.dam).toBe(7);
+
+		// Spell casting still uses Total Encumbrance (3): Cr(10) + Ig(10) + Sta(2) - Enc(3) = 19
+		expect(derived.spells[0]?.baseCastingTotal).toBe(19);
+
+		// Negative Strength edge case (DE p. 403): Str <= 0 -> Combat Encumbrance = Combat Burden
+		ch.characteristics.str.score = -2;
+		const weakDerived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(weakDerived.combat.burden).toBe(4);
+		expect(weakDerived.combat.encumbrance).toBe(4);
+		expect(weakDerived.combat.combatBurden).toBe(3);
+		expect(weakDerived.combat.combatEncumbrance).toBe(3);
+		expect(weakDerived.weapons[0]?.init).toBe(-1); // Qik(1) + 2 - 4
+		expect(weakDerived.weapons[0]?.atk).toBe(5); // Dex(1) + 3 + 4 - 3
+		expect(weakDerived.weapons[0]?.dfn).toBe(2); // Qik(1) + 3 + 1 - 3
 	});
 });

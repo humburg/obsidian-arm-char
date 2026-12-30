@@ -318,6 +318,9 @@ export interface DerivedCombatSummary {
 	totalLoad: number;
 	burden: number;
 	encumbrance: number;
+	combatLoad: number;
+	combatBurden: number;
+	combatEncumbrance: number;
 }
 
 export interface DerivedHermeticTotals {

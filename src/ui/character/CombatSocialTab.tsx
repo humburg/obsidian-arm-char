@@ -376,13 +376,20 @@ export function CombatSocialTab({
 							Armor {derived.combat.armorProtection}
 						</span>
 					</div>
-					<div class="arm-stat-tile">
-						<span class="arm-vital-label">Armor load</span>
+					<div
+						class="arm-stat-tile"
+						title="Total Load minus equipped armor and weapons; used for Combat Burden and Encumbrance on Attack and Defense rolls"
+					>
+						<span class="arm-vital-label">Combat load</span>
 						<span class="arm-stat-tile-value">
-							{derived.combat.armorLoad}
+							{derived.combat.combatLoad}
 						</span>
+						<span class="arm-tiny arm-muted">Total − armor &amp; weapons</span>
 					</div>
-					<div class="arm-stat-tile">
+					<div
+						class="arm-stat-tile"
+						title="Combined load of equipped armor, weapons, and miscellaneous gear; used for Initiative, Spell Casting, and general rolls"
+					>
 						<span class="arm-vital-label">Total load</span>
 						<span class="arm-stat-tile-value">
 							{derived.combat.totalLoad}
@@ -392,15 +399,30 @@ export function CombatSocialTab({
 							+ Misc {derived.combat.miscLoad}
 						</span>
 					</div>
-					<div class="arm-stat-tile">
+					<div
+						class="arm-stat-tile"
+						title={`Total Burden ${derived.combat.burden} (from Total Load) · Combat Burden ${derived.combat.combatBurden} (from Combat Load)`}
+					>
 						<span class="arm-vital-label">Burden</span>
 						<span class="arm-stat-tile-value">{derived.combat.burden}</span>
+						<span class="arm-tiny arm-muted">
+							Combat {derived.combat.combatBurden}
+						</span>
 					</div>
-					<div class="arm-stat-tile">
+					<div
+						class="arm-stat-tile"
+						title="Total Encumbrance applies to Initiative, Spell Casting, and general rolls; Combat Encumbrance applies to Attack and Defense rolls"
+					>
 						<span class="arm-vital-label">Encumbrance</span>
 						<span class="arm-stat-tile-value">
 							{derived.combat.encumbrance > 0
 								? `-${derived.combat.encumbrance}`
+								: '0'}
+						</span>
+						<span class="arm-tiny arm-muted">
+							Combat{' '}
+							{derived.combat.combatEncumbrance > 0
+								? `-${derived.combat.combatEncumbrance}`
 								: '0'}
 						</span>
 					</div>
@@ -487,16 +509,22 @@ export function CombatSocialTab({
 											: undefined;
 									const dexScore = derived.characteristics.dex.effectiveScore;
 									const qikScore = derived.characteristics.qik.effectiveScore;
+									const totalEnc = derived.combat.encumbrance;
+									const combatEnc = derived.combat.combatEncumbrance;
 									const abilityPart = w.abilityName
 										? `${w.abilityName} ${w.baseAbilityScore}${w.specialtyBonus > 0 ? ' + Speciality 1' : ''}`
 										: `Ability ${w.abilityScore}`;
+									const initTooltip =
+										w.init !== null
+											? `Qik ${formatSigned(qikScore)} + Weapon ${formatSigned(w.init - qikScore + totalEnc)}${totalEnc > 0 ? ` − Enc ${totalEnc}` : ''}`
+											: undefined;
 									const atkTooltip =
 										w.atk !== null
-											? `Dex ${formatSigned(dexScore)} + ${abilityPart} + Weapon ${formatSigned(w.atk - dexScore - w.abilityScore)}`
+											? `Dex ${formatSigned(dexScore)} + ${abilityPart} + Weapon ${formatSigned(w.atk - dexScore - w.abilityScore + combatEnc)}${combatEnc > 0 ? ` − Combat Enc ${combatEnc}` : ''}`
 											: undefined;
 									const dfnTooltip =
 										w.dfn !== null
-											? `Qik ${formatSigned(qikScore)} + ${abilityPart} + Weapon ${formatSigned(w.dfn - qikScore - w.abilityScore)}`
+											? `Qik ${formatSigned(qikScore)} + ${abilityPart} + Weapon ${formatSigned(w.dfn - qikScore - w.abilityScore + combatEnc)}${combatEnc > 0 ? ` − Combat Enc ${combatEnc}` : ''}`
 											: undefined;
 
 									return (
@@ -564,7 +592,7 @@ export function CombatSocialTab({
 													)}
 												</div>
 											</td>
-											<td class="arm-num-col">
+											<td class="arm-num-col" title={initTooltip}>
 												<span class="arm-score-cell">
 													{w.init !== null ? formatSigned(w.init) : '—'}
 												</span>

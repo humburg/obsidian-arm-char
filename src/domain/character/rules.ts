@@ -1005,6 +1005,8 @@ export function computeCharacterDerived(
 	const miscLoad = Math.max(0, state.equipment.miscLoad);
 	const totalLoad = armorLoad + weaponLoad + miscLoad;
 	const burden = computeBurden(totalLoad);
+	const combatLoad = Math.max(0, totalLoad - armorLoad - weaponLoad);
+	const combatBurden = computeBurden(combatLoad);
 	const str = characteristics.str.effectiveScore;
 	const sta = characteristics.sta.effectiveScore;
 	const dex = characteristics.dex.effectiveScore;
@@ -1012,6 +1014,7 @@ export function computeCharacterDerived(
 	const per = characteristics.per.effectiveScore;
 	const int = characteristics.int.effectiveScore;
 	const encumbrance = computeEncumbrance(burden, str);
+	const combatEncumbrance = computeEncumbrance(combatBurden, str);
 
 	const combat: DerivedCombatSummary = {
 		soak: sta + armorProtection,
@@ -1022,6 +1025,9 @@ export function computeCharacterDerived(
 		totalLoad,
 		burden,
 		encumbrance,
+		combatLoad,
+		combatBurden,
+		combatEncumbrance,
 	};
 
 	// Weapons
@@ -1066,11 +1072,11 @@ export function computeCharacterDerived(
 						: null,
 				atk:
 					refNote && refNote.atk !== null
-						? dex + abilityScore + refNote.atk
+						? dex + abilityScore + refNote.atk - combatEncumbrance
 						: null,
 				dfn:
 					refNote && refNote.dfn !== null
-						? qik + abilityScore + refNote.dfn
+						? qik + abilityScore + refNote.dfn - combatEncumbrance
 						: null,
 				dam: refNote && refNote.dam !== null ? str + refNote.dam : null,
 				load: refNote?.load ?? null,
