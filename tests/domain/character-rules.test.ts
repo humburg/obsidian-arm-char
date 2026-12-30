@@ -1450,4 +1450,217 @@ describe('Ars Magica derived character rules', () => {
 			'Grogs may not take this Flaw',
 		]);
 	});
+
+	it('applies +1 weapon ability speciality bonus to Atk and Dfn via auto-match and explicit overrides', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					targetType: 'ability',
+				},
+			],
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['longsword', 'heater shield'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Brawl.md',
+					basename: 'Brawl',
+					name: 'Brawl',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: ['dagger', 'dodging'],
+					untrained: true,
+				},
+				{
+					path: 'abilities/Bows.md',
+					basename: 'Bows',
+					name: 'Bows',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['long bow'],
+					untrained: false,
+				},
+			],
+			weapons: [
+				{
+					path: 'equipment/melee-weapons/Long-Sword.md',
+					basename: 'Long-Sword',
+					name: 'Long Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 1,
+					dam: 6,
+					range: null,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/melee-weapons/Short-Sword.md',
+					basename: 'Short-Sword',
+					name: 'Short Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 1,
+					atk: 3,
+					dfn: 1,
+					dam: 5,
+					range: null,
+					strength: -1,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/melee-weapons/Dagger.md',
+					basename: 'Dagger',
+					name: 'Dagger',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Brawl',
+					init: 0,
+					atk: 2,
+					dfn: 0,
+					dam: 3,
+					range: null,
+					strength: -3,
+					load: 0,
+					cost: 'Inexpensive',
+					twoHanded: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/missile-weapons/Long-Bow.md',
+					basename: 'Long-Bow',
+					name: 'Long Bow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Bows',
+					init: -2,
+					atk: 4,
+					dfn: null,
+					dam: 8,
+					range: 30,
+					strength: 2,
+					load: 2,
+					cost: 'Expensive',
+					twoHanded: true,
+					footnote: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({
+			name: 'Roland',
+			characterType: 'Companion',
+		});
+		ch.characteristics.str.score = 2;
+		ch.characteristics.dex.score = 1;
+		ch.characteristics.qik.score = 1;
+		ch.virtues = [
+			{ ref: '[[Puissant-Ability]]', target: '[[Single-Weapon]]' },
+		];
+		ch.abilities = [
+			{ ref: '[[Single-Weapon]]', xp: 30, specialty: 'longsword' }, // 3 + 2 Puissant = 5
+			{ ref: '[[Brawl]]', xp: 15, specialty: 'daggers' }, // 2
+			// No Bows ability (score 0)
+		];
+		ch.equipment.weapons = [
+			{ ref: '[[Long-Sword]]', equipped: true }, // auto-match true -> effective 6
+			{ ref: '[[Short-Sword]]', equipped: false }, // auto-match false -> effective 5
+			{ ref: '[[Dagger]]', equipped: false }, // Brawl auto-match true -> effective 3
+			{ ref: '[[Long-Bow]]', equipped: false, applySpecialty: true }, // score 0 -> no bonus
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Long Sword: Init = Qik(1) + 2 - Enc(0) = 3; Atk = Dex(1) + 6 + 4 = 11; Dfn = Qik(1) + 6 + 1 = 8; Dam = Str(2) + 6 = 8
+		expect(derived.weapons[0]?.baseAbilityScore).toBe(5);
+		expect(derived.weapons[0]?.abilityScore).toBe(6);
+		expect(derived.weapons[0]?.applySpecialty).toBe(true);
+		expect(derived.weapons[0]?.isSpecialtyAuto).toBe(true);
+		expect(derived.weapons[0]?.specialtyBonus).toBe(1);
+		expect(derived.weapons[0]?.abilitySpecialty).toBe('longsword');
+		expect(derived.weapons[0]?.init).toBe(3);
+		expect(derived.weapons[0]?.atk).toBe(11);
+		expect(derived.weapons[0]?.dfn).toBe(8);
+		expect(derived.weapons[0]?.dam).toBe(8);
+
+		// Short Sword: does not match "longsword" -> base 5
+		expect(derived.weapons[1]?.baseAbilityScore).toBe(5);
+		expect(derived.weapons[1]?.abilityScore).toBe(5);
+		expect(derived.weapons[1]?.applySpecialty).toBe(false);
+		expect(derived.weapons[1]?.specialtyBonus).toBe(0);
+		expect(derived.weapons[1]?.atk).toBe(9); // Dex(1) + 5 + 3
+		expect(derived.weapons[1]?.dfn).toBe(7); // Qik(1) + 5 + 1
+
+		// Dagger (Brawl): matches "daggers" -> base 2 + 1 = 3
+		expect(derived.weapons[2]?.baseAbilityScore).toBe(2);
+		expect(derived.weapons[2]?.abilityScore).toBe(3);
+		expect(derived.weapons[2]?.applySpecialty).toBe(true);
+		expect(derived.weapons[2]?.specialtyBonus).toBe(1);
+		expect(derived.weapons[2]?.atk).toBe(6); // Dex(1) + 3 + 2
+		expect(derived.weapons[2]?.dfn).toBe(4); // Qik(1) + 3 + 0
+
+		// Long Bow (Bows 0): untrained, so explicit applySpecialty: true still gives 0 bonus
+		expect(derived.weapons[3]?.baseAbilityScore).toBe(0);
+		expect(derived.weapons[3]?.abilityScore).toBe(0);
+		expect(derived.weapons[3]?.applySpecialty).toBe(false);
+		expect(derived.weapons[3]?.specialtyBonus).toBe(0);
+		expect(derived.weapons[3]?.atk).toBe(5); // Dex(1) + 0 + 4
+		expect(derived.weapons[3]?.dfn).toBeNull();
+
+		// Now flip overrides: explicitly disable Long Sword and enable Short Sword
+		ch.equipment.weapons[0]!.applySpecialty = false;
+		ch.equipment.weapons[1]!.applySpecialty = true;
+		const overridden = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		expect(overridden.weapons[0]?.applySpecialty).toBe(false);
+		expect(overridden.weapons[0]?.isSpecialtyAuto).toBe(false);
+		expect(overridden.weapons[0]?.abilityScore).toBe(5);
+		expect(overridden.weapons[0]?.atk).toBe(10);
+		expect(overridden.weapons[0]?.dfn).toBe(7);
+
+		expect(overridden.weapons[1]?.applySpecialty).toBe(true);
+		expect(overridden.weapons[1]?.isSpecialtyAuto).toBe(false);
+		expect(overridden.weapons[1]?.abilityScore).toBe(6);
+		expect(overridden.weapons[1]?.atk).toBe(10);
+		expect(overridden.weapons[1]?.dfn).toBe(8);
+	});
 });

@@ -336,6 +336,12 @@
 	white-space: nowrap;
 }
 
+.arm-table .arm-check-col {
+	width: 34px;
+	text-align: center;
+	white-space: nowrap;
+}
+
 .arm-action-col {
 	width: 28px;
 	text-align: right;

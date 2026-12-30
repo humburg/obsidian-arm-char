@@ -73,6 +73,12 @@ export interface ArmorItemEntry {
 export interface WeaponItemEntry {
 	ref: LinkRef;
 	equipped: boolean;
+	/**
+	 * Explicit override for whether the weapon's Ability speciality (+1) applies.
+	 * When `undefined`, the sheet guesses automatically by matching the weapon name
+	 * against the Ability's speciality.
+	 */
+	applySpecialty?: boolean;
 	notes?: string;
 }
 
@@ -283,7 +289,12 @@ export interface DerivedWeaponItem {
 	equipped: boolean;
 	weaponKind: WeaponKind | null;
 	abilityName: string;
+	baseAbilityScore: number;
 	abilityScore: number;
+	abilitySpecialty?: string;
+	applySpecialty: boolean;
+	isSpecialtyAuto: boolean;
+	specialtyBonus: number;
 	init: number | null;
 	atk: number | null;
 	dfn: number | null;

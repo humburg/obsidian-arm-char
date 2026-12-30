@@ -321,4 +321,41 @@ describe('Character defaults and serialization', () => {
 		expect(restored.spells[1]?.magicalFocus).toBe(true);
 		expect(restored.spells[1]?.potentMagic).toBe('major');
 	});
+
+	it('round-trips optional applySpecialty tri-state on WeaponItemEntry', () => {
+		const ch = createDefaultCharacter({
+			name: 'Roland',
+			characterType: 'Companion',
+		});
+		ch.equipment.weapons = [
+			{ ref: '[[Long-Sword]]', equipped: true },
+			{ ref: '[[Short-Sword]]', equipped: false, applySpecialty: true },
+			{ ref: '[[Dagger]]', equipped: true, applySpecialty: false },
+		];
+
+		const derived = computeCharacterSummary(ch, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const serialized = serializeCharacter(ch, derived);
+		const serializedEquipment = serialized.data['equipment'] as Record<
+			string,
+			unknown
+		>;
+		const serializedWeapons = serializedEquipment['weapons'] as Record<
+			string,
+			unknown
+		>[];
+
+		expect('apply_specialty' in (serializedWeapons[0] ?? {})).toBe(false);
+		expect(serializedWeapons[1]?.['apply_specialty']).toBe(true);
+		expect(serializedWeapons[2]?.['apply_specialty']).toBe(false);
+
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.equipment.weapons[0]?.applySpecialty).toBeUndefined();
+		expect(restored.equipment.weapons[1]?.applySpecialty).toBe(true);
+		expect(restored.equipment.weapons[2]?.applySpecialty).toBe(false);
+	});
 });

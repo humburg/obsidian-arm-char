@@ -33,6 +33,10 @@ import {
 	resolveTargetPresentation,
 	resolveVirtueFlawTargetSpec,
 } from './virtue-flaw-targets';
+import {
+	collectWeaponCandidateNames,
+	resolveWeaponSpecialty,
+} from './weapon-specialty';
 import type {
 	CharacterData,
 	DerivedAbility,
@@ -1025,7 +1029,22 @@ export function computeCharacterDerived(
 		(entry, index) => {
 			const refNote = rawWeaponRefs[index];
 			const abilityName = refNote?.ability ?? '';
-			const abilityScore = abilityName ? lookupAbilityScore(abilityName) : 0;
+			const weaponAbility = abilityName ? lookupAbility(abilityName) : undefined;
+			const baseAbilityScore = weaponAbility?.effectiveScore ?? 0;
+			const rawWeaponSpecialty = weaponAbility?.specialty?.trim();
+			const abilitySpecialty =
+				baseAbilityScore > 0 && rawWeaponSpecialty
+					? rawWeaponSpecialty
+					: undefined;
+			const weaponNames = collectWeaponCandidateNames(entry.ref, refNote);
+			const { applySpecialty, isSpecialtyAuto, specialtyBonus } =
+				resolveWeaponSpecialty({
+					entryApplySpecialty: entry.applySpecialty,
+					baseAbilityScore,
+					abilitySpecialty,
+					weaponNames,
+				});
+			const abilityScore = baseAbilityScore + specialtyBonus;
 			const strengthReq = refNote?.strength ?? null;
 
 			return {
@@ -1035,7 +1054,12 @@ export function computeCharacterDerived(
 				equipped: entry.equipped,
 				weaponKind: refNote?.weaponKind ?? null,
 				abilityName,
+				baseAbilityScore,
 				abilityScore,
+				...(abilitySpecialty ? { abilitySpecialty } : {}),
+				applySpecialty,
+				isSpecialtyAuto,
+				specialtyBonus,
 				init:
 					refNote && refNote.init !== null
 						? qik + refNote.init - encumbrance

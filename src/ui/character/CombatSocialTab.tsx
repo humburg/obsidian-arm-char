@@ -452,7 +452,15 @@ export function CombatSocialTab({
 						<table class="arm-table arm-weapons-table">
 							<thead>
 								<tr>
-									<th title="Equipped">Eq</th>
+									<th class="arm-check-col" title="Equipped">
+										Eq
+									</th>
+									<th
+										class="arm-check-col"
+										title="Apply ability speciality (+1 to Atk and Dfn)"
+									>
+										Spec
+									</th>
 									<th>Weapon</th>
 									<th class="arm-num-col">Init</th>
 									<th class="arm-num-col">Atk</th>
@@ -464,77 +472,137 @@ export function CombatSocialTab({
 								</tr>
 							</thead>
 							<tbody>
-								{derived.weapons.map((w) => (
-									<tr
-										key={`weap-${w.index}`}
-										class={w.equipped ? '' : 'arm-row-muted'}
-									>
-										<td>
-											<input
-												type="checkbox"
-												aria-label={`Equip ${w.displayName}`}
-												checked={w.equipped}
-												onChange={(e) =>
-													updateWeapon(w.index, {
-														equipped: (e.target as HTMLInputElement).checked,
-													})
-												}
-											/>
-										</td>
-										<td>
-											<div class="arm-ability-cell">
-												<VaultLink
-													linkRef={w.ref}
-													sourcePath={sourcePath}
-													displayLabel={w.displayName}
+								{derived.weapons.map((w) => {
+									const canApplySpecialty = w.baseAbilityScore > 0;
+									const specTooltip = !w.abilityName
+										? 'Weapon has no associated ability'
+										: !canApplySpecialty
+											? `Requires ${w.abilityName} score 1+ to apply a speciality`
+											: w.abilitySpecialty
+												? `Apply ${w.abilityName} speciality (${w.abilitySpecialty}) (+1 Atk and Dfn)`
+												: `Apply ${w.abilityName} speciality (+1 Atk and Dfn — no speciality set on ability)`;
+									const abilityTooltip =
+										w.specialtyBonus > 0
+											? `${w.abilityName} ${w.baseAbilityScore} + 1 speciality${w.abilitySpecialty ? ` (${w.abilitySpecialty})` : ''}`
+											: undefined;
+									const dexScore = derived.characteristics.dex.effectiveScore;
+									const qikScore = derived.characteristics.qik.effectiveScore;
+									const abilityPart = w.abilityName
+										? `${w.abilityName} ${w.baseAbilityScore}${w.specialtyBonus > 0 ? ' + Speciality 1' : ''}`
+										: `Ability ${w.abilityScore}`;
+									const atkTooltip =
+										w.atk !== null
+											? `Dex ${formatSigned(dexScore)} + ${abilityPart} + Weapon ${formatSigned(w.atk - dexScore - w.abilityScore)}`
+											: undefined;
+									const dfnTooltip =
+										w.dfn !== null
+											? `Qik ${formatSigned(qikScore)} + ${abilityPart} + Weapon ${formatSigned(w.dfn - qikScore - w.abilityScore)}`
+											: undefined;
+
+									return (
+										<tr
+											key={`weap-${w.index}`}
+											class={w.equipped ? '' : 'arm-row-muted'}
+										>
+											<td class="arm-check-col">
+												<input
+													type="checkbox"
+													aria-label={`Equip ${w.displayName}`}
+													checked={w.equipped}
+													onChange={(e) =>
+														updateWeapon(w.index, {
+															equipped: (e.target as HTMLInputElement).checked,
+														})
+													}
 												/>
-												{w.abilityName && (
-													<span class="arm-tiny arm-muted">
-														({w.abilityName} {w.abilityScore})
-													</span>
-												)}
-												{!w.meetsStrengthReq && w.strengthReq !== null && (
-													<span
-														class="arm-pill arm-pill-warn"
-														title={`Requires Strength ${formatSigned(w.strengthReq)}`}
-													>
-														Str {formatSigned(w.strengthReq)}
-													</span>
-												)}
-											</div>
-										</td>
-										<td class="arm-num-col arm-score-cell">
-											{w.init !== null ? formatSigned(w.init) : '—'}
-										</td>
-										<td class="arm-num-col arm-score-cell">
-											{w.atk !== null ? formatSigned(w.atk) : '—'}
-										</td>
-										<td class="arm-num-col arm-score-cell">
-											{w.dfn !== null ? formatSigned(w.dfn) : '—'}
-										</td>
-										<td class="arm-num-col arm-score-cell">
-											{w.dam !== null ? formatSigned(w.dam) : '—'}
-										</td>
-										<td class="arm-num-col arm-tabular">
-											{w.load !== null ? w.load : '—'}
-										</td>
-										<td class="arm-num-col arm-tabular">
-											{w.range !== null ? w.range : '—'}
-										</td>
-										{isEdit && (
-											<td class="arm-action-col">
-												<button
-													type="button"
-													class="arm-icon-btn arm-remove-btn"
-													aria-label={`Remove ${w.displayName}`}
-													onClick={() => removeWeapon(w.index)}
-												>
-													×
-												</button>
 											</td>
-										)}
-									</tr>
-								))}
+											<td class="arm-check-col">
+												<input
+													type="checkbox"
+													aria-label={`Apply speciality for ${w.displayName}`}
+													title={specTooltip}
+													checked={w.applySpecialty}
+													disabled={!canApplySpecialty}
+													onChange={(e) =>
+														updateWeapon(w.index, {
+															applySpecialty: (e.target as HTMLInputElement)
+																.checked,
+														})
+													}
+												/>
+											</td>
+											<td>
+												<div class="arm-ability-cell">
+													<VaultLink
+														linkRef={w.ref}
+														sourcePath={sourcePath}
+														displayLabel={w.displayName}
+													/>
+													{w.abilityName && (
+														<span
+															class="arm-tiny arm-muted"
+															title={abilityTooltip}
+														>
+															({w.abilityName} {w.abilityScore})
+														</span>
+													)}
+													{w.specialtyBonus > 0 && (
+														<span
+															class="arm-tag-mini"
+															title={abilityTooltip}
+														>
+															Spec +1
+														</span>
+													)}
+													{!w.meetsStrengthReq && w.strengthReq !== null && (
+														<span
+															class="arm-pill arm-pill-warn"
+															title={`Requires Strength ${formatSigned(w.strengthReq)}`}
+														>
+															Str {formatSigned(w.strengthReq)}
+														</span>
+													)}
+												</div>
+											</td>
+											<td class="arm-num-col arm-score-cell">
+												{w.init !== null ? formatSigned(w.init) : '—'}
+											</td>
+											<td
+												class="arm-num-col arm-score-cell"
+												title={atkTooltip}
+											>
+												{w.atk !== null ? formatSigned(w.atk) : '—'}
+											</td>
+											<td
+												class="arm-num-col arm-score-cell"
+												title={dfnTooltip}
+											>
+												{w.dfn !== null ? formatSigned(w.dfn) : '—'}
+											</td>
+											<td class="arm-num-col arm-score-cell">
+												{w.dam !== null ? formatSigned(w.dam) : '—'}
+											</td>
+											<td class="arm-num-col arm-tabular">
+												{w.load !== null ? w.load : '—'}
+											</td>
+											<td class="arm-num-col arm-tabular">
+												{w.range !== null ? w.range : '—'}
+											</td>
+											{isEdit && (
+												<td class="arm-action-col">
+													<button
+														type="button"
+														class="arm-icon-btn arm-remove-btn"
+														aria-label={`Remove ${w.displayName}`}
+														onClick={() => removeWeapon(w.index)}
+													>
+														×
+													</button>
+												</td>
+											)}
+										</tr>
+									);
+								})}
 							</tbody>
 						</table>
 					</div>

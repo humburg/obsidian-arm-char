@@ -220,9 +220,14 @@ function readWeaponList(value: unknown): WeaponItemEntry[] {
 	const list: WeaponItemEntry[] = [];
 	for (const item of value) {
 		if (isRecord(item) && typeof item['ref'] === 'string') {
+			const applySpecialty =
+				typeof item['apply_specialty'] === 'boolean'
+					? item['apply_specialty']
+					: undefined;
 			list.push({
 				ref: item['ref'],
 				equipped: item['equipped'] === true,
+				...(applySpecialty !== undefined ? { applySpecialty } : {}),
 				notes: readOptStr(item['notes']),
 			});
 		}
@@ -840,6 +845,9 @@ export function serializeCharacter(
 		weapons: state.equipment.weapons.map((w) => ({
 			ref: w.ref,
 			equipped: w.equipped,
+			...(w.applySpecialty !== undefined
+				? { apply_specialty: w.applySpecialty }
+				: {}),
 			...(w.notes ? { notes: w.notes } : {}),
 		})),
 		misc_load: state.equipment.miscLoad,
