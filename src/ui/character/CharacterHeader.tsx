@@ -4,6 +4,7 @@ import type {
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
 import { formatSigned } from '../../domain/character/rules';
+import { formatSoakTooltip } from '../../domain/character/soak';
 import { CHARACTER_TYPES, type CharacterType } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
 import { VaultLink } from '../components/VaultLink';
@@ -180,6 +181,14 @@ export function CharacterHeader({
 				</div>
 
 				<div class="arm-header-controls">
+					{derived.combat.berserkActive && (
+						<span
+							class="arm-status-pill arm-status-warn"
+							title="Berserk active: +2 Attack, −2 Defense, +2 Soak"
+						>
+							Berserk
+						</span>
+					)}
 					{derived.wounds.isIncapacitated && (
 						<span class="arm-status-pill arm-status-danger">Incapacitated</span>
 					)}
@@ -435,7 +444,11 @@ export function CharacterHeader({
 					<span class="arm-vital-label">Soak</span>
 					<span
 						class="arm-vital-value"
-						title={`Stamina ${formatSigned(derived.characteristics.sta.effectiveScore)} + Armor ${derived.combat.armorProtection}`}
+						title={formatSoakTooltip(
+							derived.characteristics.sta.effectiveScore,
+							derived.combat,
+							isMagus ? 'Form soak on Combat tab' : undefined,
+						)}
 					>
 						{formatSigned(derived.combat.soak)}
 					</span>

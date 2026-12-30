@@ -37,6 +37,7 @@ import {
 	collectWeaponCandidateNames,
 	resolveWeaponSpecialty,
 } from './weapon-specialty';
+import { computeSoakSummary } from './soak';
 import type {
 	CharacterData,
 	DerivedAbility,
@@ -1016,9 +1017,37 @@ export function computeCharacterDerived(
 	const encumbrance = computeEncumbrance(burden, str);
 	const combatEncumbrance = computeEncumbrance(combatBurden, str);
 
-	const combat: DerivedCombatSummary = {
-		soak: sta + armorProtection,
+	const soakSummary = computeSoakSummary({
+		sta,
 		armorProtection,
+		arts,
+		virtues,
+		virtueEntries: state.virtues,
+		customModifiers: state.equipment.combatStatModifiers,
+		berserkRequested: Boolean(state.status.berserk),
+	});
+
+	const combat: DerivedCombatSummary = {
+		soak: soakSummary.soak,
+		permanentSoak: soakSummary.permanentSoak,
+		armorProtection,
+		virtueSoakBonus: soakSummary.virtueSoakBonus,
+		customPermanentSoakBonus: soakSummary.customPermanentSoakBonus,
+		activeSituationalSoakBonus: soakSummary.activeSituationalSoakBonus,
+		hasBerserk: soakSummary.hasBerserk,
+		berserkActive: soakSummary.berserkActive,
+		berserkAttackBonus: soakSummary.berserkAttackBonus,
+		berserkDefensePenalty: soakSummary.berserkDefensePenalty,
+		berserkSoakBonus: soakSummary.berserkSoakBonus,
+		initModifier: soakSummary.initModifier,
+		attackModifier: soakSummary.attackModifier,
+		defenseModifier: soakSummary.defenseModifier,
+		damageModifier: soakSummary.damageModifier,
+		combatModifiers: soakSummary.combatModifiers,
+		soakModifiers: soakSummary.soakModifiers,
+		situationalSoakTraits: soakSummary.situationalSoakTraits,
+		formSoaks: soakSummary.formSoaks,
+		formSoakByForm: soakSummary.formSoakByForm,
 		armorLoad,
 		weaponLoad,
 		miscLoad,
@@ -1068,17 +1097,30 @@ export function computeCharacterDerived(
 				specialtyBonus,
 				init:
 					refNote && refNote.init !== null
-						? qik + refNote.init - encumbrance
+						? qik + refNote.init - encumbrance + soakSummary.initModifier
 						: null,
 				atk:
 					refNote && refNote.atk !== null
-						? dex + abilityScore + refNote.atk - combatEncumbrance
+						? dex +
+							abilityScore +
+							refNote.atk -
+							combatEncumbrance +
+							soakSummary.berserkAttackBonus +
+							soakSummary.attackModifier
 						: null,
 				dfn:
 					refNote && refNote.dfn !== null
-						? qik + abilityScore + refNote.dfn - combatEncumbrance
+						? qik +
+							abilityScore +
+							refNote.dfn -
+							combatEncumbrance -
+							soakSummary.berserkDefensePenalty +
+							soakSummary.defenseModifier
 						: null,
-				dam: refNote && refNote.dam !== null ? str + refNote.dam : null,
+				dam:
+					refNote && refNote.dam !== null
+						? str + refNote.dam + soakSummary.damageModifier
+						: null,
 				load: refNote?.load ?? null,
 				range: refNote?.range ?? null,
 				strengthReq,

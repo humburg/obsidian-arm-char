@@ -79,6 +79,7 @@ export function createDefaultCharacter(
 			armor: [],
 			weapons: [],
 			miscLoad: 0,
+			combatStatModifiers: [],
 		},
 		status: {
 			wounds: {

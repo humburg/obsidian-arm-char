@@ -1,8 +1,14 @@
 import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
 import { FATIGUE_LEVELS, formatSigned } from '../../domain/character/rules';
+import {
+	formatSoakSubtext,
+	formatSoakTooltip,
+} from '../../domain/character/soak';
 import type {
 	ArmorItemEntry,
 	CharacterData,
+	CombatModifierEntry,
 	DerivedCharacterSummary,
 	PersonalityTraitEntry,
 	ReputationEntry,
@@ -13,6 +19,7 @@ import type { SheetMode } from '../../settings/types';
 import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
+import { CombatModifiersPanel, FormSoakGrid } from './SoakDetailsPanel';
 
 export interface CombatSocialTabProps {
 	state: CharacterData;
@@ -73,7 +80,9 @@ export function CombatSocialTab({
 	onChange,
 }: CombatSocialTabProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
+	const [formSoakExpanded, setFormSoakExpanded] = useState(false);
 	const isEdit = mode === 'edit';
+	const isMagus = state.characterType === 'Magus';
 
 	const toggleWoundBox = (key: keyof WoundCounts, boxIndex: number) => {
 		const current = state.status.wounds[key];
@@ -124,6 +133,44 @@ export function CombatSocialTab({
 				...state.equipment,
 				...patch,
 			},
+		});
+	};
+
+	const toggleBerserk = (active: boolean) => {
+		onChange({
+			...state,
+			status: {
+				...state.status,
+				berserk: active ? true : undefined,
+			},
+		});
+	};
+
+	const addCombatModifier = () => {
+		updateEquipment({
+			combatStatModifiers: [
+				...state.equipment.combatStatModifiers,
+				{ label: '', target: 'soak', bonus: 1, permanent: true },
+			],
+		});
+	};
+
+	const updateCombatModifier = (
+		index: number,
+		patch: Partial<CombatModifierEntry>,
+	) => {
+		updateEquipment({
+			combatStatModifiers: state.equipment.combatStatModifiers.map(
+				(item, idx) => (idx === index ? { ...item, ...patch } : item),
+			),
+		});
+	};
+
+	const removeCombatModifier = (index: number) => {
+		updateEquipment({
+			combatStatModifiers: state.equipment.combatStatModifiers.filter(
+				(_, idx) => idx !== index,
+			),
 		});
 	};
 
@@ -234,6 +281,26 @@ export function CombatSocialTab({
 	const showCombatModifiers =
 		isEdit || Boolean(state.equipment.combatModifiers?.trim());
 	const showMiscGear = isEdit || Boolean(state.equipment.miscGear?.trim());
+	const staScore = derived.characteristics.sta.effectiveScore;
+	const soakSubtext = formatSoakSubtext(staScore, derived.combat);
+	const soakTooltip = formatSoakTooltip(
+		staScore,
+		derived.combat,
+		isMagus ? 'Select to toggle Form soak' : undefined,
+	);
+	const activeWeaponModParts: string[] = [];
+	if (derived.combat.initModifier !== 0) {
+		activeWeaponModParts.push(`${formatSigned(derived.combat.initModifier)} Init`);
+	}
+	if (derived.combat.attackModifier !== 0) {
+		activeWeaponModParts.push(`${formatSigned(derived.combat.attackModifier)} Atk`);
+	}
+	if (derived.combat.defenseModifier !== 0) {
+		activeWeaponModParts.push(`${formatSigned(derived.combat.defenseModifier)} Dfn`);
+	}
+	if (derived.combat.damageModifier !== 0) {
+		activeWeaponModParts.push(`${formatSigned(derived.combat.damageModifier)} Dam`);
+	}
 
 	return (
 		<div class="arm-tab-stack">
@@ -366,16 +433,36 @@ export function CombatSocialTab({
 			<section class="arm-card">
 				<h2 class="arm-section-title">Combat summary</h2>
 				<div class="arm-combat-stats">
-					<div class="arm-stat-tile">
-						<span class="arm-vital-label">Soak</span>
-						<span class="arm-stat-tile-value">
-							{formatSigned(derived.combat.soak)}
-						</span>
-						<span class="arm-tiny arm-muted">
-							Sta {formatSigned(derived.characteristics.sta.effectiveScore)} +
-							Armor {derived.combat.armorProtection}
-						</span>
-					</div>
+					{isMagus ? (
+						<button
+							type="button"
+							class={`arm-stat-tile arm-soak-tile ${formSoakExpanded ? 'is-expanded' : ''}`}
+							aria-expanded={formSoakExpanded}
+							aria-controls="arm-form-soak-panel"
+							title={soakTooltip}
+							onClick={() => setFormSoakExpanded((prev) => !prev)}
+						>
+							<span class="arm-vital-label">Soak</span>
+							<span class="arm-stat-tile-value arm-soak-value">
+								<span>{formatSigned(derived.combat.soak)}</span>
+								<span class="arm-soak-form-term">
+									+ Form{' '}
+									<span class="arm-soak-chevron" aria-hidden="true">
+										{formSoakExpanded ? '▾' : '▸'}
+									</span>
+								</span>
+							</span>
+							<span class="arm-tiny arm-muted">{soakSubtext}</span>
+						</button>
+					) : (
+						<div class="arm-stat-tile" title={soakTooltip}>
+							<span class="arm-vital-label">Soak</span>
+							<span class="arm-stat-tile-value">
+								{formatSigned(derived.combat.soak)}
+							</span>
+							<span class="arm-tiny arm-muted">{soakSubtext}</span>
+						</div>
+					)}
 					<div
 						class="arm-stat-tile"
 						title="Total Load minus equipped armor and weapons; used for Combat Burden and Encumbrance on Attack and Defense rolls"
@@ -428,9 +515,23 @@ export function CombatSocialTab({
 					</div>
 				</div>
 
+				{isMagus && formSoakExpanded && (
+					<FormSoakGrid combat={derived.combat} />
+				)}
+
+				<CombatModifiersPanel
+					combat={derived.combat}
+					modifiers={state.equipment.combatStatModifiers}
+					isEdit={isEdit}
+					onToggleBerserk={toggleBerserk}
+					onAddModifier={addCombatModifier}
+					onUpdateModifier={updateCombatModifier}
+					onRemoveModifier={removeCombatModifier}
+				/>
+
 				{showCombatModifiers && (
 					<div class="arm-note-block">
-						<span class="arm-label">Combat modifiers</span>
+						<span class="arm-label">Combat notes</span>
 						{isEdit ? (
 							<input
 								type="text"
@@ -453,7 +554,25 @@ export function CombatSocialTab({
 
 			<section class="arm-card">
 				<div class="arm-section-header">
-					<h2 class="arm-section-title">Weapons</h2>
+					<div class="arm-section-title-group">
+						<h2 class="arm-section-title">Weapons</h2>
+						{derived.combat.berserkActive && (
+							<span
+								class="arm-status-pill arm-status-warn"
+								title="Berserk active: +2 Attack, −2 Defense"
+							>
+								Berserk (+2 Atk · −2 Dfn)
+							</span>
+						)}
+						{activeWeaponModParts.length > 0 && (
+							<span
+								class="arm-pill arm-pill-minor"
+								title="Active combat modifiers applied to weapons"
+							>
+								Mods ({activeWeaponModParts.join(' · ')})
+							</span>
+						)}
+					</div>
 					{isEdit && (
 						<button
 							type="button"
@@ -507,24 +626,37 @@ export function CombatSocialTab({
 										w.specialtyBonus > 0
 											? `${w.abilityName} ${w.baseAbilityScore} + 1 speciality${w.abilitySpecialty ? ` (${w.abilitySpecialty})` : ''}`
 											: undefined;
+									const strScore = derived.characteristics.str.effectiveScore;
 									const dexScore = derived.characteristics.dex.effectiveScore;
 									const qikScore = derived.characteristics.qik.effectiveScore;
 									const totalEnc = derived.combat.encumbrance;
 									const combatEnc = derived.combat.combatEncumbrance;
+									const berserkAtk = derived.combat.berserkAttackBonus;
+									const berserkDfn = derived.combat.berserkDefensePenalty;
+									const initMod = derived.combat.initModifier;
+									const atkMod = derived.combat.attackModifier;
+									const dfnMod = derived.combat.defenseModifier;
+									const damMod = derived.combat.damageModifier;
+									const formatModTerm = (val: number) =>
+										val > 0 ? ` + Mod ${val}` : val < 0 ? ` − Mod ${Math.abs(val)}` : '';
 									const abilityPart = w.abilityName
 										? `${w.abilityName} ${w.baseAbilityScore}${w.specialtyBonus > 0 ? ' + Speciality 1' : ''}`
 										: `Ability ${w.abilityScore}`;
 									const initTooltip =
 										w.init !== null
-											? `Qik ${formatSigned(qikScore)} + Weapon ${formatSigned(w.init - qikScore + totalEnc)}${totalEnc > 0 ? ` − Enc ${totalEnc}` : ''}`
+											? `Qik ${formatSigned(qikScore)} + Weapon ${formatSigned(w.init - qikScore + totalEnc - initMod)}${totalEnc > 0 ? ` − Enc ${totalEnc}` : ''}${formatModTerm(initMod)}`
 											: undefined;
 									const atkTooltip =
 										w.atk !== null
-											? `Dex ${formatSigned(dexScore)} + ${abilityPart} + Weapon ${formatSigned(w.atk - dexScore - w.abilityScore + combatEnc)}${combatEnc > 0 ? ` − Combat Enc ${combatEnc}` : ''}`
+											? `Dex ${formatSigned(dexScore)} + ${abilityPart} + Weapon ${formatSigned(w.atk - dexScore - w.abilityScore + combatEnc - berserkAtk - atkMod)}${combatEnc > 0 ? ` − Combat Enc ${combatEnc}` : ''}${berserkAtk > 0 ? ` + Berserk ${berserkAtk}` : ''}${formatModTerm(atkMod)}`
 											: undefined;
 									const dfnTooltip =
 										w.dfn !== null
-											? `Qik ${formatSigned(qikScore)} + ${abilityPart} + Weapon ${formatSigned(w.dfn - qikScore - w.abilityScore + combatEnc)}${combatEnc > 0 ? ` − Combat Enc ${combatEnc}` : ''}`
+											? `Qik ${formatSigned(qikScore)} + ${abilityPart} + Weapon ${formatSigned(w.dfn - qikScore - w.abilityScore + combatEnc + berserkDfn - dfnMod)}${combatEnc > 0 ? ` − Combat Enc ${combatEnc}` : ''}${berserkDfn > 0 ? ` − Berserk ${berserkDfn}` : ''}${formatModTerm(dfnMod)}`
+											: undefined;
+									const damTooltip =
+										w.dam !== null
+											? `Str ${formatSigned(strScore)} + Weapon ${formatSigned(w.dam - strScore - damMod)}${formatModTerm(damMod)}`
 											: undefined;
 
 									return (
@@ -607,7 +739,7 @@ export function CombatSocialTab({
 													{w.dfn !== null ? formatSigned(w.dfn) : '—'}
 												</span>
 											</td>
-											<td class="arm-num-col">
+											<td class="arm-num-col" title={damTooltip}>
 												<span class="arm-score-cell">
 													{w.dam !== null ? formatSigned(w.dam) : '—'}
 												</span>

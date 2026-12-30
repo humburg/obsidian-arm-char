@@ -31,6 +31,8 @@ import type {
 	AdvancementEntry,
 	ArmorItemEntry,
 	CharacterData,
+	CombatModifierEntry,
+	CombatModifierTarget,
 	DerivedCharacterSummary,
 	PersonalityTraitEntry,
 	PotentMagicTier,
@@ -229,6 +231,55 @@ function readWeaponList(value: unknown): WeaponItemEntry[] {
 				equipped: item['equipped'] === true,
 				...(applySpecialty !== undefined ? { applySpecialty } : {}),
 				notes: readOptStr(item['notes']),
+			});
+		}
+	}
+	return list;
+}
+
+const COMBAT_MODIFIER_TARGETS = new Set<CombatModifierTarget>([
+	'soak',
+	'init',
+	'attack',
+	'defense',
+	'damage',
+]);
+
+function readCombatModifierTarget(value: unknown): CombatModifierTarget {
+	if (typeof value === 'string') {
+		const lower = value.trim().toLowerCase() as CombatModifierTarget;
+		if (COMBAT_MODIFIER_TARGETS.has(lower)) {
+			return lower;
+		}
+	}
+	return 'soak';
+}
+
+function readCombatStatModifiers(
+	value: unknown,
+	legacySoakValue?: unknown,
+): CombatModifierEntry[] {
+	const rawList = Array.isArray(value)
+		? value
+		: Array.isArray(legacySoakValue)
+			? legacySoakValue
+			: null;
+	if (!rawList) {
+		return [];
+	}
+	const list: CombatModifierEntry[] = [];
+	for (const item of rawList) {
+		if (isRecord(item) && typeof item['label'] === 'string') {
+			const permanent = item['permanent'] !== false;
+			const active = !permanent && item['active'] === true;
+			const notes = readOptStr(item['notes']);
+			list.push({
+				label: item['label'],
+				target: readCombatModifierTarget(item['target']),
+				bonus: Math.trunc(readNum(item['bonus'], 0)),
+				permanent,
+				...(active ? { active: true } : {}),
+				...(notes ? { notes } : {}),
 			});
 		}
 	}
@@ -748,12 +799,17 @@ export function deserializeCharacter(
 		armor: readArmorList(rawEquip['armor']),
 		weapons: readWeaponList(rawEquip['weapons']),
 		miscLoad: readNum(rawEquip['misc_load'], 0),
+		combatStatModifiers: readCombatStatModifiers(
+			rawEquip['combat_stat_modifiers'],
+			rawEquip['soak_modifiers'],
+		),
 		combatModifiers: readOptStr(rawEquip['combat_modifiers']),
 		miscGear: readOptStr(rawEquip['misc_gear']),
 	};
 
 	const rawStatus = isRecord(data['status']) ? data['status'] : {};
 	const rawWounds = isRecord(rawStatus['wounds']) ? rawStatus['wounds'] : {};
+	const berserk = rawStatus['berserk'] === true;
 	base.status = {
 		wounds: {
 			light: readNum(rawWounds['light'], 0),
@@ -763,6 +819,7 @@ export function deserializeCharacter(
 		},
 		fatigueLevel: readNum(rawStatus['fatigue_level'], 0),
 		longTermFatigue: readNum(rawStatus['long_term_fatigue'], 0),
+		...(berserk ? { berserk: true } : {}),
 		warpingXp: readNum(rawStatus['warping_xp'], 0),
 		decrepitudeXp: readNum(rawStatus['decrepitude_xp'], 0),
 		agingEffects: readOptStr(rawStatus['aging_effects']),
@@ -852,6 +909,17 @@ export function serializeCharacter(
 		})),
 		misc_load: state.equipment.miscLoad,
 	};
+	if (state.equipment.combatStatModifiers.length > 0) {
+		equipment['combat_stat_modifiers'] =
+			state.equipment.combatStatModifiers.map((m) => ({
+				label: m.label,
+				target: m.target,
+				bonus: m.bonus,
+				permanent: m.permanent,
+				...(!m.permanent && m.active ? { active: true } : {}),
+				...(m.notes ? { notes: m.notes } : {}),
+			}));
+	}
 	setOptionalString(
 		equipment,
 		'combat_modifiers',
@@ -863,6 +931,7 @@ export function serializeCharacter(
 		wounds: { ...state.status.wounds },
 		fatigue_level: state.status.fatigueLevel,
 		long_term_fatigue: state.status.longTermFatigue,
+		...(state.status.berserk ? { berserk: true } : {}),
 		warping_xp: state.status.warpingXp,
 		decrepitude_xp: state.status.decrepitudeXp,
 	};

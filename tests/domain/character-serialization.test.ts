@@ -358,4 +358,140 @@ describe('Character defaults and serialization', () => {
 		expect(restored.equipment.weapons[1]?.applySpecialty).toBe(true);
 		expect(restored.equipment.weapons[2]?.applySpecialty).toBe(false);
 	});
+
+	it('round-trips combatStatModifiers and status.berserk while omitting them when empty/inactive', () => {
+		const plain = createDefaultCharacter({ name: 'Martin', characterType: 'Grog' });
+		const plainDerived = computeCharacterSummary(plain, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const plainSerialized = serializeCharacter(plain, plainDerived);
+		const plainEquipment = plainSerialized.data['equipment'] as Record<
+			string,
+			unknown
+		>;
+		const plainStatus = plainSerialized.data['status'] as Record<string, unknown>;
+		expect('combat_stat_modifiers' in plainEquipment).toBe(false);
+		expect('berserk' in plainStatus).toBe(false);
+
+		const ch = createDefaultCharacter({ name: 'Ulf', characterType: 'Companion' });
+		ch.status.berserk = true;
+		ch.equipment.combatStatModifiers = [
+			{
+				label: 'Thick Hide',
+				target: 'soak',
+				bonus: 2,
+				permanent: true,
+				notes: 'Natural',
+			},
+			{
+				label: 'Doublet of Impenetrable Silk',
+				target: 'soak',
+				bonus: 3,
+				permanent: false,
+				active: true,
+			},
+			{
+				label: 'Higher Ground',
+				target: 'attack',
+				bonus: 1,
+				permanent: false,
+				active: false,
+			},
+			{
+				label: 'Edge of the Razor',
+				target: 'damage',
+				bonus: 2,
+				permanent: true,
+			},
+		];
+
+		const derived = computeCharacterSummary(ch, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const serialized = serializeCharacter(ch, derived);
+		const serializedEquipment = serialized.data['equipment'] as Record<
+			string,
+			unknown
+		>;
+		const serializedStatus = serialized.data['status'] as Record<
+			string,
+			unknown
+		>;
+		expect(serializedStatus['berserk']).toBe(true);
+		expect(serializedEquipment['combat_stat_modifiers']).toEqual([
+			{
+				label: 'Thick Hide',
+				target: 'soak',
+				bonus: 2,
+				permanent: true,
+				notes: 'Natural',
+			},
+			{
+				label: 'Doublet of Impenetrable Silk',
+				target: 'soak',
+				bonus: 3,
+				permanent: false,
+				active: true,
+			},
+			{
+				label: 'Higher Ground',
+				target: 'attack',
+				bonus: 1,
+				permanent: false,
+			},
+			{
+				label: 'Edge of the Razor',
+				target: 'damage',
+				bonus: 2,
+				permanent: true,
+			},
+		]);
+
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.status.berserk).toBe(true);
+		expect(restored.equipment.combatStatModifiers).toEqual([
+			{
+				label: 'Thick Hide',
+				target: 'soak',
+				bonus: 2,
+				permanent: true,
+				notes: 'Natural',
+			},
+			{
+				label: 'Doublet of Impenetrable Silk',
+				target: 'soak',
+				bonus: 3,
+				permanent: false,
+				active: true,
+			},
+			{
+				label: 'Higher Ground',
+				target: 'attack',
+				bonus: 1,
+				permanent: false,
+			},
+			{
+				label: 'Edge of the Razor',
+				target: 'damage',
+				bonus: 2,
+				permanent: true,
+			},
+		]);
+
+		// Legacy soak_modifiers fallback defaults target to 'soak'
+		const legacyRestored = deserializeCharacter(
+			{ name: 'Legacy', character_type: 'Companion' },
+			{
+				equipment: {
+					soak_modifiers: [{ label: 'Hide', bonus: 2, permanent: true }],
+				},
+			},
+		);
+		expect(legacyRestored.equipment.combatStatModifiers).toEqual([
+			{ label: 'Hide', target: 'soak', bonus: 2, permanent: true },
+		]);
+	});
 });

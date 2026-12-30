@@ -8,6 +8,10 @@ import {
 	computeSpellCastingTotal,
 	computeWoundRanges,
 } from '../../src/domain/character/rules';
+import {
+	formatSoakSubtext,
+	formatSoakTooltip,
+} from '../../src/domain/character/soak';
 import type {
 	AbilityRef,
 	ArmorRef,
@@ -1808,5 +1812,277 @@ describe('Ars Magica derived character rules', () => {
 		expect(weakDerived.weapons[0]?.init).toBe(-1); // Qik(1) + 2 - 4
 		expect(weakDerived.weapons[0]?.atk).toBe(5); // Dex(1) + 3 + 4 - 3
 		expect(weakDerived.weapons[0]?.dfn).toBe(2); // Qik(1) + 3 + 1 - 3
+	});
+
+	it('computes Magus Form soak (floor(Form / 5)), respects Puissant/Deficient, and sorts highest to lowest', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Puissant-Form.md',
+					basename: 'Puissant-Form',
+					name: 'Puissant Form',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Deficient-Form.md',
+					basename: 'Deficient-Form',
+					name: 'Deficient Form',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			armor: [
+				{
+					path: 'armor/Leather-Scale.md',
+					basename: 'Leather-Scale',
+					name: 'Leather Scale',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					partialProt: 3,
+					partialLoad: 2,
+					fullProt: 4,
+					fullLoad: 4,
+					cost: 'Standard',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Ignatius', characterType: 'Magus' });
+		ch.characteristics.sta.score = 2;
+		ch.equipment.armor = [
+			{ ref: '[[Leather-Scale]]', coverage: 'partial', equipped: true }, // +3
+		];
+		// Base soak = Sta 2 + Armor 3 = 5
+		ch.arts.Ignem = { xp: 120 }; // Score 15 -> +3
+		ch.arts.Terram = { xp: 28 }; // Score 7 + Puissant 3 = 10 -> +2
+		ch.arts.Aquam = { xp: 78 }; // Score 12 (Deficient: NOT halved for Form soak) -> +2
+		ch.arts.Auram = { xp: 10 }; // Score 4 -> +0 (tie-breaks above score 0 forms)
+		ch.virtues = [{ ref: '[[Puissant-Form]]', target: 'Terram' }];
+		ch.flaws = [{ ref: '[[Deficient-Form]]', target: 'Aquam' }];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		expect(derived.combat.soak).toBe(5);
+		expect(derived.combat.formSoaks).toHaveLength(10);
+
+		// Highest first: Ignem (+3, score 15), Aquam (+2, score 12), Terram (+2, score 10), Auram (+0, score 4), then alphabetical 0s
+		expect(derived.combat.formSoaks[0]).toEqual({
+			form: 'Ignem',
+			formScore: 15,
+			bonus: 3,
+			total: 8,
+		});
+		expect(derived.combat.formSoaks[1]).toEqual({
+			form: 'Aquam',
+			formScore: 12,
+			bonus: 2,
+			total: 7,
+		});
+		expect(derived.combat.formSoaks[2]).toEqual({
+			form: 'Terram',
+			formScore: 10,
+			bonus: 2,
+			total: 7,
+		});
+		expect(derived.combat.formSoaks[3]).toEqual({
+			form: 'Auram',
+			formScore: 4,
+			bonus: 0,
+			total: 5,
+		});
+		expect(derived.combat.formSoaks[4]?.form).toBe('Animal');
+		expect(derived.combat.formSoakByForm.Terram.total).toBe(7);
+	});
+
+	it('applies Tough, permanent/situational custom soak modifiers, Immunities, and Play-mode Berserk toggle (+2 Atk, -2 Dfn, +2 Soak)', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['Long Sword'],
+					untrained: false,
+				},
+			],
+			virtues: [
+				{
+					path: 'virtues/Tough.md',
+					basename: 'Tough',
+					name: 'Tough',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Berserk.md',
+					basename: 'Berserk',
+					name: 'Berserk',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Greater-Immunity.md',
+					basename: 'Greater-Immunity',
+					name: 'Greater Immunity',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Major',
+					types: ['Supernatural'],
+					properties: [],
+				},
+			],
+			weapons: [
+				{
+					path: 'weapons/Long-Sword.md',
+					basename: 'Long-Sword',
+					name: 'Long Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 1,
+					dam: 6,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					range: null,
+					twoHanded: false,
+					footnote: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Ulf', characterType: 'Companion' });
+		ch.characteristics.sta.score = 1;
+		ch.characteristics.dex.score = 2;
+		ch.characteristics.qik.score = 1;
+		ch.abilities = [{ ref: '[[Single-Weapon]]', xp: 30 }]; // Score 3
+		ch.equipment.weapons = [{ ref: '[[Long-Sword]]', equipped: true }];
+		ch.virtues = [
+			{ ref: '[[Tough]]' },
+			{ ref: '[[Tough]]' }, // Duplicate should only grant +3 once
+			{ ref: '[[Berserk]]' },
+			{ ref: '[[Greater-Immunity]]', target: 'Fire' },
+		];
+		ch.equipment.combatStatModifiers = [
+			{ label: 'Thick Hide', target: 'soak', bonus: 2, permanent: true },
+			{
+				label: 'Doublet of Impenetrable Silk',
+				target: 'soak',
+				bonus: 3,
+				permanent: false,
+				active: false,
+			},
+			{ label: 'Curse of Frailty', target: 'soak', bonus: -1, permanent: true },
+			{ label: 'Quick Reflexes', target: 'init', bonus: 2, permanent: true },
+			{
+				label: 'Higher Ground',
+				target: 'attack',
+				bonus: 1,
+				permanent: false,
+				active: false,
+			},
+			{ label: 'Defensive Stance', target: 'defense', bonus: 2, permanent: true },
+			{
+				label: 'Edge of the Razor',
+				target: 'damage',
+				bonus: 3,
+				permanent: false,
+				active: true,
+			},
+		];
+		ch.arts.Ignem = { xp: 55 }; // Score 10 -> +2 Form bonus
+
+		// Base state: Tough (+3) + Thick Hide (+2) + Curse (-1) = +4 permanent soak bonus; Sta 1 -> Soak 5
+		const baseDerived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(baseDerived.combat.virtueSoakBonus).toBe(3);
+		expect(baseDerived.combat.customPermanentSoakBonus).toBe(1);
+		expect(baseDerived.combat.activeSituationalSoakBonus).toBe(0);
+		expect(baseDerived.combat.permanentSoak).toBe(5);
+		expect(baseDerived.combat.soak).toBe(5);
+		expect(baseDerived.combat.initModifier).toBe(2);
+		expect(baseDerived.combat.attackModifier).toBe(0);
+		expect(baseDerived.combat.defenseModifier).toBe(2);
+		expect(baseDerived.combat.damageModifier).toBe(3);
+		expect(baseDerived.combat.hasBerserk).toBe(true);
+		expect(baseDerived.combat.berserkActive).toBe(false);
+		expect(baseDerived.combat.situationalSoakTraits).toEqual([
+			{
+				label: 'Greater Immunity: Fire',
+				detail: 'Immune to specified damage source',
+			},
+		]);
+		// Long Sword without Berserk:
+		// Init = Qik(1) + 2 - Enc(1) + InitMod(2) = 4
+		// Atk = Dex(2) + 3 + 4 = 9
+		// Dfn = Qik(1) + 3 + 1 + DfnMod(2) = 7
+		// Dam = Str(0) + 6 + DamMod(3) = 9
+		expect(baseDerived.weapons[0]?.init).toBe(4);
+		expect(baseDerived.weapons[0]?.atk).toBe(9);
+		expect(baseDerived.weapons[0]?.dfn).toBe(7);
+		expect(baseDerived.weapons[0]?.dam).toBe(9);
+		expect(formatSoakTooltip(1, baseDerived.combat)).toBe(
+			'Stamina +1 + Armor 0 + Tough 3 + Thick Hide 2 − Curse of Frailty 1 = +5',
+		);
+		expect(formatSoakSubtext(1, baseDerived.combat)).toBe(
+			'Sta +1 + Armor 0 + Mod 4',
+		);
+
+		// Activate Berserk, situational spell armor, AND situational attack bonus
+		ch.status.berserk = true;
+		ch.equipment.combatStatModifiers[1]!.active = true;
+		ch.equipment.combatStatModifiers[4]!.active = true;
+		const activeDerived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(activeDerived.combat.berserkActive).toBe(true);
+		expect(activeDerived.combat.berserkAttackBonus).toBe(2);
+		expect(activeDerived.combat.berserkDefensePenalty).toBe(2);
+		expect(activeDerived.combat.berserkSoakBonus).toBe(2);
+		expect(activeDerived.combat.permanentSoak).toBe(5);
+		expect(activeDerived.combat.activeSituationalSoakBonus).toBe(5); // Spell +3 + Berserk +2
+		expect(activeDerived.combat.soak).toBe(10);
+		expect(activeDerived.combat.attackModifier).toBe(1);
+		expect(activeDerived.combat.formSoakByForm.Ignem.total).toBe(12); // 10 + 2
+		// Long Sword with Berserk + Higher Ground: Atk 9 + 2 + 1 = 12, Dfn 7 - 2 = 5
+		expect(activeDerived.weapons[0]?.atk).toBe(12);
+		expect(activeDerived.weapons[0]?.dfn).toBe(5);
+
+		// Removing Berserk Virtue disables berserkActive even if status.berserk was left true
+		ch.virtues = [{ ref: '[[Tough]]' }];
+		const noBerserkDerived = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+		});
+		expect(noBerserkDerived.combat.hasBerserk).toBe(false);
+		expect(noBerserkDerived.combat.berserkActive).toBe(false);
+		expect(noBerserkDerived.combat.soak).toBe(8); // 5 + Spell 3
+		expect(noBerserkDerived.weapons[0]?.atk).toBe(10); // 9 + Higher Ground 1
+		expect(noBerserkDerived.weapons[0]?.dfn).toBe(7); // 5 + Defensive Stance 2
 	});
 });

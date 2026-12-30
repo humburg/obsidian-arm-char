@@ -196,6 +196,18 @@ export function analyzeCreationVirtues(
 				kind: 'virtue',
 				summary: 'Aging rolls start at age 50 (−3 to aging rolls)',
 			});
+		} else if (name === 'tough') {
+			callouts.push({
+				sourceName: v.displayName,
+				kind: 'virtue',
+				summary: '+3 Soak',
+			});
+		} else if (name === 'berserk') {
+			callouts.push({
+				sourceName: v.displayName,
+				kind: 'virtue',
+				summary: '+2 Attack, −2 Defense, +2 Soak while berserk',
+			});
 		} else if (name === 'unaging') {
 			unaging = true;
 			callouts.push({
