@@ -564,23 +564,25 @@ export function CombatSocialTab({
 													)}
 												</div>
 											</td>
-											<td class="arm-num-col arm-score-cell">
-												{w.init !== null ? formatSigned(w.init) : '—'}
+											<td class="arm-num-col">
+												<span class="arm-score-cell">
+													{w.init !== null ? formatSigned(w.init) : '—'}
+												</span>
 											</td>
-											<td
-												class="arm-num-col arm-score-cell"
-												title={atkTooltip}
-											>
-												{w.atk !== null ? formatSigned(w.atk) : '—'}
+											<td class="arm-num-col" title={atkTooltip}>
+												<span class="arm-score-cell">
+													{w.atk !== null ? formatSigned(w.atk) : '—'}
+												</span>
 											</td>
-											<td
-												class="arm-num-col arm-score-cell"
-												title={dfnTooltip}
-											>
-												{w.dfn !== null ? formatSigned(w.dfn) : '—'}
+											<td class="arm-num-col" title={dfnTooltip}>
+												<span class="arm-score-cell">
+													{w.dfn !== null ? formatSigned(w.dfn) : '—'}
+												</span>
 											</td>
-											<td class="arm-num-col arm-score-cell">
-												{w.dam !== null ? formatSigned(w.dam) : '—'}
+											<td class="arm-num-col">
+												<span class="arm-score-cell">
+													{w.dam !== null ? formatSigned(w.dam) : '—'}
+												</span>
 											</td>
 											<td class="arm-num-col arm-tabular">
 												{w.load !== null ? w.load : '—'}
@@ -687,8 +689,10 @@ export function CombatSocialTab({
 												</span>
 											)}
 										</td>
-										<td class="arm-num-col arm-score-cell">
-											{a.protection !== null ? `+${a.protection}` : '—'}
+										<td class="arm-num-col">
+											<span class="arm-score-cell">
+												{a.protection !== null ? `+${a.protection}` : '—'}
+											</span>
 										</td>
 										<td class="arm-num-col arm-tabular">
 											{a.load !== null ? a.load : '—'}

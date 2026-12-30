@@ -331,7 +331,8 @@
 	border-bottom: none;
 }
 
-.arm-num-col {
+.arm-num-col,
+.arm-table .arm-num-col {
 	text-align: right;
 	white-space: nowrap;
 }
@@ -342,9 +343,14 @@
 	white-space: nowrap;
 }
 
-.arm-action-col {
+.arm-action-col,
+.arm-table .arm-action-col {
 	width: 28px;
 	text-align: right;
+}
+
+.arm-weapons-table .arm-num-col {
+	width: 58px;
 }
 
 .arm-row-muted {
@@ -377,6 +383,10 @@
 	text-align: right;
 	font-weight: var(--font-semibold, 600);
 	font-variant-numeric: tabular-nums;
+}
+
+.arm-table td.arm-score-cell {
+	display: table-cell;
 }
 
 .arm-xp-cell {
