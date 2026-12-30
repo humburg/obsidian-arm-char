@@ -131,6 +131,10 @@ export function LaterLifeStage({
 	const unlockedList = Array.from(summary.virtueEffects.unlockedCategories).join(
 		', ',
 	);
+	const unlockedSpecificSummary =
+		summary.virtueEffects.unlockedAbilityNames.length > 0
+			? ` Unlocked abilities: ${summary.virtueEffects.unlockedAbilityNames.join(', ')}.`
+			: '';
 	const magusLaterLifeNote =
 		state.characterType === 'Magus' &&
 		(!summary.virtueEffects.unlockedCategories.has('Academic') ||
@@ -162,7 +166,7 @@ export function LaterLifeStage({
 						? `Stage 5: Later life before apprenticeship (${ll.years} yrs)`
 						: `Stage 5: Later life (${ll.years} yrs)`
 				}
-				subtitle={`Unlocked ability categories: ${unlockedList}.${magusLaterLifeNote} Maximum starting base score at age ${state.age} is ${summary.abilityCapForAge} (+2 with Affinity; Puissant stacks on top).`}
+				subtitle={`Unlocked ability categories: ${unlockedList}.${unlockedSpecificSummary}${magusLaterLifeNote} Maximum starting base score at age ${state.age} is ${summary.abilityCapForAge} (+2 with Affinity; Puissant stacks on top).`}
 				metrics={metrics}
 				issues={summary.issuesByStage['later-life']}
 			/>

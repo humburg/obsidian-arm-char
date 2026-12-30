@@ -8,6 +8,7 @@ import type {
 	Season,
 } from '../shared/types';
 import type {
+	AbilityAccessCategory,
 	VirtueFlawTargetKind,
 	WeaponKind,
 } from '../../vault/reference-types';
@@ -24,6 +25,8 @@ export interface VirtueFlawEntry {
 	target?: string;
 	cost?: string;
 	type?: string;
+	/** Selected restricted Ability category for "Choose one" traits (e.g. Custos, Wise One). */
+	abilityAccess?: AbilityAccessCategory;
 	notes?: string;
 }
 
@@ -184,6 +187,10 @@ export interface DerivedVirtueFlaw {
 	availableTypes: string[];
 	requiresTypeChoice: boolean;
 	isTypeMissing: boolean;
+	availableAbilityAccessChoices: AbilityAccessCategory[];
+	requiresAbilityAccessChoice: boolean;
+	isAbilityAccessMissing: boolean;
+	chosenAbilityAccess?: AbilityAccessCategory;
 	target?: string;
 	targetKind: VirtueFlawTargetKind;
 	requiresTarget: boolean;

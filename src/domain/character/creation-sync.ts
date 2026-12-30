@@ -257,7 +257,7 @@ export function syncCharacterFromCreation(
 	const derivedBeforeSync = computeCharacterDerived(state, refs, {
 		linkedData: {},
 	});
-	const virtueEffects = analyzeCreationVirtues(state, derivedBeforeSync);
+	const virtueEffects = analyzeCreationVirtues(state, derivedBeforeSync, refs);
 
 	// 1. Aggregate Ability XP across all creation stages
 	const xpByKey = new Map<string, { ref: string; xp: number }>();
@@ -278,6 +278,11 @@ export function syncCharacterFromCreation(
 	// Free Native Language (75 XP = Score 5)
 	if (creation.nativeLanguageRef && creation.nativeLanguageRef.trim()) {
 		addAbilityXp(creation.nativeLanguageRef, 75);
+	}
+
+	// Free Virtue/Flaw-granted Abilities (Score 1 = 5 XP, e.g. Second Sight, Dowsing)
+	for (const grant of virtueEffects.grantedAbilities) {
+		addAbilityXp(grant.ref, grant.xp);
 	}
 
 	// Early Childhood

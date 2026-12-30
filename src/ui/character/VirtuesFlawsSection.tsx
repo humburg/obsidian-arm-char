@@ -1,5 +1,6 @@
 import type { JSX } from 'preact';
 import { useEffect } from 'preact/hooks';
+import { appendGrantedAbilities } from '../../domain/character/ability-access';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
@@ -15,6 +16,7 @@ import {
 } from '../../domain/character/virtue-flaw-targets';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
+import type { AbilityAccessCategory } from '../../vault/reference-types';
 import { VirtueFlawPickerModal } from '../components/VirtueFlawPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
@@ -96,6 +98,11 @@ export function VirtuesFlawsSection({
 			kind,
 			(selection) => {
 				const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
+				const nextAbilities = appendGrantedAbilities(
+					state.abilities,
+					selection.option.item,
+					referenceIndex,
+				);
 				onChange({
 					...state,
 					[listKey]: [
@@ -104,8 +111,12 @@ export function VirtuesFlawsSection({
 							ref: selection.option.ref,
 							...(selection.cost ? { cost: selection.cost } : {}),
 							...(selection.type ? { type: selection.type } : {}),
+							...(selection.abilityAccess
+								? { abilityAccess: selection.abilityAccess }
+								: {}),
 						},
 					],
+					abilities: nextAbilities,
 				});
 			},
 			{
@@ -298,6 +309,16 @@ export function VirtuesFlawsSection({
 							{item.isTypeMissing && (
 								<span class="arm-pill arm-pill-warn">Choose type</span>
 							)}
+							{item.isAbilityAccessMissing && (
+								<span class="arm-pill arm-pill-warn">
+									Choose ability access
+								</span>
+							)}
+							{!isEdit && item.chosenAbilityAccess && (
+								<span class="arm-pill arm-pill-subtle">
+									Access: {item.chosenAbilityAccess}
+								</span>
+							)}
 							{item.isTargetMissing && (
 								<span class="arm-pill arm-pill-warn">
 									{TARGET_KIND_META[item.targetKind].missingLabel}
@@ -391,6 +412,27 @@ export function VirtuesFlawsSection({
 										{item.availableTypes.map((t) => (
 											<option key={t} value={t}>
 												{t}
+											</option>
+										))}
+									</select>
+								)}
+								{item.requiresAbilityAccessChoice && (
+									<select
+										class={`arm-inline-select ${item.isAbilityAccessMissing ? 'arm-select-warn' : ''}`}
+										aria-label={`${item.displayName} ability access`}
+										value={item.chosenAbilityAccess ?? ''}
+										onChange={(e) =>
+											updateVirtueFlaw(kind, item.index, {
+												abilityAccess:
+													((e.target as HTMLSelectElement)
+														.value as AbilityAccessCategory) || undefined,
+											})
+										}
+									>
+										<option value="">Choose ability access...</option>
+										{item.availableAbilityAccessChoices.map((cat) => (
+											<option key={cat} value={cat}>
+												{cat}
 											</option>
 										))}
 									</select>

@@ -14,6 +14,7 @@ import {
 	xpForScore,
 	type XpMultiplier,
 } from '../shared/xp-pyramid';
+import { isSpecificAbilityUnlocked } from './ability-access';
 import { computePreGameAging } from './creation-aging';
 import {
 	CREATION_STAGE_ORDER,
@@ -286,12 +287,14 @@ function normalizeAbilityKeyForLookup(
  * - Post-Gauntlet: Apprenticeship unlocked categories; includes Parma Magica
  */
 export function isAbilityEligibleForStage(
-	ability: Pick<AbilityRef, 'name' | 'abilityType'>,
+	ability: Pick<AbilityRef, 'name' | 'abilityType'> & { path?: string },
 	stage: 'early-childhood' | 'later-life' | 'apprenticeship' | 'post-gauntlet',
 	virtueEffects: Pick<
 		CreationVirtueEffects,
 		'unlockedCategories' | 'apprenticeshipUnlockedCategories'
-	>,
+	> & {
+		unlockedAbilityKeys?: ReadonlySet<string>;
+	},
 	virtuePoolSpec?: VirtueBonusPoolSpec,
 ): boolean {
 	const normName = normalizeName(ability.name);
@@ -310,10 +313,14 @@ export function isAbilityEligibleForStage(
 		);
 	}
 	const cat = normalizeCategory(ability.abilityType);
-	if (stage === 'later-life') {
-		return virtueEffects.unlockedCategories.has(cat);
+	const allowedCats =
+		stage === 'later-life'
+			? virtueEffects.unlockedCategories
+			: virtueEffects.apprenticeshipUnlockedCategories;
+	if (allowedCats.has(cat)) {
+		return true;
 	}
-	return virtueEffects.apprenticeshipUnlockedCategories.has(cat);
+	return isSpecificAbilityUnlocked(ability, virtueEffects.unlockedAbilityKeys);
 }
 
 /**
@@ -336,7 +343,7 @@ export function getPriorStageAbilities(
 		return [];
 	}
 
-	const virtueEffects = analyzeCreationVirtues(state, derived);
+	const virtueEffects = analyzeCreationVirtues(state, derived, refs);
 	const priorKeys = new Set<string>();
 
 	const addMapKeys = (
@@ -357,14 +364,22 @@ export function getPriorStageAbilities(
 		}
 	};
 
+	const addGrantedAbilities = (target: Set<string>) => {
+		for (const grant of virtueEffects.grantedAbilities) {
+			target.add(normalizeAbilityKeyForLookup(grant.ref, refs));
+		}
+	};
+
 	if (stage === 'later-life') {
 		addNativeLanguage(priorKeys);
+		addGrantedAbilities(priorKeys);
 		addMapKeys(priorKeys, creation.allocations.childhood);
 		if (virtuePoolSpec) {
 			addMapKeys(priorKeys, creation.allocations.laterLife);
 		}
 	} else if (stage === 'apprenticeship') {
 		addNativeLanguage(priorKeys);
+		addGrantedAbilities(priorKeys);
 		addMapKeys(priorKeys, creation.allocations.childhood);
 		addMapKeys(priorKeys, creation.allocations.laterLife);
 		for (const poolMap of Object.values(creation.allocations.virtuePools)) {
@@ -373,6 +388,7 @@ export function getPriorStageAbilities(
 	} else {
 		// post-gauntlet
 		addNativeLanguage(priorKeys);
+		addGrantedAbilities(priorKeys);
 		addMapKeys(priorKeys, creation.allocations.childhood);
 		addMapKeys(priorKeys, creation.allocations.laterLife);
 		for (const poolMap of Object.values(creation.allocations.virtuePools)) {
@@ -409,7 +425,14 @@ export function getPriorStageAbilities(
 			);
 		}
 		const cat = normalizeCategory(ab.abilityType);
-		return allowedCats.has(cat);
+		const resolved = refs.getAbility(ab.ref);
+		return (
+			allowedCats.has(cat) ||
+			isSpecificAbilityUnlocked(
+				{ name: ab.displayName, path: resolved?.path },
+				virtueEffects.unlockedAbilityKeys,
+			)
+		);
 	});
 }
 
@@ -615,7 +638,7 @@ export function computeApprenticeshipDerived(
 		return derived;
 	}
 
-	const virtueEffects = analyzeCreationVirtues(state, derived);
+	const virtueEffects = analyzeCreationVirtues(state, derived, refs);
 	const xpByKey = new Map<string, { ref: string; xp: number }>();
 	const addAbilityXp = (rawRef: string, amount: number) => {
 		if (!rawRef.trim() || amount <= 0) return;
@@ -630,6 +653,9 @@ export function computeApprenticeshipDerived(
 
 	if (creation.nativeLanguageRef?.trim()) {
 		addAbilityXp(creation.nativeLanguageRef, 75);
+	}
+	for (const grant of virtueEffects.grantedAbilities) {
+		addAbilityXp(grant.ref, grant.xp);
 	}
 	for (const [ref, xp] of Object.entries(creation.allocations.childhood)) {
 		addAbilityXp(ref, xp);
@@ -719,7 +745,7 @@ export function computeCreationSummary(
 	const isMagus = state.characterType === 'Magus';
 	const isGrog = state.characterType === 'Grog';
 	const overrides = creation.budgetOverrides ?? {};
-	const virtueEffects = analyzeCreationVirtues(state, derived);
+	const virtueEffects = analyzeCreationVirtues(state, derived, refs);
 	const issues: CreationValidationIssue[] = [];
 
 	const addIssue = (
@@ -847,6 +873,14 @@ export function computeCreationSummary(
 				`${v.displayName} requires choosing a type (${v.availableTypes.join(' or ')}).`,
 			);
 		}
+		if (v.isAbilityAccessMissing) {
+			addIssue(
+				'virtues-flaws',
+				`missing-virtue-ability-access-${v.index}`,
+				'warning',
+				`${v.displayName} requires choosing an ability category (${v.availableAbilityAccessChoices.join(', ')}).`,
+			);
+		}
 		if (v.isTargetMissing) {
 			addIssue(
 				'virtues-flaws',
@@ -943,6 +977,14 @@ export function computeCreationSummary(
 				`missing-flaw-type-${f.index}`,
 				'warning',
 				`${f.displayName} requires choosing a type (${f.availableTypes.join(' or ')}).`,
+			);
+		}
+		if (f.isAbilityAccessMissing) {
+			addIssue(
+				'virtues-flaws',
+				`missing-flaw-ability-access-${f.index}`,
+				'warning',
+				`${f.displayName} requires choosing an ability category (${f.availableAbilityAccessChoices.join(', ')}).`,
 			);
 		}
 		if (f.isTargetMissing) {
@@ -1216,7 +1258,10 @@ export function computeCreationSummary(
 		const abRef = refs.getAbility(ref);
 		if (!abRef) continue;
 		const cat = normalizeCategory(abRef.abilityType);
-		if (!virtueEffects.unlockedCategories.has(cat)) {
+		if (
+			!virtueEffects.unlockedCategories.has(cat) &&
+			!isSpecificAbilityUnlocked(abRef, virtueEffects.unlockedAbilityKeys)
+		) {
 			const magusHint =
 				isMagus && (cat === 'Academic' || cat === 'Arcane')
 					? ` Magi cannot access ${cat} Abilities until Apprenticeship unless unlocked by a pre-Apprenticeship Virtue.`
@@ -1343,7 +1388,10 @@ export function computeCreationSummary(
 			const abRef = refs.getAbility(ref);
 			if (!abRef) continue;
 			const cat = normalizeCategory(abRef.abilityType);
-			if (!virtueEffects.apprenticeshipUnlockedCategories.has(cat)) {
+			if (
+				!virtueEffects.apprenticeshipUnlockedCategories.has(cat) &&
+				!isSpecificAbilityUnlocked(abRef, virtueEffects.unlockedAbilityKeys)
+			) {
 				addIssue(
 					'apprenticeship',
 					`locked-app-cat-${normalizeName(abRef.name)}`,
@@ -1360,7 +1408,10 @@ export function computeCreationSummary(
 			const abRef = refs.getAbility(ref);
 			if (!abRef) continue;
 			const cat = normalizeCategory(abRef.abilityType);
-			if (!virtueEffects.apprenticeshipUnlockedCategories.has(cat)) {
+			if (
+				!virtueEffects.apprenticeshipUnlockedCategories.has(cat) &&
+				!isSpecificAbilityUnlocked(abRef, virtueEffects.unlockedAbilityKeys)
+			) {
 				addIssue(
 					'post-gauntlet',
 					`locked-post-cat-${normalizeName(abRef.name)}`,

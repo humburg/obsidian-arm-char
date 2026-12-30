@@ -2,6 +2,7 @@ import type {
 	CrossEntityContext,
 	SerializedEntityParts,
 } from '../../core/entity-types';
+import { normalizeAbilityAccessCategory } from '../../vault/frontmatter-parsers';
 import type { ReferenceLookup } from '../../vault/reference-types';
 import {
 	CHARACTERISTIC_KEYS,
@@ -110,11 +111,15 @@ function readVirtueFlawList(value: unknown): VirtueFlawEntry[] {
 		} else if (isRecord(item) && typeof item['ref'] === 'string') {
 			const cost = readOptStr(item['cost']);
 			const type = readOptStr(item['type']);
+			const abilityAccess = normalizeAbilityAccessCategory(
+				item['ability_access'],
+			);
 			list.push({
 				ref: item['ref'],
 				target: readOptStr(item['target']),
 				...(cost ? { cost } : {}),
 				...(type ? { type } : {}),
+				...(abilityAccess ? { abilityAccess } : {}),
 				notes: readOptStr(item['notes']),
 			});
 		}
@@ -886,6 +891,7 @@ export function serializeCharacter(
 				...(v.target ? { target: v.target } : {}),
 				...(v.cost ? { cost: v.cost } : {}),
 				...(v.type ? { type: v.type } : {}),
+				...(v.abilityAccess ? { ability_access: v.abilityAccess } : {}),
 				...(v.notes ? { notes: v.notes } : {}),
 			})),
 			flaws: state.flaws.map((f) => ({
@@ -893,6 +899,7 @@ export function serializeCharacter(
 				...(f.target ? { target: f.target } : {}),
 				...(f.cost ? { cost: f.cost } : {}),
 				...(f.type ? { type: f.type } : {}),
+				...(f.abilityAccess ? { ability_access: f.abilityAccess } : {}),
 				...(f.notes ? { notes: f.notes } : {}),
 			})),
 			abilities: state.abilities.map((a) => ({

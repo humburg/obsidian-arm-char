@@ -14,7 +14,7 @@ import {
 	type CharacteristicKey,
 } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { AbilityPickerModal } from '../components/AbilityPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 import { VirtuesFlawsSection } from './VirtuesFlawsSection';
@@ -130,12 +130,17 @@ export function CharacterTab({
 	};
 
 	const openAddAbility = () => {
-		new ReferencePickerModal(app, referenceIndex, 'ability', (item) => {
-			onChange({
-				...state,
-				abilities: [...state.abilities, { ref: item.ref, xp: 5 }],
-			});
-		}).open();
+		new AbilityPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onChange({
+					...state,
+					abilities: [...state.abilities, { ref: item.ref, xp: 5 }],
+				});
+			},
+			{ sourcePath },
+		).open();
 	};
 
 	const updateStatus = (patch: Partial<CharacterData['status']>) => {

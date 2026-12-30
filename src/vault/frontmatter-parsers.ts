@@ -1,4 +1,5 @@
 import type {
+	AbilityAccessCategory,
 	AbilityRef,
 	AnyReferenceNote,
 	ArmorRef,
@@ -421,6 +422,103 @@ function parseGrogDisallowedFromFrontmatter(
 	);
 }
 
+export const ABILITY_ACCESS_CATEGORIES: readonly AbilityAccessCategory[] = [
+	'Academic',
+	'Arcane',
+	'Martial',
+	'Supernatural',
+];
+
+/**
+ * Normalizes a raw frontmatter or serialized ability-access category token into
+ * one of the four restricted Ars Magica Ability categories.
+ */
+export function normalizeAbilityAccessCategory(
+	raw: unknown,
+): AbilityAccessCategory | null {
+	const value = asString(raw)?.toLowerCase();
+	if (!value) {
+		return null;
+	}
+	switch (value) {
+		case 'academic':
+			return 'Academic';
+		case 'arcane':
+			return 'Arcane';
+		case 'martial':
+			return 'Martial';
+		case 'supernatural':
+			return 'Supernatural';
+		default:
+			return null;
+	}
+}
+
+/**
+ * Returns true when an `unlocks_ability_types_note` indicates a player choice
+ * of a single category (e.g. `"Choose one"` on Custos, Templar Specialist, Wise One).
+ */
+export function isAbilityAccessChoiceNote(note: string | undefined): boolean {
+	return Boolean(note && /\bchoose\s+one\b/i.test(note));
+}
+
+/**
+ * Returns the selectable ability-access category options for a Virtue or Flaw
+ * that grants a `"Choose one"` restricted ability-type choice, or an empty array otherwise.
+ */
+export function getVirtueFlawAbilityAccessChoices(
+	ref: Pick<VirtueRef | FlawRef, 'unlocksAbilityTypes' | 'unlocksAbilityTypesNote'>,
+): AbilityAccessCategory[] {
+	if (
+		!ref.unlocksAbilityTypes ||
+		ref.unlocksAbilityTypes.length <= 1 ||
+		!isAbilityAccessChoiceNote(ref.unlocksAbilityTypesNote)
+	) {
+		return [];
+	}
+	return [...ref.unlocksAbilityTypes];
+}
+
+function parseAbilityAccessMeta(fm: Record<string, unknown>): {
+	unlocksAbilityTypes?: AbilityAccessCategory[];
+	unlocksAbilities?: string[];
+	unlocksAbilityTypesNote?: string;
+} {
+	const hasTypesField =
+		Object.prototype.hasOwnProperty.call(fm, 'unlocks_ability_types') &&
+		fm['unlocks_ability_types'] !== undefined;
+	const hasAbilitiesField =
+		Object.prototype.hasOwnProperty.call(fm, 'unlocks_abilities') &&
+		fm['unlocks_abilities'] !== undefined;
+
+	const rawTypes = asStringArray(fm['unlocks_ability_types']);
+	const typeSet = new Set<AbilityAccessCategory>();
+	for (const raw of rawTypes) {
+		const normalized = normalizeAbilityAccessCategory(raw);
+		if (normalized) {
+			typeSet.add(normalized);
+		}
+	}
+	const unlocksAbilityTypes = ABILITY_ACCESS_CATEGORIES.filter((cat) =>
+		typeSet.has(cat),
+	);
+
+	const unlocksAbilities: string[] = [];
+	const seenAbilities = new Set<string>();
+	for (const raw of asStringArray(fm['unlocks_abilities'])) {
+		dedupePush(unlocksAbilities, seenAbilities, raw);
+	}
+
+	const unlocksAbilityTypesNote =
+		asString(fm['unlocks_ability_types_note']) ?? undefined;
+
+	return {
+		...(hasTypesField || hasAbilitiesField ? { unlocksAbilityTypes } : {}),
+		...(unlocksAbilities.length > 0 ? { unlocksAbilities } : {}),
+		...(unlocksAbilityTypesNote ? { unlocksAbilityTypesNote } : {}),
+	};
+}
+
 function parseVirtue(
 	note: NoteIdentity,
 	fm: Record<string, unknown>,
@@ -431,6 +529,7 @@ function parseVirtue(
 	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
 	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
 	const compat = parseCompatibilityMeta(fm);
+	const abilityAccess = parseAbilityAccessMeta(fm);
 	const grogDisallowed = parseGrogDisallowedFromFrontmatter(fm, properties);
 	return {
 		...parseBase(note, fm, 'virtue'),
@@ -443,6 +542,7 @@ function parseVirtue(
 		properties,
 		...(targetType ? { targetType } : {}),
 		...compat,
+		...abilityAccess,
 		...(grogDisallowed ? { grogDisallowed: true } : {}),
 	};
 }
@@ -457,6 +557,7 @@ function parseFlaw(
 	const costs = rawCosts.length > 0 ? rawCosts : ['Minor'];
 	const parsedTypes = parseVirtueFlawTypes(asStringArray(fm['type']));
 	const compat = parseCompatibilityMeta(fm);
+	const abilityAccess = parseAbilityAccessMeta(fm);
 	const grogDisallowed = parseGrogDisallowedFromFrontmatter(fm, properties);
 	return {
 		...parseBase(note, fm, 'flaw'),
@@ -469,6 +570,7 @@ function parseFlaw(
 		properties,
 		...(targetType ? { targetType } : {}),
 		...compat,
+		...abilityAccess,
 		...(grogDisallowed ? { grogDisallowed: true } : {}),
 	};
 }

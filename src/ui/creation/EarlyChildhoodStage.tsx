@@ -9,7 +9,7 @@ import type {
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
 import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { AbilityPickerModal } from '../components/AbilityPickerModal';
 import { usePluginContext } from '../context/plugin-context';
 import { AbilityAllocatorTable } from './AbilityAllocatorTable';
 import { CreationBudgetBanner } from './CreationBudgetBanner';
@@ -87,15 +87,24 @@ export function EarlyChildhoodStage({
 	};
 
 	const pickNativeLanguage = () => {
-		new ReferencePickerModal(app, referenceIndex, 'ability', (item) => {
-			onUpdate({
-				...state,
-				creation: {
-					...creation,
-					nativeLanguageRef: item.ref,
-				},
-			});
-		}).open();
+		new AbilityPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onUpdate({
+					...state,
+					creation: {
+						...creation,
+						nativeLanguageRef: item.ref,
+					},
+				});
+			},
+			{
+				title: 'Select native language',
+				placeholder: 'Search abilities or type a language name...',
+				sourcePath,
+			},
+		).open();
 	};
 
 	const nativeLabel = creation.nativeLanguageRef

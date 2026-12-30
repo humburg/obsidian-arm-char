@@ -19,6 +19,7 @@ import {
 	filterAllowedTypesForCharacterType,
 } from '../../domain/character/virtue-flaw-restrictions';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
+import type { AbilityAccessCategory } from '../../vault/reference-types';
 import { VirtueFlawPickerModal } from '../components/VirtueFlawPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
@@ -157,6 +158,9 @@ export function VirtuesFlawsStage({
 							ref: selection.option.ref,
 							...(selection.cost ? { cost: selection.cost } : {}),
 							...(selection.type ? { type: selection.type } : {}),
+							...(selection.abilityAccess
+								? { abilityAccess: selection.abilityAccess }
+								: {}),
 						},
 					],
 				});
@@ -355,6 +359,11 @@ export function VirtuesFlawsStage({
 								{item.isTypeMissing && (
 									<span class="arm-pill arm-pill-warn">Choose type</span>
 								)}
+								{item.isAbilityAccessMissing && (
+									<span class="arm-pill arm-pill-warn">
+										Choose ability access
+									</span>
+								)}
 								{item.isTargetMissing && (
 									<span class="arm-pill arm-pill-warn">
 										{TARGET_KIND_META[item.targetKind].missingLabel}
@@ -440,6 +449,27 @@ export function VirtuesFlawsStage({
 										{allowedTypeOptions.map((t) => (
 											<option key={t} value={t}>
 												{t}
+											</option>
+										))}
+									</select>
+								)}
+								{item.requiresAbilityAccessChoice && (
+									<select
+										class={`arm-inline-select ${item.isAbilityAccessMissing ? 'arm-select-warn' : ''}`}
+										aria-label={`${item.displayName} ability access`}
+										value={item.chosenAbilityAccess ?? ''}
+										onChange={(e) =>
+											updateEntry(kind, item.index, {
+												abilityAccess:
+													((e.target as HTMLSelectElement)
+														.value as AbilityAccessCategory) || undefined,
+											})
+										}
+									>
+										<option value="">Choose ability access...</option>
+										{item.availableAbilityAccessChoices.map((cat) => (
+											<option key={cat} value={cat}>
+												{cat}
 											</option>
 										))}
 									</select>

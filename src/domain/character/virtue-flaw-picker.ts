@@ -1,10 +1,16 @@
 import {
+	getVirtueFlawAbilityAccessChoices,
 	getVirtueFlawCosts,
 	getVirtueFlawTypeInfo,
 } from '../../vault/frontmatter-parsers';
-import type { FlawRef, VirtueRef } from '../../vault/reference-types';
-import { formatWikilink } from '../../vault/wikilink';
+import type {
+	AbilityAccessCategory,
+	FlawRef,
+	VirtueRef,
+} from '../../vault/reference-types';
+import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
 import type { CharacterType } from '../shared/types';
+import { formatAbilityAccessSummary } from './ability-access';
 import {
 	getCharacterTypeVirtueFlawEligibility,
 	isGrogAllowedCost,
@@ -39,6 +45,7 @@ export interface VirtueFlawPickerOption {
 	types: string[];
 	fixedTypes: string[];
 	typeChoices: string[];
+	abilityAccessChoices: AbilityAccessCategory[];
 	autoSelectedCost?: string;
 	autoSelectedType?: string;
 	subtitle: string;
@@ -50,6 +57,7 @@ export interface VirtueFlawPickerSelection {
 	option: VirtueFlawPickerOption;
 	cost?: string;
 	type?: string;
+	abilityAccess?: AbilityAccessCategory;
 }
 
 export interface VirtueFlawPickerResult {
@@ -185,7 +193,18 @@ export function buildVirtueFlawSearchText(
 	const types = eligibility
 		? eligibility.allTypes
 		: getVirtueFlawTypeInfo(item).allTypes;
-	return [item.name, ...item.aliases, ...costs, ...types, ...item.properties]
+	const unlockedAbilityNames = (item.unlocksAbilities ?? []).map((raw) =>
+		wikilinkDisplayLabel(raw),
+	);
+	return [
+		item.name,
+		...item.aliases,
+		...costs,
+		...types,
+		...item.properties,
+		...(item.unlocksAbilityTypes ?? []),
+		...unlockedAbilityNames,
+	]
 		.filter(Boolean)
 		.join(' ');
 }
@@ -194,6 +213,11 @@ function toPickerOption(
 	item: VirtueFlawRef,
 	eligibility: CharacterTypeVirtueFlawEligibility,
 ): VirtueFlawPickerOption {
+	const abilityAccessSummary = formatAbilityAccessSummary(item);
+	const subtitleParts = [
+		...item.properties.slice(0, 3),
+		...(abilityAccessSummary ? [abilityAccessSummary] : []),
+	];
 	return {
 		ref: formatWikilink(item.basename, item.name),
 		label: item.name,
@@ -201,13 +225,14 @@ function toPickerOption(
 		types: eligibility.allTypes,
 		fixedTypes: eligibility.fixedTypes,
 		typeChoices: eligibility.allowedTypeChoices,
+		abilityAccessChoices: getVirtueFlawAbilityAccessChoices(item),
 		...(eligibility.autoSelectedCost
 			? { autoSelectedCost: eligibility.autoSelectedCost }
 			: {}),
 		...(eligibility.autoSelectedType
 			? { autoSelectedType: eligibility.autoSelectedType }
 			: {}),
-		subtitle: item.properties.slice(0, 3).join(' · '),
+		subtitle: subtitleParts.join(' · '),
 		isCustom: false,
 		item,
 	};
@@ -358,6 +383,7 @@ export function filterAndRankVirtuesFlaws(
 				types: [],
 				fixedTypes: [],
 				typeChoices: [],
+				abilityAccessChoices: [],
 				subtitle: `Add custom ${kind}`,
 				isCustom: true,
 			});

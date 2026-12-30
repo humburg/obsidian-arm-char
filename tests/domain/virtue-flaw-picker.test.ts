@@ -427,4 +427,55 @@ describe('Virtue & Flaw picker filtering and ranking', () => {
 			'Grogs may not take this Flaw',
 		]);
 	});
+
+	it('surfaces ability-access choices, summaries, and search matches for updated compendium traits', () => {
+		const virtues: VirtueRef[] = [
+			{
+				...makeVirtue('Custos', 'Free', ['Social Status']),
+				unlocksAbilityTypes: ['Academic', 'Arcane', 'Martial'],
+				unlocksAbilityTypesNote: 'Choose one',
+			},
+			{
+				...makeVirtue('Strong Faerie Blood', 'Major', ['Supernatural']),
+				unlocksAbilityTypes: ['Supernatural'],
+				unlocksAbilities: ['[[abilities/Second-Sight|Second Sight]]'],
+			},
+			{
+				...makeVirtue('Town Magistrate', 'Minor', ['Social Status']),
+				unlocksAbilityTypes: ['Academic'],
+			},
+		];
+
+		const all = filterAndRankVirtuesFlaws(
+			virtues,
+			{ query: '', type: '', cost: '' },
+			'virtue',
+		);
+		const custos = all.options.find((o) => o.label === 'Custos');
+		expect(custos?.abilityAccessChoices).toEqual([
+			'Academic',
+			'Arcane',
+			'Martial',
+		]);
+		expect(custos?.subtitle).toContain(
+			'Unlocks Academic / Arcane / Martial (choose one)',
+		);
+
+		const sfb = all.options.find((o) => o.label === 'Strong Faerie Blood');
+		expect(sfb?.abilityAccessChoices).toEqual([]);
+		expect(sfb?.subtitle).toContain('Grants Second Sight 1');
+
+		const magistrate = all.options.find((o) => o.label === 'Town Magistrate');
+		expect(magistrate?.subtitle).toContain('Unlocks Academic');
+
+		// Searching by unlocked ability name finds granting virtues
+		const byAbility = filterAndRankVirtuesFlaws(
+			virtues,
+			{ query: 'Second Sight', type: '', cost: '' },
+			'virtue',
+		);
+		expect(byAbility.options.map((o) => o.label)).toContain(
+			'Strong Faerie Blood',
+		);
+	});
 });

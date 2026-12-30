@@ -1,8 +1,12 @@
+import type { ReferenceLookup } from '../../vault/reference-types';
+import {
+	collectTraitAbilityAccess,
+	createAbilityAccessAccumulator,
+} from './ability-access';
 import type {
 	AbilityCategoryKey,
 	CreationVirtueEffects,
 	VirtueBonusPoolSpec,
-	VirtueEffectCallout,
 } from './creation-types';
 import type { CharacterData, DerivedCharacterSummary } from './types';
 
@@ -14,61 +18,23 @@ function normalize(value: string): string {
 		.replace(/\s+/g, ' ');
 }
 
-const ACADEMIC_UNLOCKERS = new Set([
-	'educated',
-	'clerk',
-	'magister in artibus',
-	'privileged upbringing',
-	'noble',
-	'landed noble',
-	'knight',
-	'priest',
-	'monk',
-	'nun',
-	'mendicant friar',
-	'student of realm',
-	'failed apprentice',
-	'gentleman',
-	'gentlewoman',
-	'redcap',
-]);
-
-const MARTIAL_UNLOCKERS = new Set([
-	'warrior',
-	'knight',
-	'mercenary captain',
-	'man at arms',
-	'privileged upbringing',
-	'berserk',
-	'noble',
-	'landed noble',
-	'custos',
-]);
-
-const ARCANE_UNLOCKERS = new Set([
-	'arcane lore',
-	'failed apprentice',
-	'faerie friend',
-	'magic sensitivity',
-	'second sight',
-	'redcap',
-	'custos',
-]);
-
 /**
  * Inspects a character's resolved Virtues & Flaws to extract all Ars Magica 5th Edition / DE
  * character-creation modifiers (characteristic points, Later Life XP rate, bonus 50 XP pools,
- * unlocked Ability categories, Apprenticeship modifiers, Size, Confidence, and Aging modifiers).
+ * unlocked Ability categories, specifically granted Supernatural abilities, Apprenticeship
+ * modifiers, Size, Confidence, and Aging modifiers).
  */
 export function analyzeCreationVirtues(
 	state: CharacterData,
 	derived: DerivedCharacterSummary,
+	refs: ReferenceLookup,
 ): CreationVirtueEffects {
 	let characteristicPointModifier = 0;
 	let laterLifeXpRate = 15;
 	let laterLifeRateSource: string | undefined;
 	const bonusXpPools: VirtueBonusPoolSpec[] = [];
-	const unlockedCategories = new Set<AbilityCategoryKey>(['General']);
+	const abilityAccess = createAbilityAccessAccumulator();
+	const { unlockedCategories, callouts } = abilityAccess;
 	let apprenticeshipXpModifier = 0;
 	let apprenticeshipSpellLevelsModifier = 0;
 	let flawlessMagic = false;
@@ -80,7 +46,6 @@ export function analyzeCreationVirtues(
 	let agingStartAge = 35;
 	let agingRollBonus = 0;
 	let unaging = false;
-	const callouts: VirtueEffectCallout[] = [];
 
 	const poolCounts = new Map<string, number>();
 	const addBonusPool = (
@@ -106,20 +71,13 @@ export function analyzeCreationVirtues(
 
 	for (const v of derived.virtues) {
 		const name = normalize(v.displayName);
-		const typesLower = v.types.map((t) => normalize(t));
-
-		if (typesLower.includes('supernatural')) {
-			unlockedCategories.add('Supernatural');
-		}
-		if (ACADEMIC_UNLOCKERS.has(name)) {
-			unlockedCategories.add('Academic');
-		}
-		if (MARTIAL_UNLOCKERS.has(name)) {
-			unlockedCategories.add('Martial');
-		}
-		if (ARCANE_UNLOCKERS.has(name)) {
-			unlockedCategories.add('Arcane');
-		}
+		collectTraitAbilityAccess(
+			'virtue',
+			v,
+			refs.getVirtue(v.ref),
+			refs,
+			abilityAccess,
+		);
 
 		if (name === 'improved characteristics') {
 			characteristicPointModifier += 3;
@@ -250,6 +208,13 @@ export function analyzeCreationVirtues(
 
 	for (const f of derived.flaws) {
 		const name = normalize(f.displayName);
+		collectTraitAbilityAccess(
+			'flaw',
+			f,
+			refs.getFlaw(f.ref),
+			refs,
+			abilityAccess,
+		);
 
 		if (name === 'weak characteristics') {
 			characteristicPointModifier -= 3;
@@ -297,9 +262,6 @@ export function analyzeCreationVirtues(
 				kind: 'flaw',
 				summary: 'Confidence 0 (0 points)',
 			});
-		} else if (name === 'failed apprentice') {
-			unlockedCategories.add('Academic');
-			unlockedCategories.add('Arcane');
 		}
 	}
 
@@ -331,6 +293,9 @@ export function analyzeCreationVirtues(
 		bonusXpPools,
 		unlockedCategories,
 		apprenticeshipUnlockedCategories,
+		unlockedAbilityKeys: abilityAccess.unlockedAbilityKeys,
+		unlockedAbilityNames: abilityAccess.unlockedAbilityNames,
+		grantedAbilities: abilityAccess.grantedAbilities,
 		apprenticeshipXpModifier,
 		apprenticeshipSpellLevelsModifier,
 		flawlessMagic,

@@ -1,9 +1,12 @@
 import type { CrossEntityContext } from '../../core/entity-types';
 import {
+	getVirtueFlawAbilityAccessChoices,
 	getVirtueFlawCosts,
 	getVirtueFlawTypeInfo,
+	normalizeAbilityAccessCategory,
 } from '../../vault/frontmatter-parsers';
 import type {
+	AbilityAccessCategory,
 	FlawRef,
 	ReferenceLookup,
 	VirtueRef,
@@ -697,6 +700,20 @@ function deriveVirtueFlawEntry(
 	}
 	const isTypeMissing = requiresTypeChoice && !chosenType;
 
+	const availableAbilityAccessChoices = refNote
+		? getVirtueFlawAbilityAccessChoices(refNote)
+		: [];
+	const requiresAbilityAccessChoice = availableAbilityAccessChoices.length > 1;
+	const rawChosenAccess = normalizeAbilityAccessCategory(entry.abilityAccess);
+	const chosenAbilityAccess: AbilityAccessCategory | undefined =
+		rawChosenAccess &&
+		(!requiresAbilityAccessChoice ||
+			availableAbilityAccessChoices.includes(rawChosenAccess))
+			? rawChosenAccess
+			: undefined;
+	const isAbilityAccessMissing =
+		requiresAbilityAccessChoice && !chosenAbilityAccess;
+
 	const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
 	const points = virtueFlawPoints(resolvedCost);
 	const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
@@ -730,6 +747,10 @@ function deriveVirtueFlawEntry(
 		availableTypes,
 		requiresTypeChoice,
 		isTypeMissing,
+		availableAbilityAccessChoices,
+		requiresAbilityAccessChoice,
+		isAbilityAccessMissing,
+		...(chosenAbilityAccess ? { chosenAbilityAccess } : {}),
 		target: entry.target,
 		targetKind,
 		requiresTarget,

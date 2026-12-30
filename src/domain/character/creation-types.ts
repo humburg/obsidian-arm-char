@@ -146,6 +146,19 @@ export interface VirtueEffectCallout {
 	summary: string;
 }
 
+export interface GrantedAbilitySpec {
+	/** Canonical wikilink ref (resolved against vault when indexed). */
+	ref: LinkRef;
+	/** Display name of the granted ability. */
+	displayName: string;
+	/** Normalized lookup key (vault path lowercase or normalized display name). */
+	key: string;
+	/** Free XP granted (5 XP = Score 1). */
+	xp: number;
+	/** Name of the Virtue or Flaw granting this ability. */
+	sourceName: string;
+}
+
 export interface CreationVirtueEffects {
 	characteristicPointModifier: number;
 	laterLifeXpRate: number;
@@ -155,6 +168,12 @@ export interface CreationVirtueEffects {
 	unlockedCategories: Set<AbilityCategoryKey>;
 	/** Ability categories unlocked during Apprenticeship and Post-Gauntlet (adds Academic & Arcane for Magi). */
 	apprenticeshipUnlockedCategories: Set<AbilityCategoryKey>;
+	/** Specific abilities unlocked by Virtues/Flaws (resolved vault paths and normalized names). */
+	unlockedAbilityKeys: Set<string>;
+	/** Human-readable display names of specifically unlocked abilities. */
+	unlockedAbilityNames: string[];
+	/** Specific abilities automatically granted at Score 1 (5 XP free) by Virtues/Flaws. */
+	grantedAbilities: GrantedAbilitySpec[];
 	apprenticeshipXpModifier: number;
 	apprenticeshipSpellLevelsModifier: number;
 	flawlessMagic: boolean;

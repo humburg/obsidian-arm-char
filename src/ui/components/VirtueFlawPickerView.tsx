@@ -21,7 +21,10 @@ import {
 	type VirtueFlawRestrictionMode,
 } from '../../domain/character/virtue-flaw-restrictions';
 import type { CharacterType } from '../../domain/shared/types';
-import type { ReferenceLookup } from '../../vault/reference-types';
+import type {
+	AbilityAccessCategory,
+	ReferenceLookup,
+} from '../../vault/reference-types';
 import type { LinkPreviewController } from './LinkPreviewController';
 
 export interface VirtueFlawPickerViewProps {
@@ -68,6 +71,9 @@ export function VirtueFlawPickerView({
 		useState<VirtueFlawPickerOption | null>(null);
 	const [chosenCost, setChosenCost] = useState('');
 	const [chosenType, setChosenType] = useState('');
+	const [chosenAbilityAccess, setChosenAbilityAccess] = useState<
+		AbilityAccessCategory | ''
+	>('');
 
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const confirmBtnRef = useRef<HTMLButtonElement>(null);
@@ -176,7 +182,8 @@ export function VirtueFlawPickerView({
 		linkPreview?.hide();
 		const needsCost = option.costs.length > 1;
 		const needsType = option.typeChoices.length > 1;
-		if (!needsCost && !needsType) {
+		const needsAbilityAccess = option.abilityAccessChoices.length > 1;
+		if (!needsCost && !needsType && !needsAbilityAccess) {
 			onSelect({
 				option,
 				...(option.autoSelectedCost ? { cost: option.autoSelectedCost } : {}),
@@ -207,6 +214,12 @@ export function VirtueFlawPickerView({
 			setChosenType('');
 		}
 
+		if (needsAbilityAccess) {
+			setChosenAbilityAccess(option.abilityAccessChoices[0] ?? '');
+		} else {
+			setChosenAbilityAccess('');
+		}
+
 		setPendingOption(option);
 	};
 
@@ -216,6 +229,7 @@ export function VirtueFlawPickerView({
 	if (pendingOption) {
 		const needsCost = pendingOption.costs.length > 1;
 		const needsType = pendingOption.typeChoices.length > 1;
+		const needsAbilityAccess = pendingOption.abilityAccessChoices.length > 1;
 		const previewTypes = needsType
 			? [...pendingOption.fixedTypes, ...(chosenType ? [chosenType] : [])]
 			: pendingOption.types;
@@ -247,10 +261,16 @@ export function VirtueFlawPickerView({
 			const resolvedType = needsType
 				? chosenType || undefined
 				: pendingOption.autoSelectedType;
+			const resolvedAbilityAccess = needsAbilityAccess
+				? chosenAbilityAccess || undefined
+				: undefined;
 			onSelect({
 				option: pendingOption,
 				...(resolvedCost ? { cost: resolvedCost } : {}),
 				...(resolvedType ? { type: resolvedType } : {}),
+				...(resolvedAbilityAccess
+					? { abilityAccess: resolvedAbilityAccess }
+					: {}),
 			});
 		};
 
@@ -339,6 +359,24 @@ export function VirtueFlawPickerView({
 							</div>
 						</div>
 					)}
+
+					{needsAbilityAccess && (
+						<div class="arm-field">
+							<span class="arm-label">Select ability access</span>
+							<div class="arm-house-choices">
+								{pendingOption.abilityAccessChoices.map((cat) => (
+									<button
+										key={cat}
+										type="button"
+										class={`arm-choice-chip ${chosenAbilityAccess === cat ? 'is-active' : ''}`}
+										onClick={() => setChosenAbilityAccess(cat)}
+									>
+										{cat}
+									</button>
+								))}
+							</div>
+						</div>
+					)}
 				</div>
 
 				<div class="arm-creation-footer">
@@ -352,7 +390,11 @@ export function VirtueFlawPickerView({
 						ref={confirmBtnRef}
 						type="submit"
 						class="mod-cta"
-						disabled={(needsCost && !chosenCost) || (needsType && !chosenType)}
+						disabled={
+							(needsCost && !chosenCost) ||
+							(needsType && !chosenType) ||
+							(needsAbilityAccess && !chosenAbilityAccess)
+						}
 					>
 						{heading}
 					</button>

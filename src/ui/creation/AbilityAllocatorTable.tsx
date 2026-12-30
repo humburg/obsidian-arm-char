@@ -11,7 +11,7 @@ import type {
 } from '../../domain/character/types';
 import type { AbilityRef } from '../../vault/reference-types';
 import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { AbilityPickerModal } from '../components/AbilityPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 
@@ -124,10 +124,9 @@ export function AbilityAllocatorTable({
 	};
 
 	const openAddAbility = () => {
-		new ReferencePickerModal(
+		new AbilityPickerModal(
 			app,
 			referenceIndex,
-			'ability',
 			(item) => {
 				const key = normalizeKey(item.ref);
 				const existingAlloc = allocatedByKey.get(key);
@@ -142,7 +141,10 @@ export function AbilityAllocatorTable({
 					onChangeAllocation(item.ref, Math.max(1, grant));
 				}
 			},
-			abilityFilter ? { abilityFilter } : undefined,
+			{
+				sourcePath,
+				...(abilityFilter ? { abilityFilter } : {}),
+			},
 		).open();
 	};
 
