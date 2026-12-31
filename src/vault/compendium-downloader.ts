@@ -103,6 +103,8 @@ const KNOWN_COMPENDIUM_ROOT_DIRS = new Set([
 	'equipment',
 	'flaws',
 	'guidelines',
+	'sidebars',
+	'sources',
 	'spells',
 	'virtues',
 ]);

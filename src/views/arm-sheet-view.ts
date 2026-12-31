@@ -32,6 +32,7 @@ export class ArmSheetView extends TextFileView {
 	private errorState: ViewErrorState | null = null;
 	private sheetMode: SheetMode;
 	private unsubscribeIndex: (() => void) | null = null;
+	private unsubscribeSettings: (() => void) | null = null;
 	private modeActionEl: HTMLElement | null = null;
 
 	constructor(leaf: WorkspaceLeaf, plugin: ArmCharPlugin) {
@@ -73,7 +74,15 @@ export class ArmSheetView extends TextFileView {
 			}
 		});
 
+		this.unsubscribeIndex?.();
 		this.unsubscribeIndex = this.plugin.referenceIndex.subscribe(() => {
+			if (this.entityDef && this.entityState !== null) {
+				this.renderView();
+			}
+		});
+
+		this.unsubscribeSettings?.();
+		this.unsubscribeSettings = this.plugin.subscribeSettings(() => {
 			if (this.entityDef && this.entityState !== null) {
 				this.renderView();
 			}
@@ -84,6 +93,8 @@ export class ArmSheetView extends TextFileView {
 		this.linkPreview.dispose();
 		this.unsubscribeIndex?.();
 		this.unsubscribeIndex = null;
+		this.unsubscribeSettings?.();
+		this.unsubscribeSettings = null;
 		render(null, this.contentEl);
 		await super.onClose();
 	}
@@ -189,7 +200,10 @@ export class ArmSheetView extends TextFileView {
 		const derived = this.entityDef.compute(
 			nextState,
 			this.plugin.referenceIndex,
-			{ linkedData: {} },
+			{
+				linkedData: {},
+				optionalRules: this.plugin.settings.optionalRules,
+			},
 		);
 		const serialized = this.entityDef.serialize(nextState, derived);
 
@@ -240,7 +254,10 @@ export class ArmSheetView extends TextFileView {
 		const derived = this.entityDef.compute(
 			this.entityState,
 			this.plugin.referenceIndex,
-			{ linkedData: {} },
+			{
+				linkedData: {},
+				optionalRules: this.plugin.settings.optionalRules,
+			},
 		);
 
 		render(

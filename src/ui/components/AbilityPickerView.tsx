@@ -21,6 +21,8 @@ export interface AbilityPickerViewProps {
 	initialType?: string;
 	/** Optional group ability pre-selected into the variable-part prompt step. */
 	initialPendingItem?: AbilityRef;
+	formatRef?: (item: AbilityRef) => string;
+	lordsOfMenCrossbows?: boolean;
 	sourcePath?: string;
 	linkPreview?: LinkPreviewController;
 	createScorer?: AbilityScorerFactory;
@@ -37,6 +39,8 @@ export function AbilityPickerView({
 	placeholder = 'Search abilities or type a custom name...',
 	initialType = '',
 	initialPendingItem,
+	formatRef,
+	lordsOfMenCrossbows,
 	sourcePath = '',
 	linkPreview,
 	createScorer,
@@ -50,7 +54,7 @@ export function AbilityPickerView({
 			if (!initialPendingItem) {
 				return null;
 			}
-			const opt = toAbilityPickerOption(initialPendingItem);
+			const opt = toAbilityPickerOption(initialPendingItem, formatRef);
 			return opt.groupTemplate ? opt : null;
 		},
 	);
@@ -71,8 +75,9 @@ export function AbilityPickerView({
 					type: typeFilter,
 				},
 				createScorer,
+				formatRef,
 			),
-		[items, query, typeFilter, createScorer],
+		[items, query, typeFilter, createScorer, formatRef],
 	);
 
 	const { options, matchedCount, totalCount } = result;
@@ -324,6 +329,13 @@ export function AbilityPickerView({
 				})}
 			</div>
 
+			{lordsOfMenCrossbows === false && (
+				<div class="arm-tiny arm-muted">
+					Lords of Men Crossbow ability is hidden (enable in{' '}
+					<strong>Settings → Ars Magica Character Sheet</strong>).
+				</div>
+			)}
+
 			<div
 				ref={listRef}
 				class="arm-spell-picker-list"
@@ -354,6 +366,7 @@ export function AbilityPickerView({
 									option.isCustom ? 'is-custom' : ''
 								}`}
 								onMouseEnter={() => setActiveIndex(idx)}
+								onFocus={() => setActiveIndex(idx)}
 								onPointerEnter={(e) => {
 									if (e.pointerType === 'touch' || option.isCustom) {
 										return;

@@ -1,4 +1,5 @@
 import type { CrossEntityContext } from '../../core/entity-types';
+import { DEFAULT_OPTIONAL_RULES } from '../../settings/types';
 import {
 	getVirtueFlawAbilityAccessChoices,
 	getVirtueFlawCosts,
@@ -42,14 +43,19 @@ import {
 	resolveVirtueFlawTargetSpec,
 } from './virtue-flaw-targets';
 import {
-	collectWeaponCandidateNames,
-	resolveWeaponSpecialty,
-} from './weapon-specialty';
+	attachAbilityGearBonuses,
+	computeArmorSummary,
+	computeBruiseSummary,
+	computeGearAndVis,
+	computeWeaponsDerived,
+	getMountGaitEffects,
+	resolveValidWeaponAmmo,
+	roundLoad,
+} from './equipment-rules';
 import { computeSoakSummary } from './soak';
 import type {
 	CharacterData,
 	DerivedAbility,
-	DerivedArmorItem,
 	DerivedArt,
 	DerivedCastingTraits,
 	DerivedCharacterSummary,
@@ -61,10 +67,10 @@ import type {
 	DerivedMagicResistance,
 	DerivedSpell,
 	DerivedVirtueFlaw,
-	DerivedWeaponItem,
 	DerivedWoundRanges,
 	DerivedWoundSummary,
 	FatigueLevelInfo,
+	MountGait,
 	VirtueFlawEntry,
 } from './types';
 
@@ -947,6 +953,7 @@ export function computeCharacterDerived(
 			xpToNext,
 			specialty: entry.specialty,
 			suggestedSpecialties: refNote?.specialties ?? [],
+			gearBonuses: [],
 			notes: entry.notes,
 			resolved: Boolean(refNote),
 		};
@@ -990,7 +997,10 @@ export function computeCharacterDerived(
 		};
 	}
 
-	// Wounds
+	const optionalRules = _linked.optionalRules ?? DEFAULT_OPTIONAL_RULES;
+
+	// Wounds & Optional Lords of Men Bruises
+	const woundRanges = computeWoundRanges(state.size);
 	const { light, medium, heavy, incapacitated } = state.status.wounds;
 	const woundPenalty = -(
 		Math.max(0, light) * 1 +
@@ -998,10 +1008,16 @@ export function computeCharacterDerived(
 		Math.max(0, heavy) * 5
 	);
 	const wounds: DerivedWoundSummary = {
-		ranges: computeWoundRanges(state.size),
+		ranges: woundRanges,
 		penalty: woundPenalty,
 		isIncapacitated: incapacitated > 0,
 	};
+
+	const bruises = computeBruiseSummary(
+		state.status.bruises,
+		woundRanges,
+		optionalRules.lordsOfMen.nonLethalCombat,
+	);
 
 	// Fatigue
 	const clampedFatigue = Math.max(
@@ -1026,57 +1042,46 @@ export function computeCharacterDerived(
 		recovery: fatigueInfo.recovery,
 	};
 
-	const totalPenalty = woundPenalty + (fatigue.isUnconscious ? 0 : fatiguePenalty);
+	const totalPenalty =
+		woundPenalty + bruises.penalty + (fatigue.isUnconscious ? 0 : fatiguePenalty);
 
-	// Armor & Combat Totals
-	const armor: DerivedArmorItem[] = state.equipment.armor.map(
-		(entry, index) => {
-			const refNote = refs.getArmor(entry.ref);
-			const protection = refNote
-				? entry.coverage === 'full'
-					? refNote.fullProt
-					: refNote.partialProt
-				: null;
-			const load = refNote
-				? entry.coverage === 'full'
-					? refNote.fullLoad
-					: refNote.partialLoad
-				: null;
-			return {
-				index,
-				ref: entry.ref,
-				displayName: refNote?.name ?? wikilinkDisplayLabel(entry.ref),
-				coverage: entry.coverage,
-				equipped: entry.equipped,
-				protection,
-				load,
-				notes: entry.notes,
-				resolved: Boolean(refNote),
-			};
-		},
+	// Armor, Gear, Vis & Combat Totals
+	const armorSummary = computeArmorSummary(
+		state.equipment.armor,
+		refs,
+		optionalRules,
 	);
+	const armor = armorSummary.items;
+	const armorProtection = armorSummary.protection;
+	const armorLoad = armorSummary.load;
 
-	const armorProtection = armor.reduce(
-		(sum, item) => sum + (item.equipped && item.protection ? item.protection : 0),
-		0,
-	);
-	const armorLoad = armor.reduce(
-		(sum, item) => sum + (item.equipped && item.load ? item.load : 0),
-		0,
-	);
+	const gearSummary = computeGearAndVis(state.equipment.gear, refs);
+	attachAbilityGearBonuses(abilities, gearSummary.carriedBonusGear, refs);
 
 	const rawWeaponRefs = state.equipment.weapons.map((entry) =>
 		refs.getWeapon(entry.ref),
 	);
-	const weaponLoad = state.equipment.weapons.reduce((sum, entry, index) => {
-		const refNote = rawWeaponRefs[index];
-		return sum + (entry.equipped && refNote?.load ? refNote.load : 0);
-	}, 0);
+	const weaponLoad = roundLoad(
+		state.equipment.weapons.reduce((sum, entry, index) => {
+			const refNote = rawWeaponRefs[index];
+			if (!entry.equipped || !refNote || refNote.load === null) {
+				return sum;
+			}
+			const validAmmo = resolveValidWeaponAmmo(refNote, entry.ammoRef, refs);
+			const effLoad = Math.max(
+				0,
+				roundLoad(refNote.load + (validAmmo?.load ?? 0)),
+			);
+			return sum + effLoad;
+		}, 0),
+	);
 
-	const miscLoad = Math.max(0, state.equipment.miscLoad);
-	const totalLoad = armorLoad + weaponLoad + miscLoad;
+	const miscLoad = roundLoad(Math.max(0, state.equipment.miscLoad));
+	const totalLoad = roundLoad(
+		armorLoad + weaponLoad + gearSummary.gearLoad + miscLoad,
+	);
 	const burden = computeBurden(totalLoad);
-	const combatLoad = Math.max(0, totalLoad - armorLoad - weaponLoad);
+	const combatLoad = roundLoad(gearSummary.combatGearLoad + miscLoad);
 	const combatBurden = computeBurden(combatLoad);
 	const str = characteristics.str.effectiveScore;
 	const sta = characteristics.sta.effectiveScore;
@@ -1086,6 +1091,31 @@ export function computeCharacterDerived(
 	const int = characteristics.int.effectiveScore;
 	const encumbrance = computeEncumbrance(burden, str);
 	const combatEncumbrance = computeEncumbrance(combatBurden, str);
+
+	const rideAbility = lookupAbility('Ride');
+	const hasRideAbility = Boolean(rideAbility);
+	const rideScore = rideAbility?.effectiveScore ?? 0;
+	const lordsOfMenMountedCombat = optionalRules.lordsOfMen.mountedCombat;
+	const mountedActive = hasRideAbility && Boolean(state.status.mounted);
+	const mountUntrained =
+		lordsOfMenMountedCombat && Boolean(state.status.mountUntrained);
+	const mountGait: MountGait =
+		lordsOfMenMountedCombat && mountedActive && state.status.mountGait
+			? state.status.mountGait
+			: 'stationary';
+	const gaitEffects = getMountGaitEffects(mountGait);
+	const mountedBonus =
+		mountedActive && !mountUntrained
+			? Math.min(3, Math.max(0, rideScore))
+			: 0;
+	const mountedMissileAttackPenalty =
+		lordsOfMenMountedCombat && mountedActive
+			? gaitEffects.missileAttackPenalty
+			: 0;
+	const mountedMissileDefenseAdvisory =
+		lordsOfMenMountedCombat && mountedActive
+			? gaitEffects.missileDefenseAdvisory
+			: 0;
 
 	const soakSummary = computeSoakSummary({
 		sta,
@@ -1101,6 +1131,7 @@ export function computeCharacterDerived(
 		soak: soakSummary.soak,
 		permanentSoak: soakSummary.permanentSoak,
 		armorProtection,
+		rawArmorProtection: armorSummary.rawProtection,
 		virtueSoakBonus: soakSummary.virtueSoakBonus,
 		customPermanentSoakBonus: soakSummary.customPermanentSoakBonus,
 		activeSituationalSoakBonus: soakSummary.activeSituationalSoakBonus,
@@ -1109,6 +1140,19 @@ export function computeCharacterDerived(
 		berserkAttackBonus: soakSummary.berserkAttackBonus,
 		berserkDefensePenalty: soakSummary.berserkDefensePenalty,
 		berserkSoakBonus: soakSummary.berserkSoakBonus,
+		lordsOfMenArmorEnabled: optionalRules.lordsOfMen.armor,
+		lordsOfMenCrossbowsEnabled: optionalRules.lordsOfMen.crossbows,
+		hasRideAbility,
+		lordsOfMenMountedCombat,
+		mountedActive,
+		rideScore,
+		mountUntrained,
+		mountGait,
+		mountedBonus,
+		mountedMissileAttackPenalty,
+		mountedMissileDefenseAdvisory,
+		helmetPerceptionPenalty: armorSummary.helmetPerceptionPenalty,
+		armorWarnings: armorSummary.warnings,
 		initModifier: soakSummary.initModifier,
 		attackModifier: soakSummary.attackModifier,
 		defenseModifier: soakSummary.defenseModifier,
@@ -1119,7 +1163,10 @@ export function computeCharacterDerived(
 		formSoaks: soakSummary.formSoaks,
 		formSoakByForm: soakSummary.formSoakByForm,
 		armorLoad,
+		rawArmorLoad: armorSummary.rawLoad,
 		weaponLoad,
+		gearLoad: gearSummary.gearLoad,
+		combatGearLoad: gearSummary.combatGearLoad,
 		miscLoad,
 		totalLoad,
 		burden,
@@ -1130,78 +1177,27 @@ export function computeCharacterDerived(
 	};
 
 	// Weapons
-	const weapons: DerivedWeaponItem[] = state.equipment.weapons.map(
-		(entry, index) => {
-			const refNote = rawWeaponRefs[index];
-			const abilityName = refNote?.ability ?? '';
-			const weaponAbility = abilityName ? lookupAbility(abilityName) : undefined;
-			const baseAbilityScore = weaponAbility?.effectiveScore ?? 0;
-			const rawWeaponSpecialty = weaponAbility?.specialty?.trim();
-			const abilitySpecialty =
-				baseAbilityScore > 0 && rawWeaponSpecialty
-					? rawWeaponSpecialty
-					: undefined;
-			const weaponNames = collectWeaponCandidateNames(entry.ref, refNote);
-			const { applySpecialty, isSpecialtyAuto, specialtyBonus } =
-				resolveWeaponSpecialty({
-					entryApplySpecialty: entry.applySpecialty,
-					baseAbilityScore,
-					abilitySpecialty,
-					weaponNames,
-				});
-			const abilityScore = baseAbilityScore + specialtyBonus;
-			const strengthReq = refNote?.strength ?? null;
-
-			return {
-				index,
-				ref: entry.ref,
-				displayName: refNote?.name ?? wikilinkDisplayLabel(entry.ref),
-				equipped: entry.equipped,
-				weaponKind: refNote?.weaponKind ?? null,
-				abilityName,
-				baseAbilityScore,
-				abilityScore,
-				...(abilitySpecialty ? { abilitySpecialty } : {}),
-				applySpecialty,
-				isSpecialtyAuto,
-				specialtyBonus,
-				init:
-					refNote && refNote.init !== null
-						? qik + refNote.init - encumbrance + soakSummary.initModifier
-						: null,
-				atk:
-					refNote && refNote.atk !== null
-						? dex +
-							abilityScore +
-							refNote.atk -
-							combatEncumbrance +
-							soakSummary.berserkAttackBonus +
-							soakSummary.attackModifier
-						: null,
-				dfn:
-					refNote && refNote.dfn !== null
-						? qik +
-							abilityScore +
-							refNote.dfn -
-							combatEncumbrance -
-							soakSummary.berserkDefensePenalty +
-							soakSummary.defenseModifier
-						: null,
-				dam:
-					refNote && refNote.dam !== null
-						? str + refNote.dam + soakSummary.damageModifier
-						: null,
-				load: refNote?.load ?? null,
-				range: refNote?.range ?? null,
-				strengthReq,
-				meetsStrengthReq: strengthReq === null || str >= strengthReq,
-				twoHanded: refNote?.twoHanded ?? false,
-				footnote: refNote?.footnote ?? null,
-				notes: entry.notes,
-				resolved: Boolean(refNote),
-			};
-		},
-	);
+	const weapons = computeWeaponsDerived({
+		entries: state.equipment.weapons,
+		rawWeaponRefs,
+		refs,
+		lookupAbility,
+		str,
+		dex,
+		qik,
+		encumbrance,
+		combatEncumbrance,
+		berserkAttackBonus: soakSummary.berserkAttackBonus,
+		berserkDefensePenalty: soakSummary.berserkDefensePenalty,
+		initModifier: soakSummary.initModifier,
+		attackModifier: soakSummary.attackModifier,
+		defenseModifier: soakSummary.defenseModifier,
+		damageModifier: soakSummary.damageModifier,
+		lordsOfMenMountedCombat,
+		mountedActive,
+		mountedBonus,
+		mountedMissileAttackPenalty,
+	});
 
 	// Hermetic Totals & Magic Resistance
 	const finesse = lookupAbilityScore('Finesse');
@@ -1437,9 +1433,12 @@ export function computeCharacterDerived(
 		abilities,
 		arts,
 		wounds,
+		bruises,
 		fatigue,
 		armor,
 		weapons,
+		gear: gearSummary.items,
+		vis: gearSummary.vis,
 		combat,
 		hermetic,
 		castingTraits,

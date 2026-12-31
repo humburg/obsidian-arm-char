@@ -54,6 +54,15 @@ const DEFAULT_FALLBACK_ABILITY_TYPES: readonly string[] = [
 	'Supernatural',
 ];
 
+/** Returns true when an Ability reference is the Lords of Men Crossbow ability. */
+export function isLordsOfMenCrossbowAbility(item: AbilityRef): boolean {
+	const nameLower = item.name.trim().toLowerCase();
+	return (
+		(nameLower === 'crossbow' || nameLower === 'crossbows') &&
+		(item.source?.toLowerCase().startsWith('lords of men') ?? false)
+	);
+}
+
 /**
  * Normalizes an ability type string, defaulting empty values to `'General'`.
  */
@@ -113,10 +122,13 @@ export function buildAbilitySearchText(item: AbilityRef): string {
 		.join(' ');
 }
 
-export function toAbilityPickerOption(item: AbilityRef): AbilityPickerOption {
+export function toAbilityPickerOption(
+	item: AbilityRef,
+	formatRef?: (item: AbilityRef) => string,
+): AbilityPickerOption {
 	const abilityType = normalizeAbilityType(item.abilityType);
 	return {
-		ref: formatWikilink(item.basename, item.name),
+		ref: formatRef ? formatRef(item) : formatWikilink(item.basename, item.name),
 		label: item.name,
 		abilityType,
 		specialties: item.specialties,
@@ -155,6 +167,7 @@ export function filterAndRankAbilities(
 	items: readonly AbilityRef[],
 	filters: AbilityPickerFilters,
 	createScorer?: AbilityScorerFactory,
+	formatRef?: (item: AbilityRef) => string,
 ): AbilityPickerResult {
 	const normType = filters.type.trim().toLowerCase();
 	const trimmedQuery = filters.query.trim();
@@ -208,7 +221,9 @@ export function filterAndRankAbilities(
 		matchedItems = scored.map(({ item }) => item);
 	}
 
-	const options = matchedItems.map(toAbilityPickerOption);
+	const options = matchedItems.map((item) =>
+		toAbilityPickerOption(item, formatRef),
+	);
 	if (trimmedQuery.length > 0) {
 		const lowerQuery = trimmedQuery.toLowerCase();
 		const hasExact = options.some(

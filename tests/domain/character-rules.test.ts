@@ -15,9 +15,13 @@ import {
 import type {
 	AbilityRef,
 	ArmorRef,
+	EquipmentReferenceRef,
 	FlawRef,
+	FormulaItemRef,
+	GearRef,
 	ReferenceLookup,
 	SpellRef,
+	ThingOfVirtueRef,
 	VirtueRef,
 	WeaponRef,
 } from '../../src/vault/reference-types';
@@ -30,6 +34,10 @@ function createMockRefs(fixtures: {
 	spells?: SpellRef[];
 	armor?: ArmorRef[];
 	weapons?: WeaponRef[];
+	gear?: GearRef[];
+	formulae?: FormulaItemRef[];
+	thingsOfVirtue?: ThingOfVirtueRef[];
+	equipmentReferences?: EquipmentReferenceRef[];
 }): ReferenceLookup {
 	const findByRef = <T extends { name: string; basename: string }>(
 		items: T[] | undefined,
@@ -54,6 +62,11 @@ function createMockRefs(fixtures: {
 		getGuideline: () => undefined,
 		getArmor: (ref) => findByRef(fixtures.armor, ref),
 		getWeapon: (ref) => findByRef(fixtures.weapons, ref),
+		getGear: (ref) => findByRef(fixtures.gear, ref),
+		getFormulaItem: (ref) => findByRef(fixtures.formulae, ref),
+		getThingOfVirtue: (ref) => findByRef(fixtures.thingsOfVirtue, ref),
+		getEquipmentReference: (ref) =>
+			findByRef(fixtures.equipmentReferences, ref),
 		listAbilities: () => fixtures.abilities ?? [],
 		listVirtues: () => fixtures.virtues ?? [],
 		listFlaws: () => fixtures.flaws ?? [],
@@ -61,6 +74,10 @@ function createMockRefs(fixtures: {
 		listGuidelines: () => [],
 		listArmor: () => fixtures.armor ?? [],
 		listWeapons: () => fixtures.weapons ?? [],
+		listGear: () => fixtures.gear ?? [],
+		listFormulaItems: () => fixtures.formulae ?? [],
+		listThingsOfVirtue: () => fixtures.thingsOfVirtue ?? [],
+		listEquipmentReferences: () => fixtures.equipmentReferences ?? [],
 	};
 }
 
@@ -278,11 +295,15 @@ describe('Ars Magica derived character rules', () => {
 					aliases: [],
 					tags: [],
 					category: 'armor',
+					armorType: 'Body Armor',
 					partialProt: 6,
 					partialLoad: 4,
 					fullProt: 9,
 					fullLoad: 6,
+					perceptionPenalty: null,
 					cost: 'Expensive',
+					animalOnly: false,
+					source: 'Definitive Edition',
 				},
 			],
 			weapons: [
@@ -304,6 +325,13 @@ describe('Ars Magica derived character rules', () => {
 					load: 1,
 					cost: 'Standard',
 					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
 					footnote: null,
 				},
 			],
@@ -1529,6 +1557,13 @@ describe('Ars Magica derived character rules', () => {
 					load: 1,
 					cost: 'Standard',
 					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
 					footnote: null,
 				},
 				{
@@ -1549,6 +1584,13 @@ describe('Ars Magica derived character rules', () => {
 					load: 1,
 					cost: 'Standard',
 					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
 					footnote: null,
 				},
 				{
@@ -1569,6 +1611,13 @@ describe('Ars Magica derived character rules', () => {
 					load: 0,
 					cost: 'Inexpensive',
 					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
 					footnote: null,
 				},
 				{
@@ -1589,6 +1638,13 @@ describe('Ars Magica derived character rules', () => {
 					load: 2,
 					cost: 'Expensive',
 					twoHanded: true,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
 					footnote: null,
 				},
 			],
@@ -1695,11 +1751,15 @@ describe('Ars Magica derived character rules', () => {
 					aliases: [],
 					tags: [],
 					category: 'armor',
+					armorType: 'Body Armor',
 					partialProt: 6,
 					partialLoad: 4,
 					fullProt: 9,
 					fullLoad: 6,
+					perceptionPenalty: null,
 					cost: 'Expensive',
+					animalOnly: false,
+					source: 'Definitive Edition',
 				},
 			],
 			weapons: [
@@ -1721,6 +1781,13 @@ describe('Ars Magica derived character rules', () => {
 					load: 1,
 					cost: 'Standard',
 					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
 					footnote: null,
 				},
 			],
@@ -1850,11 +1917,15 @@ describe('Ars Magica derived character rules', () => {
 					aliases: [],
 					tags: [],
 					category: 'armor',
+					armorType: 'Body Armor',
 					partialProt: 3,
 					partialLoad: 2,
 					fullProt: 4,
 					fullLoad: 4,
+					perceptionPenalty: null,
 					cost: 'Standard',
+					animalOnly: false,
+					source: 'Definitive Edition',
 				},
 			],
 		});
@@ -1975,6 +2046,13 @@ describe('Ars Magica derived character rules', () => {
 					cost: 'Standard',
 					range: null,
 					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
 					footnote: null,
 				},
 			],
@@ -2196,5 +2274,1039 @@ describe('Ars Magica derived character rules', () => {
 		expect(craft.displayName).toBe('Craft: Blacksmith');
 		expect(craft.detail).toBe('Blacksmith');
 		expect(craft.groupTemplate?.useColonSeparator).toBe(true);
+	});
+
+	it('applies Lords of Men armor rounding, component fallback, advisory helmet perception penalty, and stacking warnings', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Awareness.md',
+					basename: 'Awareness',
+					name: 'Awareness',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: [],
+					untrained: true,
+				},
+				{
+					path: 'abilities/Finesse.md',
+					basename: 'Finesse',
+					name: 'Finesse',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Arcane',
+					specialties: [],
+					untrained: false,
+				},
+			],
+			armor: [
+				{
+					path: 'equipment/armor/Boiled-Leather.md',
+					basename: 'Boiled-Leather',
+					name: 'Boiled Leather',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Body Armor',
+					partialProt: 2,
+					partialLoad: 3,
+					fullProt: 3,
+					fullLoad: 4.5,
+					perceptionPenalty: null,
+					cost: 'Inexpensive',
+					animalOnly: false,
+					source: 'Lords of Men',
+				},
+				{
+					path: 'equipment/armor/Gambeson.md',
+					basename: 'Gambeson',
+					name: 'Gambeson',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Surcoat/Greaves',
+					partialProt: 1,
+					partialLoad: 1.5,
+					fullProt: null,
+					fullLoad: null,
+					perceptionPenalty: null,
+					cost: 'Inexpensive',
+					animalOnly: false,
+					source: 'Lords of Men',
+				},
+				{
+					path: 'equipment/armor/Bascinet.md',
+					basename: 'Bascinet',
+					name: 'Bascinet',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Helmet',
+					partialProt: 2,
+					partialLoad: 1,
+					fullProt: null,
+					fullLoad: null,
+					perceptionPenalty: -1,
+					cost: 'Expensive',
+					animalOnly: false,
+					source: 'Lords of Men',
+				},
+				{
+					path: 'equipment/armor/Plate-Jambes.md',
+					basename: 'Plate-Jambes',
+					name: 'Plate Jambes',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Surcoat/Greaves',
+					partialProt: 1,
+					partialLoad: 0.5,
+					fullProt: null,
+					fullLoad: null,
+					perceptionPenalty: null,
+					cost: 'Expensive',
+					animalOnly: false,
+					source: 'Lords of Men',
+				},
+				{
+					path: 'equipment/armor/Amazon-Armor.md',
+					basename: 'Amazon-Armor',
+					name: 'Amazon Armor',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Body Armor',
+					partialProt: null,
+					partialLoad: null,
+					fullProt: 4,
+					fullLoad: 4,
+					perceptionPenalty: null,
+					cost: 'Standard',
+					animalOnly: false,
+					source: 'Magic - Rival Magic',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Knight', characterType: 'Magus' });
+		ch.characteristics.per.score = 2;
+		ch.abilities = [
+			{ ref: '[[Awareness]]', xp: 5 },
+			{ ref: '[[Finesse]]', xp: 5 },
+		];
+		ch.equipment.armor = [
+			{ ref: '[[Boiled-Leather]]', coverage: 'full', equipped: true }, // Prot 3, Load 4.5
+			{ ref: '[[Gambeson]]', coverage: 'full', equipped: true }, // falls back to partial: Prot 1, Load 1.5
+			{ ref: '[[Bascinet]]', coverage: 'partial', equipped: true }, // Prot 2, Load 1, Per -1
+			{ ref: '[[Plate-Jambes]]', coverage: 'partial', equipped: true }, // Prot 1, Load 0.5
+		];
+
+		const withLoM = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+			optionalRules: {
+				lordsOfMen: {
+					armor: true,
+					crossbows: false,
+					mountedCombat: false,
+					nonLethalCombat: false,
+				},
+			},
+		});
+
+		// Total Load = 4.5 + 1.5 + 1 + 0.5 = 7.5 -> ceil 8
+		expect(withLoM.combat.rawArmorLoad).toBe(7.5);
+		expect(withLoM.combat.armorLoad).toBe(8);
+		expect(withLoM.combat.armorProtection).toBe(7);
+		// Helmet perception penalty is advisory only
+		expect(withLoM.combat.helmetPerceptionPenalty).toBe(-1);
+		expect(withLoM.characteristics.per.effectiveScore).toBe(2);
+		expect(withLoM.hermetic.determiningEffect).toBe(3); // Per 2 + Awareness 1
+		expect(withLoM.hermetic.baseTargeting).toBe(3); // Per 2 + Finesse 1
+		expect(withLoM.combat.armorWarnings).toEqual([
+			'Greaves/jambes are already included in full body armor (Lords of Men).',
+		]);
+
+		// When LoM armor is disabled, warning flags equipped LoM armor
+		const withoutLoM = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(withoutLoM.combat.armorWarnings).toContain(
+			'Equipped armor uses Lords of Men rules (currently disabled in settings).',
+		);
+
+		// Amazon Armor (full-only) falls back to full even if entry says partial
+		ch.equipment.armor = [
+			{ ref: '[[Amazon-Armor]]', coverage: 'partial', equipped: true },
+			{ ref: '[[Boiled-Leather]]', coverage: 'partial', equipped: true }, // Load 3 -> + 4 = 7, + Gambeson 1.5 -> 8.5 -> 9
+			{ ref: '[[Gambeson]]', coverage: 'partial', equipped: true },
+		];
+		const stacked = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+			optionalRules: {
+				lordsOfMen: {
+					armor: true,
+					crossbows: false,
+					mountedCombat: false,
+					nonLethalCombat: false,
+				},
+			},
+		});
+		expect(stacked.armor[0]?.effectiveCoverage).toBe('full');
+		expect(stacked.armor[0]?.protection).toBe(4);
+		expect(stacked.combat.rawArmorLoad).toBe(8.5);
+		expect(stacked.combat.armorLoad).toBe(9);
+		expect(stacked.combat.armorWarnings).toContain(
+			'Multiple body armors equipped simultaneously.',
+		);
+	});
+
+	it('handles Crossbow fixed damage, bow ammunition modifiers, and Lords of Men mounted combat', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Ride.md',
+					basename: 'Ride',
+					name: 'Ride',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: [],
+					untrained: true,
+				},
+				{
+					path: 'abilities/Bows.md',
+					basename: 'Bows',
+					name: 'Bows',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: [],
+					untrained: true,
+				},
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: [],
+					untrained: true,
+				},
+				{
+					path: 'abilities/Crossbow.md',
+					basename: 'Crossbow',
+					name: 'Crossbow',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: [],
+					untrained: true,
+					source: 'Lords of Men',
+				},
+			],
+			weapons: [
+				{
+					path: 'equipment/missile-weapons/Crossbow.md',
+					basename: 'Crossbow',
+					name: 'Crossbow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Crossbow',
+					init: 5,
+					atk: 5,
+					dfn: 0,
+					dam: 8,
+					range: 25,
+					strength: 1,
+					load: 2,
+					cost: 'Expensive',
+					twoHanded: true,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Lords of Men',
+					availability: 'High',
+					damageTypes: ['Piercing'],
+					damageLevels: 2,
+					strengthAddsToDamage: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/missile-weapons/Long-Bow.md',
+					basename: 'Long-Bow',
+					name: 'Long Bow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Bows',
+					init: -2,
+					atk: 4,
+					dfn: 0,
+					dam: 8,
+					range: 30,
+					strength: 2,
+					load: 2,
+					cost: 'Expensive',
+					twoHanded: true,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: ['Piercing'],
+					damageLevels: 2,
+					strengthAddsToDamage: true,
+					footnote: null,
+				},
+				{
+					path: 'equipment/missile-weapons/Armor-Piercing-Arrow.md',
+					basename: 'Armor-Piercing-Arrow',
+					name: 'Armor-Piercing Arrow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Bows',
+					init: -1,
+					atk: -1,
+					dfn: 0,
+					dam: 2,
+					range: -15,
+					strength: 1,
+					load: 0,
+					cost: 'Expensive',
+					twoHanded: false,
+					isAmmunition: true,
+					animalOnly: false,
+					source: 'Magic - Ancient Magic',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
+					footnote: null,
+				},
+				{
+					path: 'equipment/melee-weapons/Lance.md',
+					basename: 'Lance',
+					name: 'Lance',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 0,
+					dam: 5,
+					range: null,
+					strength: 0,
+					load: 2,
+					cost: 'Standard',
+					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Lords of Men',
+					availability: 'High',
+					damageTypes: ['Piercing'],
+					damageLevels: 1,
+					strengthAddsToDamage: true,
+					footnote: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Archer', characterType: 'Companion' });
+		ch.characteristics.str.score = -2;
+		ch.characteristics.dex.score = 1;
+		ch.characteristics.qik.score = 0;
+		ch.abilities = [
+			{ ref: '[[Ride]]', xp: 75 }, // Score 5 -> capped at +3 mounted
+			{ ref: '[[Bows]]', xp: 15 }, // Score 2
+			{ ref: '[[Single-Weapon]]', xp: 15 }, // Score 2
+		];
+		ch.equipment.weapons = [
+			{ ref: '[[Crossbow]]', equipped: true },
+			{
+				ref: '[[Long-Bow]]',
+				equipped: true,
+				ammoRef: '[[Armor-Piercing-Arrow]]',
+			},
+			{ ref: '[[Lance]]', equipped: true },
+		];
+		ch.status.mounted = true;
+
+		// DE mounted combat (lordsOfMen.mountedCombat: false): Ride 5 -> +3 to ALL Attack and Defense (melee AND missile), ignores mountUntrained & mountGait
+		ch.status.mountUntrained = true;
+		ch.status.mountGait = 'gallop';
+		const deMounted = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(deMounted.combat.hasRideAbility).toBe(true);
+		expect(deMounted.combat.lordsOfMenMountedCombat).toBe(false);
+		expect(deMounted.combat.mountedActive).toBe(true);
+		expect(deMounted.combat.mountedBonus).toBe(3);
+		expect(deMounted.combat.mountUntrained).toBe(false);
+		expect(deMounted.combat.mountGait).toBe('stationary');
+		expect(deMounted.weapons[0]?.dam).toBe(8); // Crossbow ignores Str -2
+		expect(deMounted.weapons[0]?.mountedAttackBonus).toBe(3);
+		expect(deMounted.weapons[0]?.mountedDefenseBonus).toBe(3);
+		expect(deMounted.weapons[0]?.mountedMissileAttackPenalty).toBe(0);
+		expect(deMounted.weapons[1]?.dam).toBe(8); // Str -2 + Long Bow 8 + AP Arrow 2 = 8
+		expect(deMounted.weapons[1]?.range).toBe(15); // 30 - 15
+		expect(deMounted.weapons[1]?.atk).toBe(9); // Dex 1 + Bows 2 + (4 - 1) + Mounted 3 (DE)
+		expect(deMounted.weapons[1]?.dfn).toBe(5); // Qik 0 + Bows 2 + 0 + Mounted 3
+		expect(deMounted.weapons[1]?.init).toBe(-6); // Qik 0 + (-2 - 1) - Enc 3 (total load 6, Str -2)
+		expect(deMounted.weapons[1]?.strengthReq).toBe(3); // 2 + 1
+		expect(deMounted.weapons[1]?.mountedAttackBonus).toBe(3);
+		expect(deMounted.weapons[1]?.mountedDefenseBonus).toBe(3);
+		expect(deMounted.weapons[1]?.mountedMissileAttackPenalty).toBe(0);
+		expect(deMounted.weapons[2]?.mountedAttackBonus).toBe(3);
+		expect(deMounted.weapons[2]?.mountedDefenseBonus).toBe(3);
+		expect(deMounted.weapons[2]?.lanceOnFootWarning).toBe(false);
+
+		// Verify dismounted Lance warns even under DE rules
+		ch.status.mounted = false;
+		const deOnFoot = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(deOnFoot.weapons[2]?.lanceOnFootWarning).toBe(true);
+
+		// Restore mounted + battle-trained + stationary for LoM check
+		ch.status.mounted = true;
+		ch.status.mountUntrained = undefined;
+		ch.status.mountGait = undefined;
+		// Verify Str +3 also doesn't change Crossbow damage
+		ch.characteristics.str.score = 3;
+		const withMounted = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+			optionalRules: {
+				lordsOfMen: {
+					armor: false,
+					crossbows: true,
+					mountedCombat: true,
+					nonLethalCombat: false,
+				},
+			},
+		});
+		expect(withMounted.combat.lordsOfMenMountedCombat).toBe(true);
+		expect(withMounted.weapons[0]?.dam).toBe(8); // Fixed damage!
+		expect(withMounted.combat.mountedBonus).toBe(3); // min(5, 3)
+		// Melee Lance gets +3 Atk and +3 Dfn
+		expect(withMounted.weapons[2]?.mountedAttackBonus).toBe(3);
+		expect(withMounted.weapons[2]?.mountedDefenseBonus).toBe(3);
+		// Missile Long Bow gets +0 Atk and +3 Dfn
+		expect(withMounted.weapons[1]?.mountedAttackBonus).toBe(0);
+		expect(withMounted.weapons[1]?.mountedDefenseBonus).toBe(3);
+		expect(withMounted.weapons[1]?.atk).toBe(6);
+		expect(withMounted.weapons[1]?.dfn).toBe(5); // Qik 0 + Bows 2 + 0 + Mounted 3
+		expect(withMounted.combat.mountedMissileAttackPenalty).toBe(0);
+		expect(withMounted.combat.mountedMissileDefenseAdvisory).toBe(0);
+
+		// LoM gait penalties apply to missile Atk only and report advisory Dfn vs missiles
+		const lomRules = {
+			lordsOfMen: {
+				armor: false,
+				crossbows: true,
+				mountedCombat: true,
+				nonLethalCombat: false,
+			},
+		};
+		for (const [gait, penalty, advisory] of [
+			['walk_trot', -1, 1],
+			['canter', -3, 3],
+			['gallop', -6, 6],
+		] as const) {
+			ch.status.mountGait = gait;
+			const moving = computeCharacterDerived(ch, refs, {
+				linkedData: {},
+				optionalRules: lomRules,
+			});
+			expect(moving.combat.mountGait).toBe(gait);
+			expect(moving.combat.mountedMissileAttackPenalty).toBe(penalty);
+			expect(moving.combat.mountedMissileDefenseAdvisory).toBe(advisory);
+			// Missile weapons take gait penalty
+			expect(moving.weapons[0]?.mountedMissileAttackPenalty).toBe(penalty);
+			expect(moving.weapons[1]?.mountedMissileAttackPenalty).toBe(penalty);
+			expect(moving.weapons[1]?.atk).toBe(6 + penalty);
+			// Melee Lance unaffected by gait penalty
+			expect(moving.weapons[2]?.mountedMissileAttackPenalty).toBe(0);
+		}
+
+		// LoM untrained mount zeroes Ride bonus, while gait missile penalty still applies
+		ch.status.mountUntrained = true;
+		ch.status.mountGait = 'canter';
+		const untrainedMoving = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+			optionalRules: lomRules,
+		});
+		expect(untrainedMoving.combat.mountUntrained).toBe(true);
+		expect(untrainedMoving.combat.mountedBonus).toBe(0);
+		expect(untrainedMoving.weapons[2]?.mountedAttackBonus).toBe(0);
+		expect(untrainedMoving.weapons[2]?.mountedDefenseBonus).toBe(0);
+		expect(untrainedMoving.weapons[1]?.mountedDefenseBonus).toBe(0);
+		expect(untrainedMoving.weapons[1]?.mountedMissileAttackPenalty).toBe(-3);
+		expect(untrainedMoving.weapons[1]?.atk).toBe(3); // 6 - 3
+
+		// Lance on foot triggers advisory when mountedCombat is enabled
+		ch.status.mounted = false;
+		const onFoot = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+			optionalRules: lomRules,
+		});
+		expect(onFoot.weapons[2]?.lanceOnFootWarning).toBe(true);
+
+		// Character without Ride ability cannot activate mounted combat even if status.mounted is true
+		ch.abilities = [];
+		ch.status.mounted = true;
+		const noRide = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(noRide.combat.hasRideAbility).toBe(false);
+		expect(noRide.combat.mountedActive).toBe(false);
+		expect(noRide.combat.mountedBonus).toBe(0);
+		expect(noRide.weapons[2]?.lanceOnFootWarning).toBe(true);
+	});
+
+	it('tracks Lords of Men bruises when nonLethalCombat is enabled and ignores them when disabled', () => {
+		const ch = createDefaultCharacter({ name: 'Brawler', characterType: 'Grog' });
+		ch.status.wounds.light = 1; // -1
+		ch.status.bruises = {
+			light: 1, // -1
+			medium: 1, // -3
+			heavy: 0,
+			incapacitated: 1,
+			fatal: 0,
+		};
+
+		const off = computeCharacterDerived(ch, createMockRefs({}), {
+			linkedData: {},
+		});
+		expect(off.bruises.enabled).toBe(false);
+		expect(off.bruises.penalty).toBe(0);
+		expect(off.bruises.isUnconscious).toBe(false);
+		expect(off.totalPenalty).toBe(-1);
+
+		const on = computeCharacterDerived(ch, createMockRefs({}), {
+			linkedData: {},
+			optionalRules: {
+				lordsOfMen: {
+					armor: false,
+					crossbows: false,
+					mountedCombat: false,
+					nonLethalCombat: true,
+				},
+			},
+		});
+		expect(on.bruises.enabled).toBe(true);
+		expect(on.bruises.penalty).toBe(-4);
+		expect(on.bruises.isUnconscious).toBe(true);
+		expect(on.totalPenalty).toBe(-5);
+	});
+
+	it('computes gear load, combat-drop exclusion, ability gear bonuses, and carried Vis rollup', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Athletics.md',
+					basename: 'Athletics',
+					name: 'Athletics',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: ['distance jumping'],
+					untrained: true,
+				},
+			],
+			gear: [
+				{
+					path: 'equipment/tools-and-gear/10-Foot-Pole.md',
+					basename: '10-Foot-Pole',
+					name: '10-Foot Pole',
+					aliases: [],
+					tags: [],
+					category: 'gear',
+					gearType: 'Adventuring Gear',
+					ability: 'Athletics',
+					specialty: 'distance jumping',
+					assistance: 'Major',
+					bonusNote: '-3 Ease Factor',
+					source: 'Social - Grogs',
+				},
+				{
+					path: 'equipment/tools-and-gear/Alembic.md',
+					basename: 'Alembic',
+					name: 'Alembic',
+					aliases: [],
+					tags: [],
+					category: 'gear',
+					gearType: 'Alchemical Apparatus',
+					ability: null,
+					specialty: null,
+					assistance: null,
+					bonusNote: null,
+					source: 'The Mysteries (Revised)',
+				},
+			],
+			thingsOfVirtue: [
+				{
+					path: 'equipment/things-of-virtue/Centaury.md',
+					basename: 'Centaury',
+					name: 'Centaury',
+					aliases: [],
+					tags: [],
+					category: 'thing-of-virtue',
+					virtueItemType: 'Herb of Virtue',
+					visPawns: 2,
+					visArt: 'Rego',
+					shapeMaterialBonuses: ['+3 Flight'],
+					source: 'Realms of Power - Magic',
+				},
+				{
+					path: 'equipment/things-of-virtue/Amethyst.md',
+					basename: 'Amethyst',
+					name: 'Amethyst',
+					aliases: [],
+					tags: [],
+					category: 'thing-of-virtue',
+					virtueItemType: 'Object of Virtue',
+					visPawns: 1,
+					visArt: 'Mentem',
+					shapeMaterialBonuses: [],
+					source: 'Realms of Power - Magic',
+				},
+			],
+			equipmentReferences: [
+				{
+					path: 'equipment/references/The-Grog-Pack.md',
+					basename: 'The-Grog-Pack',
+					name: 'The Grog Pack',
+					aliases: [],
+					tags: [],
+					category: 'equipment-reference',
+					referenceType: 'Equipment Kit',
+					source: 'Social - Grogs',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Magus', characterType: 'Magus' });
+		ch.abilities = [{ ref: '[[Athletics]]', xp: 5 }];
+		ch.equipment.miscLoad = 1;
+		ch.equipment.gear = [
+			{ ref: '[[10-Foot-Pole]]', quantity: 1, load: 1, carried: true },
+			{
+				ref: '[[The-Grog-Pack]]',
+				quantity: 1,
+				load: 4,
+				carried: true,
+				combatDrop: true,
+			},
+			{ ref: '[[Alembic]]', quantity: 2, carried: true },
+			{ ref: '[[Centaury]]', quantity: 2, carried: true, enriched: false }, // 4 pawns Rego + Flight
+			{ ref: '[[Amethyst]]', quantity: 1, carried: true, enriched: true }, // Enriched -> 0 raw Vis
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(derived.combat.gearLoad).toBe(5);
+		expect(derived.combat.combatGearLoad).toBe(1);
+		expect(derived.combat.totalLoad).toBe(6);
+		expect(derived.combat.combatLoad).toBe(2);
+		expect(derived.abilities[0]?.gearBonuses).toEqual([
+			{
+				ref: '[[10-Foot-Pole]]',
+				displayName: '10-Foot Pole',
+				specialty: 'distance jumping',
+				assistance: 'Major',
+				bonusNote: '-3 Ease Factor',
+			},
+		]);
+		expect(derived.vis.totalPawns).toBe(4);
+		expect(derived.vis.byArt).toHaveLength(1);
+		expect(derived.vis.byArt[0]?.art).toBe('Rego');
+		expect(derived.vis.byArt[0]?.pawns).toBe(4);
+		expect(derived.vis.shapeMaterialItems).toEqual([
+			{
+				index: 3,
+				ref: '[[Centaury]]',
+				displayName: 'Centaury',
+				bonuses: ['+3 Flight'],
+			},
+		]);
+		expect(derived.vis.apparatusItems).toEqual([
+			{
+				index: 2,
+				ref: '[[Alembic]]',
+				displayName: 'Alembic',
+				quantity: 2,
+			},
+		]);
+	});
+
+	it('covers Stage 2 edge cases: fractional Prot, ammo sync/gating, Ride < 3, heavy/fatal bruises, qty 0 & group abilities', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Ride.md',
+					basename: 'Ride',
+					name: 'Ride',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: [],
+					untrained: true,
+				},
+				{
+					path: 'abilities/Area-Lore.md',
+					basename: 'Area-Lore',
+					name: '(Area) Lore',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: [],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Craft-Type.md',
+					basename: 'Craft-Type',
+					name: 'Craft (Type)',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: [],
+					untrained: false,
+				},
+			],
+			armor: [
+				{
+					path: 'equipment/armor/Reinforced.md',
+					basename: 'Reinforced',
+					name: 'Reinforced',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Body Armor',
+					partialProt: 2.5,
+					partialLoad: 2.5,
+					fullProt: 3.5,
+					fullLoad: 3.5,
+					perceptionPenalty: null,
+					cost: 'Standard',
+					animalOnly: false,
+					source: 'Lords of Men',
+				},
+				{
+					path: 'equipment/armor/Greaves.md',
+					basename: 'Greaves',
+					name: 'Boiled-Leather Greaves',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Surcoat/Greaves',
+					partialProt: 1,
+					partialLoad: 1,
+					fullProt: null,
+					fullLoad: null,
+					perceptionPenalty: null,
+					cost: 'Inexpensive',
+					animalOnly: false,
+					source: 'Lords of Men',
+				},
+				{
+					path: 'equipment/armor/Helm.md',
+					basename: 'Helm',
+					name: 'Helm',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					armorType: 'Helmet',
+					partialProt: 1.5,
+					partialLoad: 1.5,
+					fullProt: null,
+					fullLoad: null,
+					perceptionPenalty: -2,
+					cost: 'Expensive',
+					animalOnly: false,
+					source: 'Lords of Men',
+				},
+			],
+			weapons: [
+				{
+					path: 'equipment/missile-weapons/Short-Bow.md',
+					basename: 'Short-Bow',
+					name: 'Short Bow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Bows',
+					init: -1,
+					atk: 3,
+					dfn: 0,
+					dam: 6,
+					range: 10,
+					strength: -1,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: true,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
+					footnote: null,
+				},
+				{
+					path: 'equipment/missile-weapons/Heavy-Arrow.md',
+					basename: 'Heavy-Arrow',
+					name: 'Heavy Arrow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Bows',
+					init: 0,
+					atk: 0,
+					dfn: 1,
+					dam: 1,
+					range: -15,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					isAmmunition: true,
+					animalOnly: false,
+					source: 'Custom',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
+					footnote: null,
+				},
+				{
+					path: 'equipment/missile-weapons/Crossbow.md',
+					basename: 'Crossbow',
+					name: 'Crossbow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Crossbow',
+					init: 5,
+					atk: 5,
+					dfn: 0,
+					dam: 8,
+					range: 25,
+					strength: 1,
+					load: 2,
+					cost: 'Expensive',
+					twoHanded: true,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Lords of Men',
+					availability: 'High',
+					damageTypes: ['Piercing'],
+					damageLevels: 2,
+					strengthAddsToDamage: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/natural-weapons/Claws.md',
+					basename: 'Claws',
+					name: 'Claws',
+					aliases: [],
+					tags: [],
+					category: 'natural-weapon',
+					weaponKind: 'natural',
+					ability: 'Brawl',
+					init: 0,
+					atk: 2,
+					dfn: 1,
+					dam: 1,
+					range: null,
+					strength: null,
+					load: null,
+					cost: null,
+					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Definitive Edition',
+					availability: null,
+					damageTypes: [],
+					damageLevels: null,
+					strengthAddsToDamage: true,
+					footnote: null,
+				},
+				{
+					path: 'equipment/melee-weapons/Lance.md',
+					basename: 'Lance',
+					name: 'Lance',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 0,
+					dam: 5,
+					range: null,
+					strength: 0,
+					load: 2,
+					cost: 'Standard',
+					twoHanded: false,
+					isAmmunition: false,
+					animalOnly: false,
+					source: 'Lords of Men',
+					availability: 'High',
+					damageTypes: ['Piercing'],
+					damageLevels: 1,
+					strengthAddsToDamage: true,
+					footnote: null,
+				},
+			],
+			gear: [
+				{
+					path: 'equipment/tools-and-gear/Map.md',
+					basename: 'Map',
+					name: 'Map',
+					aliases: [],
+					tags: [],
+					category: 'gear',
+					gearType: 'Adventuring Gear',
+					ability: 'Area Lore',
+					specialty: null,
+					assistance: 'Minor',
+					bonusNote: '-1 Ease Factor',
+					source: 'Social - Grogs',
+				},
+				{
+					path: 'equipment/tools-and-gear/Hammer.md',
+					basename: 'Hammer',
+					name: 'Hammer',
+					aliases: [],
+					tags: [],
+					category: 'gear',
+					gearType: 'Tool',
+					ability: 'Craft (Blacksmith)',
+					specialty: null,
+					assistance: 'Minor',
+					bonusNote: '-1 Ease Factor',
+					source: 'Custom',
+				},
+			],
+			thingsOfVirtue: [
+				{
+					path: 'equipment/things-of-virtue/Vim-Gem.md',
+					basename: 'Vim-Gem',
+					name: 'Vim Gem',
+					aliases: [],
+					tags: [],
+					category: 'thing-of-virtue',
+					virtueItemType: 'Object of Virtue',
+					visPawns: 3,
+					visArt: '[[Vim]]',
+					shapeMaterialBonuses: [],
+					source: 'Custom',
+				},
+				{
+					path: 'equipment/things-of-virtue/Aqua-Stone.md',
+					basename: 'Aqua-Stone',
+					name: 'Aqua Stone',
+					aliases: [],
+					tags: [],
+					category: 'thing-of-virtue',
+					virtueItemType: 'Formed Stone',
+					visPawns: 2,
+					visArt: 'Aquam',
+					shapeMaterialBonuses: ['+2 Water'],
+					source: 'Custom',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Tester', characterType: 'Magus' });
+		ch.size = 1; // wound/bruise step 6
+		ch.abilities = [
+			{ ref: '[[Ride]]', xp: 15 }, // Score 2
+			{ ref: '[[Area-Lore|Normandy Lore]]', detail: 'Normandy', xp: 5 },
+			{ ref: '[[Craft-Type|Craft: Blacksmith]]', detail: 'Blacksmith', xp: 5 },
+		];
+		ch.equipment.armor = [
+			{ ref: '[[Reinforced]]', coverage: 'partial', equipped: true }, // 2.5 Prot / 2.5 Load
+			{ ref: '[[Greaves]]', coverage: 'partial', equipped: true }, // 1 Prot / 1 Load (no warning with partial!)
+			{ ref: '[[Helm]]', coverage: 'partial', equipped: false }, // unequipped -> excluded
+		];
+		ch.equipment.weapons = [
+			{ ref: '[[Short-Bow]]', equipped: true, ammoRef: '[[Heavy-Arrow]]' }, // load 1 + 1 = 2, range max(0, 10 - 15) = 0
+			{ ref: '[[Crossbow]]', equipped: true, ammoRef: '[[Heavy-Arrow]]' }, // incompatible -> ammo ignored! load 2
+			{ ref: '[[Claws]]', equipped: true },
+			{ ref: '[[Lance]]', equipped: false }, // unequipped -> no lance-on-foot warning
+		];
+		ch.equipment.gear = [
+			{ ref: '[[Map]]', quantity: 1, load: 0.5, carried: true },
+			{ ref: '[[Hammer]]', quantity: 0, load: 2, carried: true }, // qty 0 -> excluded from load & bonus!
+			{ ref: '[[Vim-Gem]]', quantity: 1, carried: true },
+			{ ref: '[[Aqua-Stone]]', quantity: 1, carried: true, enriched: false },
+			{ ref: '[[Aqua-Stone]]', quantity: 1, carried: false, enriched: false }, // not carried -> excluded
+		];
+		ch.status.mounted = true;
+		ch.status.bruises = {
+			light: 0,
+			medium: 0,
+			heavy: 1, // -5
+			incapacitated: 0,
+			fatal: 1, // unconscious
+		};
+
+		const derived = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+			optionalRules: {
+				lordsOfMen: {
+					armor: true,
+					crossbows: true,
+					mountedCombat: true,
+					nonLethalCombat: true,
+				},
+			},
+		});
+
+		// Fractional Prot 2.5 + 1 = 3.5 -> 4; Load 2.5 + 1 = 3.5 -> 4; unequipped Helm excluded
+		expect(derived.combat.rawArmorProtection).toBe(3.5);
+		expect(derived.combat.armorProtection).toBe(4);
+		expect(derived.combat.helmetPerceptionPenalty).toBe(0);
+		expect(derived.combat.armorWarnings).toEqual([]);
+
+		// Ammo load synced into weaponLoad (Short Bow 2 + Crossbow 2 = 4) & range clamped to 0
+		expect(derived.weapons[0]?.load).toBe(2);
+		expect(derived.weapons[0]?.range).toBe(0);
+		expect(derived.combat.weaponLoad).toBe(4);
+		// Crossbow ignored bow arrow
+		expect(derived.weapons[1]?.ammoResolved).toBe(false);
+		expect(derived.weapons[1]?.dam).toBe(8);
+		// Mounted bonus = Ride 2 (Natural weapon gets +2 Atk/+2 Dfn; unequipped Lance no warning)
+		expect(derived.weapons[2]?.mountedAttackBonus).toBe(2);
+		expect(derived.weapons[2]?.mountedDefenseBonus).toBe(2);
+		expect(derived.weapons[3]?.lanceOnFootWarning).toBe(false);
+
+		// Bruises Size 1 ranges + Heavy (-5) + Fatal (unconscious)
+		expect(derived.bruises.ranges.heavy).toBe('13–18');
+		expect(derived.bruises.penalty).toBe(-5);
+		expect(derived.bruises.isUnconscious).toBe(true);
+
+		// Qty 0 Hammer excluded from load and ability bonuses; Map matches (Area) Lore
+		expect(derived.combat.gearLoad).toBe(0.5);
+		expect(derived.abilities[1]?.gearBonuses).toHaveLength(1);
+		expect(derived.abilities[2]?.gearBonuses).toHaveLength(0);
+
+		// Multi-Art Vis grouping sorted alphabetically, wikilink stripped from [[Vim]]
+		expect(derived.vis.totalPawns).toBe(5);
+		expect(derived.vis.byArt.map((g) => g.art)).toEqual(['Aquam', 'Vim']);
 	});
 });

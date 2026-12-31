@@ -10,9 +10,12 @@ import type {
 	CharacterIdentity,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
+import { ArmorPickerModal } from '../components/ArmorPickerModal';
+import { GearPickerModal } from '../components/GearPickerModal';
 import { MarkdownPreview } from '../components/MarkdownPreview';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
 import { VaultLink } from '../components/VaultLink';
+import { WeaponPickerModal } from '../components/WeaponPickerModal';
+import { EquipmentReferencesMenu } from '../character/EquipmentReferencesMenu';
 import { usePluginContext } from '../context/plugin-context';
 import { CreationBudgetBanner } from './CreationBudgetBanner';
 
@@ -43,7 +46,7 @@ export function FinalTouchesStage({
 	onJumpToStage,
 	onFinish,
 }: FinalTouchesStageProps): JSX.Element {
-	const { app, referenceIndex } = usePluginContext();
+	const { app, settings, referenceIndex } = usePluginContext();
 	const [removeBreakdown, setRemoveBreakdown] = useState(false);
 	const [isEditingConcept, setIsEditingConcept] = useState(
 		body.trim().length === 0,
@@ -116,33 +119,101 @@ export function FinalTouchesStage({
 	};
 
 	const openAddArmor = () => {
-		new ReferencePickerModal(app, referenceIndex, 'armor', (item) => {
-			onUpdate({
-				...state,
-				equipment: {
-					...state.equipment,
-					armor: [
-						...state.equipment.armor,
-						{ ref: item.ref, coverage: 'partial', equipped: true },
-					],
-				},
-			});
-		}).open();
+		new ArmorPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onUpdate({
+					...state,
+					equipment: {
+						...state.equipment,
+						armor: [
+							...state.equipment.armor,
+							{
+								ref: item.ref,
+								coverage: item.defaultCoverage,
+								equipped: true,
+							},
+						],
+					},
+				});
+			},
+			{
+				lordsOfMenArmor: settings.optionalRules.lordsOfMen.armor,
+				sourcePath,
+			},
+		).open();
 	};
 
 	const openAddWeapon = () => {
-		new ReferencePickerModal(app, referenceIndex, 'weapon', (item) => {
-			onUpdate({
-				...state,
-				equipment: {
-					...state.equipment,
-					weapons: [
-						...state.equipment.weapons,
-						{ ref: item.ref, equipped: true },
-					],
-				},
-			});
-		}).open();
+		new WeaponPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onUpdate({
+					...state,
+					equipment: {
+						...state.equipment,
+						weapons: [
+							...state.equipment.weapons,
+							{ ref: item.ref, equipped: true },
+						],
+					},
+				});
+			},
+			{
+				lordsOfMenCrossbows: settings.optionalRules.lordsOfMen.crossbows,
+				sourcePath,
+			},
+		).open();
+	};
+
+	const openAddGear = () => {
+		new GearPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onUpdate({
+					...state,
+					equipment: {
+						...state.equipment,
+						gear: [
+							...state.equipment.gear,
+							{ ref: item.ref, quantity: 1, carried: true },
+						],
+					},
+				});
+			},
+			{ sourcePath },
+		).open();
+	};
+
+	const grogPackNote = referenceIndex.getEquipmentReference('The Grog Pack');
+	const hasGrogPack = state.equipment.gear.some((g) =>
+		g.ref.toLowerCase().includes('grog-pack') ||
+		g.ref.toLowerCase().includes('grog pack'),
+	);
+
+	const addGrogPack = () => {
+		const ref = grogPackNote
+			? referenceIndex.formatNoteWikilink(grogPackNote)
+			: '[[The Grog Pack]]';
+		onUpdate({
+			...state,
+			equipment: {
+				...state.equipment,
+				gear: [
+					...state.equipment.gear,
+					{
+						ref,
+						quantity: 1,
+						load: 4,
+						carried: true,
+						combatDrop: true,
+					},
+				],
+			},
+		});
 	};
 
 	const auditStages = summary.activeStages.filter((s) => s !== 'final-touches');
@@ -556,12 +627,32 @@ export function FinalTouchesStage({
 								>
 									+ Armor
 								</button>
+								<button
+									type="button"
+									class="arm-small-btn"
+									onClick={openAddGear}
+								>
+									+ Gear
+								</button>
+								{!hasGrogPack && (
+									<button
+										type="button"
+										class="arm-small-btn"
+										title="Add The Grog Pack (Load 4, droppable in combat)"
+										onClick={addGrogPack}
+									>
+										+ Grog pack
+									</button>
+								)}
+								<EquipmentReferencesMenu sourcePath={sourcePath} />
 							</div>
 						</div>
-						{derived.weapons.length === 0 && derived.armor.length === 0 ? (
+						{derived.weapons.length === 0 &&
+						derived.armor.length === 0 &&
+						derived.gear.length === 0 ? (
 							<p class="arm-empty-hint">
-								Optional starting weapons and armor (can also be equipped later
-								on the Combat &amp; social tab).
+								Optional starting weapons, armor, and gear (can also be edited
+								later on the Equipment or Combat &amp; social tabs).
 							</p>
 						) : (
 							<ul class="arm-vf-list">
@@ -612,7 +703,9 @@ export function FinalTouchesStage({
 												displayLabel={a.displayName}
 											/>
 											<span class="arm-pill arm-pill-subtle">
-												Armor ({a.coverage})
+												{a.armorType !== 'Body Armor'
+													? a.armorType
+													: `Armor (${a.effectiveCoverage})`}
 											</span>
 											<button
 												type="button"
@@ -625,6 +718,39 @@ export function FinalTouchesStage({
 															...state.equipment,
 															armor: state.equipment.armor.filter(
 																(_, idx) => idx !== a.index,
+															),
+														},
+													})
+												}
+											>
+												×
+											</button>
+										</div>
+									</li>
+								))}
+								{derived.gear.map((g) => (
+									<li key={`g-${g.index}`} class="arm-vf-item">
+										<div class="arm-vf-main">
+											<VaultLink
+												linkRef={g.ref}
+												sourcePath={sourcePath}
+												displayLabel={g.displayName}
+											/>
+											<span class="arm-pill arm-pill-subtle">
+												{g.subtypeLabel}
+												{g.combatDrop ? ' · Drop' : ''}
+											</span>
+											<button
+												type="button"
+												class="arm-icon-btn arm-remove-btn"
+												aria-label={`Remove ${g.displayName}`}
+												onClick={() =>
+													onUpdate({
+														...state,
+														equipment: {
+															...state.equipment,
+															gear: state.equipment.gear.filter(
+																(_, idx) => idx !== g.index,
 															),
 														},
 													})

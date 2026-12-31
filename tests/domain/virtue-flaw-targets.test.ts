@@ -31,6 +31,10 @@ function createAbilityLookup(abilities: AbilityRef[]): ReferenceLookup {
 		getGuideline: () => undefined,
 		getArmor: () => undefined,
 		getWeapon: () => undefined,
+		getGear: () => undefined,
+		getFormulaItem: () => undefined,
+		getThingOfVirtue: () => undefined,
+		getEquipmentReference: () => undefined,
 		listAbilities: () =>
 			[...abilities].sort((a, b) => a.name.localeCompare(b.name)),
 		listVirtues: () => [],
@@ -39,6 +43,10 @@ function createAbilityLookup(abilities: AbilityRef[]): ReferenceLookup {
 		listGuidelines: () => [],
 		listArmor: () => [],
 		listWeapons: () => [],
+		listGear: () => [],
+		listFormulaItems: () => [],
+		listThingsOfVirtue: () => [],
+		listEquipmentReferences: () => [],
 	};
 }
 
@@ -180,6 +188,7 @@ describe('Virtue and Flaw target resolution and dropdown helpers', () => {
 				hasAffinity: false,
 				xpToNext: 15,
 				suggestedSpecialties: [],
+				gearBonuses: [],
 				resolved: true,
 			},
 			{
@@ -196,6 +205,7 @@ describe('Virtue and Flaw target resolution and dropdown helpers', () => {
 				hasAffinity: false,
 				xpToNext: 10,
 				suggestedSpecialties: [],
+				gearBonuses: [],
 				resolved: false,
 			},
 		];
@@ -320,6 +330,7 @@ describe('Virtue and Flaw target resolution and dropdown helpers', () => {
 				hasAffinity: false,
 				xpToNext: 15,
 				suggestedSpecialties: ['geography', 'history'],
+				gearBonuses: [],
 				resolved: true,
 			},
 			{
@@ -337,6 +348,7 @@ describe('Virtue and Flaw target resolution and dropdown helpers', () => {
 				hasAffinity: false,
 				xpToNext: 10,
 				suggestedSpecialties: ['geography', 'history'],
+				gearBonuses: [],
 				resolved: true,
 			},
 		];

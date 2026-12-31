@@ -19,6 +19,10 @@ const EMPTY_REFS: ReferenceLookup = {
 	getGuideline: () => undefined,
 	getArmor: () => undefined,
 	getWeapon: () => undefined,
+	getGear: () => undefined,
+	getFormulaItem: () => undefined,
+	getThingOfVirtue: () => undefined,
+	getEquipmentReference: () => undefined,
 	listAbilities: () => [],
 	listVirtues: () => [],
 	listFlaws: () => [],
@@ -26,6 +30,10 @@ const EMPTY_REFS: ReferenceLookup = {
 	listGuidelines: () => [],
 	listArmor: () => [],
 	listWeapons: () => [],
+	listGear: () => [],
+	listFormulaItems: () => [],
+	listThingsOfVirtue: () => [],
+	listEquipmentReferences: () => [],
 };
 
 describe('Character defaults and serialization', () => {
@@ -531,5 +539,148 @@ describe('Character defaults and serialization', () => {
 			notes: undefined,
 		});
 		expect(restored.abilities[1]?.detail).toBeUndefined();
+	});
+
+	it('round-trips gear, weapon ammo_ref, bruises, and mounted status cleanly while omitting empty optional fields', () => {
+		const ch = createDefaultCharacter({ name: 'Mounted Archer', characterType: 'Companion' });
+		ch.equipment.weapons = [
+			{
+				ref: '[[Long-Bow]]',
+				equipped: true,
+				ammoRef: '[[Armor-Piercing-Arrow]]',
+			},
+		];
+		ch.equipment.gear = [
+			{
+				ref: '[[The-Grog-Pack]]',
+				quantity: 1,
+				load: 4,
+				carried: true,
+				combatDrop: true,
+			},
+			{
+				ref: '[[Centaury]]',
+				quantity: 2,
+				carried: true,
+				enriched: true,
+				notes: 'Moon-dried',
+			},
+		];
+		ch.status.bruises = {
+			light: 2,
+			medium: 1,
+			heavy: 0,
+			incapacitated: 0,
+			fatal: 0,
+		};
+		ch.status.mounted = true;
+		ch.status.mountUntrained = true;
+		ch.status.mountGait = 'canter';
+
+		const derived = computeCharacterSummary(ch, EMPTY_REFS, { linkedData: {} });
+		const serialized = serializeCharacter(ch, derived);
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+
+		expect(restored.equipment.weapons[0]?.ammoRef).toBe(
+			'[[Armor-Piercing-Arrow]]',
+		);
+		expect(restored.equipment.gear).toEqual([
+			{
+				ref: '[[The-Grog-Pack]]',
+				quantity: 1,
+				load: 4,
+				carried: true,
+				combatDrop: true,
+			},
+			{
+				ref: '[[Centaury]]',
+				quantity: 2,
+				carried: true,
+				enriched: true,
+				notes: 'Moon-dried',
+			},
+		]);
+		expect(restored.status.bruises).toEqual({
+			light: 2,
+			medium: 1,
+			heavy: 0,
+			incapacitated: 0,
+			fatal: 0,
+		});
+		expect(restored.status.mounted).toBe(true);
+		expect(restored.status.mountUntrained).toBe(true);
+		expect(restored.status.mountGait).toBe('canter');
+
+		// Empty optional fields are omitted
+		const bare = createDefaultCharacter({ name: 'Bare' });
+		const bareDerived = computeCharacterSummary(bare, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const bareSerialized = serializeCharacter(bare, bareDerived);
+		const bareEquip = bareSerialized.data['equipment'] as Record<
+			string,
+			unknown
+		>;
+		const bareStatus = bareSerialized.data['status'] as Record<string, unknown>;
+		expect('gear' in bareEquip).toBe(false);
+		expect('bruises' in bareStatus).toBe(false);
+		expect('mounted' in bareStatus).toBe(false);
+		expect('mount_untrained' in bareStatus).toBe(false);
+		expect('mount_gait' in bareStatus).toBe(false);
+	});
+
+	it('handles legacy notes, zero quantities/loads, all-zero bruises, and whitespace-only strings', () => {
+		const legacy = deserializeCharacter(
+			{ name: 'Legacy Knight', character_type: 'Companion' },
+			{
+				equipment: {
+					weapons: [{ ref: '[[Long-Sword]]', equipped: true, ammo_ref: '   ', notes: '  ' }],
+					gear: [
+						{ ref: '[[Herb]]', quantity: 0, load: 0, notes: '  ' },
+						{ ref: '[[Negative]]', quantity: -3, load: -1, carried: false },
+					],
+				},
+				status: {
+					wounds: { light: 0, medium: 0, heavy: 0, incapacitated: 0 },
+					bruises: { light: 0, medium: 0, heavy: 0, incapacitated: 0, fatal: 0 },
+					mounted: false,
+					mount_untrained: false,
+					mount_gait: 'stationary',
+				},
+			},
+		);
+
+		expect(legacy.equipment.weapons[0]?.ammoRef).toBeUndefined();
+		expect(legacy.equipment.weapons[0]?.notes).toBeUndefined();
+		expect(legacy.equipment.gear).toEqual([
+			{ ref: '[[Herb]]', quantity: 0, load: 0, carried: true },
+			{ ref: '[[Negative]]', quantity: 0, carried: false },
+		]);
+		expect(legacy.status.bruises).toBeUndefined();
+		expect(legacy.status.mounted).toBeUndefined();
+		expect(legacy.status.mountUntrained).toBeUndefined();
+		expect(legacy.status.mountGait).toBeUndefined();
+
+		const invalidGait = deserializeCharacter(
+			{ name: 'Invalid Gait', character_type: 'Companion' },
+			{
+				status: {
+					mount_gait: 'flying',
+				},
+			},
+		);
+		expect(invalidGait.status.mountGait).toBeUndefined();
+
+		const derived = computeCharacterSummary(legacy, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const serialized = serializeCharacter(legacy, derived);
+		const sEquip = serialized.data['equipment'] as Record<string, unknown>;
+		const sWeapons = sEquip['weapons'] as Record<string, unknown>[];
+		expect('ammo_ref' in (sWeapons[0] ?? {})).toBe(false);
+		expect('bruises' in (serialized.data['status'] as Record<string, unknown>)).toBe(false);
 	});
 });

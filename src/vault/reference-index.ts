@@ -9,16 +9,26 @@ import type {
 	AbilityRef,
 	AnyReferenceNote,
 	ArmorRef,
+	BaseReferenceNote,
+	EquipmentReferenceRef,
 	FlawRef,
+	FormulaItemRef,
+	GearRef,
 	GuidelineRef,
 	ReferenceCategory,
 	ReferenceLookup,
 	SpellRef,
+	ThingOfVirtueRef,
 	VirtueRef,
 	WeaponKind,
 	WeaponRef,
 } from './reference-types';
-import { lookupKeysForRef } from './wikilink';
+import {
+	findNoteByPath,
+	formatDisambiguatedWikilink,
+	isPathQualifiedRef,
+} from './lookup-helpers';
+import { lookupKeysForRef, parseWikilink } from './wikilink';
 
 type IndexListener = () => void;
 
@@ -43,6 +53,22 @@ const DEFAULT_SUBFOLDERS: Record<
 	naturalWeapons: {
 		subfolder: 'equipment/natural-weapons',
 		category: 'natural-weapon',
+	},
+	toolsAndGear: {
+		subfolder: 'equipment/tools-and-gear',
+		category: 'gear',
+	},
+	alchemyAndMedicine: {
+		subfolder: 'equipment/alchemy-and-medicine',
+		category: 'alchemy-medicine',
+	},
+	thingsOfVirtue: {
+		subfolder: 'equipment/things-of-virtue',
+		category: 'thing-of-virtue',
+	},
+	equipmentReferences: {
+		subfolder: 'equipment/references',
+		category: 'equipment-reference',
 	},
 };
 
@@ -73,6 +99,7 @@ export class ReferenceIndex implements ReferenceLookup {
 		ReferenceCategory,
 		Map<string, AnyReferenceNote>
 	>();
+	private readonly basenameCounts = new Map<string, number>();
 	private readonly listeners = new Set<IndexListener>();
 	private readonly descriptionCheckedPaths = new Set<string>();
 	private descriptionsActivated = false;
@@ -152,6 +179,7 @@ export class ReferenceIndex implements ReferenceLookup {
 		this.byPath.clear();
 		this.byCategory.clear();
 		this.keyIndex.clear();
+		this.basenameCounts.clear();
 		this.descriptionCheckedPaths.clear();
 
 		for (const file of this.plugin.app.vault.getMarkdownFiles()) {
@@ -250,11 +278,56 @@ export class ReferenceIndex implements ReferenceLookup {
 	}
 
 	getWeapon(ref: string): WeaponRef | undefined {
-		return (
-			(this.lookup('melee-weapon', ref) as WeaponRef | undefined) ??
-			(this.lookup('missile-weapon', ref) as WeaponRef | undefined) ??
-			(this.lookup('natural-weapon', ref) as WeaponRef | undefined)
-		);
+		const weaponCategories: readonly ReferenceCategory[] = [
+			'melee-weapon',
+			'missile-weapon',
+			'natural-weapon',
+		];
+		if (isPathQualifiedRef(ref)) {
+			const { target } = parseWikilink(ref);
+			for (const category of weaponCategories) {
+				const catMap = this.byCategory.get(category);
+				if (!catMap) {
+					continue;
+				}
+				const pathMatch = findNoteByPath(catMap.values(), target);
+				if (pathMatch) {
+					return pathMatch as WeaponRef;
+				}
+			}
+			return undefined;
+		}
+		for (const category of weaponCategories) {
+			const match = this.lookup(category, ref);
+			if (match) {
+				return match as WeaponRef;
+			}
+		}
+		return undefined;
+	}
+
+	getGear(ref: string): GearRef | undefined {
+		return this.lookup('gear', ref) as GearRef | undefined;
+	}
+
+	getFormulaItem(ref: string): FormulaItemRef | undefined {
+		return this.lookup('alchemy-medicine', ref) as FormulaItemRef | undefined;
+	}
+
+	getThingOfVirtue(ref: string): ThingOfVirtueRef | undefined {
+		return this.lookup('thing-of-virtue', ref) as ThingOfVirtueRef | undefined;
+	}
+
+	getEquipmentReference(ref: string): EquipmentReferenceRef | undefined {
+		return this.lookup('equipment-reference', ref) as
+			| EquipmentReferenceRef
+			| undefined;
+	}
+
+	formatNoteWikilink(
+		note: Pick<BaseReferenceNote, 'path' | 'basename' | 'name'>,
+	): string {
+		return formatDisambiguatedWikilink(note, this.basenameCounts);
 	}
 
 	listAbilities(): AbilityRef[] {
@@ -298,6 +371,22 @@ export class ReferenceIndex implements ReferenceLookup {
 		].sort((a, b) => a.name.localeCompare(b.name));
 	}
 
+	listGear(): GearRef[] {
+		return this.listCategory<GearRef>('gear');
+	}
+
+	listFormulaItems(): FormulaItemRef[] {
+		return this.listCategory<FormulaItemRef>('alchemy-medicine');
+	}
+
+	listThingsOfVirtue(): ThingOfVirtueRef[] {
+		return this.listCategory<ThingOfVirtueRef>('thing-of-virtue');
+	}
+
+	listEquipmentReferences(): EquipmentReferenceRef[] {
+		return this.listCategory<EquipmentReferenceRef>('equipment-reference');
+	}
+
 	getStats(): Record<ReferenceCategory, number> {
 		return {
 			ability: this.byCategory.get('ability')?.size ?? 0,
@@ -309,6 +398,11 @@ export class ReferenceIndex implements ReferenceLookup {
 			'melee-weapon': this.byCategory.get('melee-weapon')?.size ?? 0,
 			'missile-weapon': this.byCategory.get('missile-weapon')?.size ?? 0,
 			'natural-weapon': this.byCategory.get('natural-weapon')?.size ?? 0,
+			gear: this.byCategory.get('gear')?.size ?? 0,
+			'alchemy-medicine': this.byCategory.get('alchemy-medicine')?.size ?? 0,
+			'thing-of-virtue': this.byCategory.get('thing-of-virtue')?.size ?? 0,
+			'equipment-reference':
+				this.byCategory.get('equipment-reference')?.size ?? 0,
 		};
 	}
 
@@ -328,6 +422,13 @@ export class ReferenceIndex implements ReferenceLookup {
 		category: ReferenceCategory,
 		ref: string,
 	): AnyReferenceNote | undefined {
+		if (isPathQualifiedRef(ref)) {
+			const catMap = this.byCategory.get(category);
+			if (!catMap) {
+				return undefined;
+			}
+			return findNoteByPath(catMap.values(), parseWikilink(ref).target);
+		}
 		const map = this.keyIndex.get(category);
 		if (!map) {
 			return undefined;
@@ -441,6 +542,12 @@ export class ReferenceIndex implements ReferenceLookup {
 		}
 		catMap.set(parsed.path, parsed);
 
+		const baseKey = parsed.basename.toLowerCase();
+		this.basenameCounts.set(
+			baseKey,
+			(this.basenameCounts.get(baseKey) ?? 0) + 1,
+		);
+
 		this.addLookupKeys(parsed);
 	}
 
@@ -449,6 +556,13 @@ export class ReferenceIndex implements ReferenceLookup {
 		const existing = this.byPath.get(filePath);
 		if (!existing) {
 			return false;
+		}
+		const baseKey = existing.basename.toLowerCase();
+		const prevCount = this.basenameCounts.get(baseKey) ?? 0;
+		if (prevCount <= 1) {
+			this.basenameCounts.delete(baseKey);
+		} else {
+			this.basenameCounts.set(baseKey, prevCount - 1);
 		}
 		this.byPath.delete(filePath);
 		this.byCategory.get(existing.category)?.delete(filePath);

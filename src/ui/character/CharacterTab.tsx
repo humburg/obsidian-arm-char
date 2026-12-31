@@ -93,7 +93,7 @@ export function CharacterTab({
 	sourcePath,
 	onChange,
 }: CharacterTabProps): JSX.Element {
-	const { app, referenceIndex } = usePluginContext();
+	const { app, settings, referenceIndex } = usePluginContext();
 	const isEdit = mode === 'edit';
 	const isMagus = state.characterType === 'Magus';
 
@@ -167,7 +167,10 @@ export function CharacterTab({
 					],
 				});
 			},
-			{ sourcePath },
+			{
+				sourcePath,
+				lordsOfMenCrossbows: settings.optionalRules.lordsOfMen.crossbows,
+			},
 		).open();
 	};
 
@@ -249,6 +252,15 @@ export function CharacterTab({
 														{formatSigned(derivedChar.virtueFlawBonus)}
 													</span>
 												)}
+												{meta.key === 'per' &&
+													derived.combat.helmetPerceptionPenalty < 0 && (
+														<span
+															class="arm-tag-mini arm-tag-warn"
+															title={`Advisory: equipped helmet imposes ${derived.combat.helmetPerceptionPenalty} Perception penalty (not subtracted from score).`}
+														>
+															Helmet {derived.combat.helmetPerceptionPenalty}
+														</span>
+													)}
 											</span>
 											<span class="arm-char-abbr">{meta.abbr}</span>
 										</td>
@@ -653,6 +665,34 @@ export function CharacterTab({
 																title={`Puissant (+${ab.puissantBonus})`}
 															>
 																+{ab.puissantBonus}
+															</span>
+														)}
+														{ab.gearBonuses.length > 0 && (
+															<span
+																class="arm-tag-mini arm-tag-gear"
+																title={`Carried gear assistance (only one bonus applies per roll):\n${ab.gearBonuses
+																	.map((g) => {
+																		const spec = g.specialty
+																			? ` (${g.specialty})`
+																			: '';
+																		const note = g.bonusNote
+																			? `: ${g.bonusNote}`
+																			: g.assistance
+																				? `: ${g.assistance}`
+																				: '';
+																		return `• ${g.displayName}${spec}${note}`;
+																	})
+																	.join('\n')}`}
+															>
+																{ab.gearBonuses.some(
+																	(g) => g.assistance === 'Major',
+																)
+																	? '−3 EF'
+																	: ab.gearBonuses.some(
+																				(g) => g.assistance === 'Minor',
+																		  )
+																		? '−1 EF'
+																		: 'Gear'}
 															</span>
 														)}
 													</div>

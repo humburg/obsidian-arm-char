@@ -47,6 +47,10 @@ function createAbilityRefs(abilities: AbilityRef[]): ReferenceLookup {
 		getGuideline: () => undefined,
 		getArmor: () => undefined,
 		getWeapon: () => undefined,
+		getGear: () => undefined,
+		getFormulaItem: () => undefined,
+		getThingOfVirtue: () => undefined,
+		getEquipmentReference: () => undefined,
 		listAbilities: () => abilities,
 		listVirtues: () => [],
 		listFlaws: () => [],
@@ -54,6 +58,10 @@ function createAbilityRefs(abilities: AbilityRef[]): ReferenceLookup {
 		listGuidelines: () => [],
 		listArmor: () => [],
 		listWeapons: () => [],
+		listGear: () => [],
+		listFormulaItems: () => [],
+		listThingsOfVirtue: () => [],
+		listEquipmentReferences: () => [],
 	};
 }
 

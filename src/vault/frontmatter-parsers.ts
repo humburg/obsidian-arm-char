@@ -3,10 +3,14 @@ import type {
 	AbilityRef,
 	AnyReferenceNote,
 	ArmorRef,
+	EquipmentReferenceRef,
 	FlawRef,
+	FormulaItemRef,
+	GearRef,
 	GuidelineRef,
 	ReferenceCategory,
 	SpellRef,
+	ThingOfVirtueRef,
 	VirtueFlawSelectionLimit,
 	VirtueFlawTargetKind,
 	VirtueRef,
@@ -104,6 +108,17 @@ export function normalizeReferenceCategory(
 			return 'missile-weapon';
 		case 'natural weapon':
 			return 'natural-weapon';
+		case 'gear':
+			return 'gear';
+		case 'alchemical reagent':
+		case 'pharmaceutical theriac':
+		case 'alchemy':
+		case 'medicine':
+			return 'alchemy-medicine';
+		case 'thing of virtue':
+			return 'thing-of-virtue';
+		case 'equipment reference':
+			return 'equipment-reference';
 		default:
 			return null;
 	}
@@ -137,6 +152,7 @@ function parseAbility(
 		abilityType: asString(fm['type']) ?? 'General',
 		specialties: asStringArray(fm['specialties']),
 		untrained: asBoolean(fm['untrained'], false),
+		source: asString(fm['source']),
 	};
 }
 
@@ -640,11 +656,15 @@ function parseArmor(
 	return {
 		...parseBase(note, fm, 'armor'),
 		category: 'armor',
+		armorType: asString(fm['armor_type']) ?? 'Body Armor',
 		partialProt: asNumber(fm['partial_prot']),
 		partialLoad: asNumber(fm['partial_load']),
 		fullProt: asNumber(fm['full_prot']),
 		fullLoad: asNumber(fm['full_load']),
+		perceptionPenalty: asNumber(fm['perception_penalty']),
 		cost: asString(fm['cost']),
+		animalOnly: asBoolean(fm['animal_only'], false),
+		source: asString(fm['source']),
 	};
 }
 
@@ -662,6 +682,16 @@ function parseWeapon(
 
 	const rawAbility = asString(fm['ability']) ?? '';
 	const parsedAbility = rawAbility ? parseWikilink(rawAbility).target : '';
+	const abilityBasenameLower = (
+		parsedAbility.split(/[/\\]/).pop() ?? parsedAbility
+	).toLowerCase();
+	const footnote = asString(fm['footnote']);
+	const strengthAddsToDamage =
+		abilityBasenameLower !== 'crossbow' &&
+		abilityBasenameLower !== 'crossbows' &&
+		!/\bstrength\s+(?:does\s+not|doesn['’]t)\s+add\s+to\s+(?:the\s+)?damage\b/i.test(
+			footnote ?? '',
+		);
 
 	return {
 		...parseBase(note, fm, category),
@@ -677,7 +707,95 @@ function parseWeapon(
 		load: asNumber(fm['load']),
 		cost: asString(fm['cost']),
 		twoHanded: asBoolean(fm['two_handed'], false),
-		footnote: asString(fm['footnote']),
+		isAmmunition: asBoolean(fm['is_ammunition'], false),
+		animalOnly: asBoolean(fm['animal_only'], false),
+		source: asString(fm['source']),
+		availability: asString(fm['availability']),
+		damageTypes: asStringArray(fm['damage_types']),
+		damageLevels: asNumber(fm['damage_levels']),
+		strengthAddsToDamage,
+		footnote,
+	};
+}
+
+function parseOptionalWikilinkTarget(value: unknown): string | null {
+	const raw = asString(value);
+	if (!raw) {
+		return null;
+	}
+	return parseWikilink(raw).target;
+}
+
+function normalizeAssistance(value: unknown): 'Major' | 'Minor' | null {
+	const raw = asString(value)?.toLowerCase();
+	if (raw === 'major') {
+		return 'Major';
+	}
+	if (raw === 'minor') {
+		return 'Minor';
+	}
+	return null;
+}
+
+function parseGear(
+	note: NoteIdentity,
+	fm: Record<string, unknown>,
+): GearRef {
+	return {
+		...parseBase(note, fm, 'gear'),
+		category: 'gear',
+		gearType: asString(fm['gear_type']) ?? 'Tool',
+		ability: parseOptionalWikilinkTarget(fm['ability']),
+		specialty: asString(fm['specialty']),
+		assistance: normalizeAssistance(fm['assistance']),
+		bonusNote: asString(fm['bonus_note']),
+		source: asString(fm['source']),
+	};
+}
+
+function parseFormulaItem(
+	note: NoteIdentity,
+	fm: Record<string, unknown>,
+): FormulaItemRef {
+	const rawCategory = asString(fm['category']);
+	return {
+		...parseBase(note, fm, 'alchemy-medicine'),
+		category: 'alchemy-medicine',
+		formulaType:
+			asString(fm['formula_type']) ?? rawCategory ?? 'Alchemical Reagent',
+		level: asNumber(fm['level']),
+		parameter: asString(fm['parameter']),
+		ability: parseOptionalWikilinkTarget(fm['ability']),
+		visCost: asString(fm['vis_cost']),
+		isPoison: asBoolean(fm['is_poison'], false),
+		source: asString(fm['source']),
+	};
+}
+
+function parseThingOfVirtue(
+	note: NoteIdentity,
+	fm: Record<string, unknown>,
+): ThingOfVirtueRef {
+	return {
+		...parseBase(note, fm, 'thing-of-virtue'),
+		category: 'thing-of-virtue',
+		virtueItemType: asString(fm['virtue_item_type']) ?? 'Object of Virtue',
+		visPawns: asNumber(fm['vis_pawns']),
+		visArt: asString(fm['vis_art']),
+		shapeMaterialBonuses: asStringArray(fm['shape_material_bonuses']),
+		source: asString(fm['source']),
+	};
+}
+
+function parseEquipmentReference(
+	note: NoteIdentity,
+	fm: Record<string, unknown>,
+): EquipmentReferenceRef {
+	return {
+		...parseBase(note, fm, 'equipment-reference'),
+		category: 'equipment-reference',
+		referenceType: asString(fm['reference_type']) ?? 'Reference',
+		source: asString(fm['source']),
 	};
 }
 
@@ -712,5 +830,13 @@ export function parseReferenceFrontmatter(
 		case 'missile-weapon':
 		case 'natural-weapon':
 			return parseWeapon(note, frontmatter, category);
+		case 'gear':
+			return parseGear(note, frontmatter);
+		case 'alchemy-medicine':
+			return parseFormulaItem(note, frontmatter);
+		case 'thing-of-virtue':
+			return parseThingOfVirtue(note, frontmatter);
+		case 'equipment-reference':
+			return parseEquipmentReference(note, frontmatter);
 	}
 }

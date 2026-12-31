@@ -162,6 +162,10 @@ function createMockRefs(fixtures: {
 		getGuideline: () => undefined,
 		getArmor: () => undefined,
 		getWeapon: () => undefined,
+		getGear: () => undefined,
+		getFormulaItem: () => undefined,
+		getThingOfVirtue: () => undefined,
+		getEquipmentReference: () => undefined,
 		listAbilities: () => fixtures.abilities ?? [],
 		listVirtues: () => fixtures.virtues ?? [],
 		listFlaws: () => fixtures.flaws ?? [],
@@ -169,6 +173,10 @@ function createMockRefs(fixtures: {
 		listGuidelines: () => [],
 		listArmor: () => [],
 		listWeapons: () => [],
+		listGear: () => [],
+		listFormulaItems: () => [],
+		listThingsOfVirtue: () => [],
+		listEquipmentReferences: () => [],
 	};
 }
 

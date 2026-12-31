@@ -170,6 +170,10 @@ export function MagicTab({
 	const showTwilightScars =
 		isEdit || Boolean(state.status.twilightScars?.trim());
 	const showLongevitySection = showLongevityMod || showTwilightScars;
+	const showCarriedVisLab =
+		derived.vis.totalPawns > 0 ||
+		derived.vis.shapeMaterialItems.length > 0 ||
+		derived.vis.apparatusItems.length > 0;
 
 	const sta = derived.characteristics.sta.effectiveScore;
 	const enc = derived.combat.encumbrance;
@@ -322,6 +326,92 @@ export function MagicTab({
 							</div>
 						)}
 					</section>
+
+					{showCarriedVisLab && (
+						<section class="arm-card">
+							<div class="arm-section-header">
+								<h2 class="arm-section-title">Carried vis &amp; lab gear</h2>
+								{derived.vis.totalPawns > 0 && (
+									<span class="arm-pill arm-pill-minor">
+										{derived.vis.totalPawns}{' '}
+										{derived.vis.totalPawns === 1 ? 'pawn' : 'pawns'}
+									</span>
+								)}
+							</div>
+							{derived.vis.byArt.length > 0 && (
+								<div class="arm-note-block">
+									<span class="arm-label">Raw vis carried</span>
+									<div class="arm-vis-grid">
+										{derived.vis.byArt.map((group) => (
+											<div key={group.art} class="arm-vis-group">
+												<span class="arm-pill arm-pill-minor">
+													{group.art}: {group.pawns}p
+												</span>
+												<span class="arm-tiny arm-muted">
+													{group.items.map((item, idx) => (
+														<span key={`${item.index}-${idx}`}>
+															{idx > 0 ? ', ' : ''}
+															<VaultLink
+																linkRef={item.ref}
+																sourcePath={sourcePath}
+																displayLabel={
+																	item.quantity > 1
+																		? `${item.displayName} ×${item.quantity}`
+																		: item.displayName
+																}
+															/>
+														</span>
+													))}
+												</span>
+											</div>
+										))}
+									</div>
+								</div>
+							)}
+							{derived.vis.shapeMaterialItems.length > 0 && (
+								<div class="arm-note-block">
+									<span class="arm-label">Shape &amp; material bonuses</span>
+									<div class="arm-vis-list">
+										{derived.vis.shapeMaterialItems.map((item) => (
+											<div key={item.index} class="arm-ability-cell">
+												<VaultLink
+													linkRef={item.ref}
+													sourcePath={sourcePath}
+													displayLabel={item.displayName}
+												/>
+												{item.bonuses.map((bonus) => (
+													<span key={bonus} class="arm-pill arm-pill-subtle">
+														{bonus}
+													</span>
+												))}
+											</div>
+										))}
+									</div>
+								</div>
+							)}
+							{derived.vis.apparatusItems.length > 0 && (
+								<div class="arm-note-block">
+									<span class="arm-label">Alchemical apparatus</span>
+									<div class="arm-vis-list">
+										{derived.vis.apparatusItems.map((item) => (
+											<div key={item.index} class="arm-ability-cell">
+												<VaultLink
+													linkRef={item.ref}
+													sourcePath={sourcePath}
+													displayLabel={item.displayName}
+												/>
+												{item.quantity > 1 && (
+													<span class="arm-tiny arm-muted">
+														×{item.quantity}
+													</span>
+												)}
+											</div>
+										))}
+									</div>
+								</div>
+							)}
+						</section>
+					)}
 
 					{showLongevitySection && (
 						<section class="arm-card">

@@ -75,7 +75,7 @@ export function AbilityAllocatorTable({
 	onUpdateSpecialty,
 	onUpdateDetail,
 }: AbilityAllocatorTableProps): JSX.Element {
-	const { app, referenceIndex } = usePluginContext();
+	const { app, settings, referenceIndex } = usePluginContext();
 	const [draftDetails, setDraftDetails] = useState<Record<string, string>>({});
 
 	const normalizeKey = (ref: string, explicitDetail?: string): string =>
@@ -153,6 +153,7 @@ export function AbilityAllocatorTable({
 			},
 			{
 				sourcePath,
+				lordsOfMenCrossbows: settings.optionalRules.lordsOfMen.crossbows,
 				...(abilityFilter ? { abilityFilter } : {}),
 				...(initialPendingItem ? { initialPendingItem } : {}),
 			},

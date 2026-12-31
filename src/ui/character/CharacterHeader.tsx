@@ -181,6 +181,26 @@ export function CharacterHeader({
 				</div>
 
 				<div class="arm-header-controls">
+					{derived.combat.mountedActive && (
+						<span
+							class="arm-status-pill arm-pill-minor"
+							title={
+								derived.combat.lordsOfMenMountedCombat
+									? `${
+											derived.combat.mountUntrained
+												? 'Mounted combat active (Lords of Men): untrained mount grants no Ride bonus'
+												: `Mounted combat active (Lords of Men): +${derived.combat.mountedBonus} melee Attack and +${derived.combat.mountedBonus} all Defense`
+										}${
+											derived.combat.mountedMissileAttackPenalty < 0
+												? ` · ${derived.combat.mountedMissileAttackPenalty} missile Attack`
+												: ''
+										}`
+									: `Mounted combat active (Definitive Edition): +${derived.combat.mountedBonus} Attack and +${derived.combat.mountedBonus} Defense`
+							}
+						>
+							Mounted
+						</span>
+					)}
 					{derived.combat.berserkActive && (
 						<span
 							class="arm-status-pill arm-status-warn"
@@ -192,7 +212,7 @@ export function CharacterHeader({
 					{derived.wounds.isIncapacitated && (
 						<span class="arm-status-pill arm-status-danger">Incapacitated</span>
 					)}
-					{derived.fatigue.isUnconscious && (
+					{(derived.fatigue.isUnconscious || derived.bruises.isUnconscious) && (
 						<span class="arm-status-pill arm-status-danger">Unconscious</span>
 					)}
 					{!derived.fatigue.isUnconscious &&
@@ -207,7 +227,11 @@ export function CharacterHeader({
 					{derived.totalPenalty < 0 && (
 						<span
 							class="arm-status-pill arm-status-danger"
-							title={`Wounds ${derived.wounds.penalty}, Fatigue ${derived.fatigue.penalty}`}
+							title={`Wounds ${derived.wounds.penalty}${
+								derived.bruises.enabled && derived.bruises.penalty < 0
+									? `, Bruises ${derived.bruises.penalty}`
+									: ''
+							}, Fatigue ${derived.fatigue.penalty}`}
 						>
 							Penalty {derived.totalPenalty}
 						</span>

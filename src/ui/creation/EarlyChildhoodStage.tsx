@@ -43,7 +43,7 @@ export function EarlyChildhoodStage({
 	sourcePath,
 	onUpdate,
 }: EarlyChildhoodStageProps): JSX.Element {
-	const { app, referenceIndex } = usePluginContext();
+	const { app, settings, referenceIndex } = usePluginContext();
 	const creation = state.creation;
 	const livingLangNote = findGroupAbilityNoteByBaseName(
 		'Living Language',
@@ -171,6 +171,7 @@ export function EarlyChildhoodStage({
 				title: 'Select native language',
 				placeholder: 'Search abilities or type a language name...',
 				sourcePath,
+				lordsOfMenCrossbows: settings.optionalRules.lordsOfMen.crossbows,
 			},
 		).open();
 	};

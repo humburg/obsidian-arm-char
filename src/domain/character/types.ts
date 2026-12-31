@@ -82,6 +82,21 @@ export interface WeaponItemEntry {
 	 * against the Ability's speciality.
 	 */
 	applySpecialty?: boolean;
+	/** Optional ammunition modifier note (e.g. specialized Mongol arrows for bows). */
+	ammoRef?: LinkRef;
+	notes?: string;
+}
+
+export interface GearItemEntry {
+	ref: LinkRef;
+	quantity: number;
+	/** Total carried Load for this entry/stack (not multiplied by quantity). */
+	load?: number;
+	carried: boolean;
+	/** When true, excluded from Combat Load (e.g. droppable packs like The Grog Pack). */
+	combatDrop?: boolean;
+	/** For Things of Virtue, true when Enriched (no longer counted as raw carried Vis pawns). */
+	enriched?: boolean;
 	notes?: string;
 }
 
@@ -109,6 +124,14 @@ export interface WoundCounts {
 	medium: number;
 	heavy: number;
 	incapacitated: number;
+}
+
+export interface BruiseCounts {
+	light: number;
+	medium: number;
+	heavy: number;
+	incapacitated: number;
+	fatal: number;
 }
 
 export interface CharacterIdentity {
@@ -148,18 +171,35 @@ export interface CombatModifierEntry {
 export interface CharacterEquipment {
 	armor: ArmorItemEntry[];
 	weapons: WeaponItemEntry[];
+	gear: GearItemEntry[];
 	miscLoad: number;
 	combatStatModifiers: CombatModifierEntry[];
 	combatModifiers?: string;
 	miscGear?: string;
 }
 
+export type MountGait = 'stationary' | 'walk_trot' | 'canter' | 'gallop';
+
+export const MOUNT_GAITS: readonly MountGait[] = [
+	'stationary',
+	'walk_trot',
+	'canter',
+	'gallop',
+] as const;
+
 export interface CharacterStatus {
 	wounds: WoundCounts;
+	bruises?: BruiseCounts;
 	fatigueLevel: number;
 	longTermFatigue: number;
 	/** Active Play-mode toggle when the character has the Berserk Virtue (+2 Atk, -2 Dfn, +2 Soak). */
 	berserk?: boolean;
+	/** Active Play-mode toggle for Mounted Combat (shown when the character has the Ride ability). */
+	mounted?: boolean;
+	/** Lords of Men: whether the current mount is untrained for battle (no Ride combat bonus). */
+	mountUntrained?: boolean;
+	/** Lords of Men: current mount gait (missile attack penalties and advisory Defense vs missiles). */
+	mountGait?: MountGait;
 	warpingXp: number;
 	decrepitudeXp: number;
 	agingEffects?: string;
@@ -233,6 +273,14 @@ export interface DerivedVirtueFlaw {
 	resolved: boolean;
 }
 
+export interface DerivedAbilityGearBonus {
+	ref: LinkRef;
+	displayName: string;
+	specialty: string | null;
+	assistance: 'Major' | 'Minor' | null;
+	bonusNote: string | null;
+}
+
 export interface DerivedAbility {
 	index: number;
 	ref: LinkRef;
@@ -252,6 +300,7 @@ export interface DerivedAbility {
 	xpToNext: number;
 	specialty?: string;
 	suggestedSpecialties: string[];
+	gearBonuses: DerivedAbilityGearBonus[];
 	notes?: string;
 	resolved: boolean;
 }
@@ -282,6 +331,13 @@ export interface DerivedWoundSummary {
 	isIncapacitated: boolean;
 }
 
+export interface DerivedBruiseSummary {
+	enabled: boolean;
+	ranges: DerivedWoundRanges;
+	penalty: number;
+	isUnconscious: boolean;
+}
+
 export interface FatigueLevelInfo {
 	level: number;
 	label: string;
@@ -303,10 +359,18 @@ export interface DerivedArmorItem {
 	index: number;
 	ref: LinkRef;
 	displayName: string;
+	armorType: string;
 	coverage: 'partial' | 'full';
+	effectiveCoverage: 'partial' | 'full';
+	hasPartial: boolean;
+	hasFull: boolean;
+	isComponent: boolean;
 	equipped: boolean;
 	protection: number | null;
 	load: number | null;
+	perceptionPenalty: number | null;
+	source: string | null;
+	isLordsOfMen: boolean;
 	notes?: string;
 	resolved: boolean;
 }
@@ -324,6 +388,13 @@ export interface DerivedWeaponItem {
 	applySpecialty: boolean;
 	isSpecialtyAuto: boolean;
 	specialtyBonus: number;
+	ammoRef?: LinkRef;
+	ammoDisplayName?: string;
+	ammoResolved: boolean;
+	strengthAddsToDamage: boolean;
+	mountedAttackBonus: number;
+	mountedDefenseBonus: number;
+	mountedMissileAttackPenalty: number;
 	init: number | null;
 	atk: number | null;
 	dfn: number | null;
@@ -333,9 +404,79 @@ export interface DerivedWeaponItem {
 	strengthReq: number | null;
 	meetsStrengthReq: boolean;
 	twoHanded: boolean;
+	damageTypes: string[];
+	damageLevels: number | null;
+	availability: string | null;
+	source: string | null;
+	lanceOnFootWarning: boolean;
 	footnote: string | null;
 	notes?: string;
 	resolved: boolean;
+}
+
+export type DerivedGearItemKind =
+	| 'gear'
+	| 'alchemy-medicine'
+	| 'thing-of-virtue'
+	| 'equipment-reference'
+	| 'custom';
+
+export interface DerivedGearItem {
+	index: number;
+	ref: LinkRef;
+	displayName: string;
+	itemKind: DerivedGearItemKind;
+	subtypeLabel: string;
+	quantity: number;
+	load: number | null;
+	carried: boolean;
+	combatDrop: boolean;
+	enriched: boolean;
+	notes?: string;
+	resolved: boolean;
+	ability?: string | null;
+	specialty?: string | null;
+	assistance?: 'Major' | 'Minor' | null;
+	bonusNote?: string | null;
+	level?: number | null;
+	parameter?: string | null;
+	visCost?: string | null;
+	isPoison?: boolean;
+	visPawns?: number | null;
+	visArt?: string | null;
+	shapeMaterialBonuses?: string[];
+	source?: string | null;
+}
+
+export interface DerivedVisArtItem {
+	index: number;
+	ref: LinkRef;
+	displayName: string;
+	pawns: number;
+	quantity: number;
+}
+
+export interface DerivedVisArtGroup {
+	art: string;
+	pawns: number;
+	items: DerivedVisArtItem[];
+}
+
+export interface DerivedVisSummary {
+	totalPawns: number;
+	byArt: DerivedVisArtGroup[];
+	shapeMaterialItems: Array<{
+		index: number;
+		ref: LinkRef;
+		displayName: string;
+		bonuses: string[];
+	}>;
+	apparatusItems: Array<{
+		index: number;
+		ref: LinkRef;
+		displayName: string;
+		quantity: number;
+	}>;
 }
 
 export interface DerivedCombatModifier {
@@ -365,6 +506,7 @@ export interface DerivedCombatSummary {
 	soak: number;
 	permanentSoak: number;
 	armorProtection: number;
+	rawArmorProtection: number;
 	virtueSoakBonus: number;
 	customPermanentSoakBonus: number;
 	activeSituationalSoakBonus: number;
@@ -373,6 +515,19 @@ export interface DerivedCombatSummary {
 	berserkAttackBonus: number;
 	berserkDefensePenalty: number;
 	berserkSoakBonus: number;
+	lordsOfMenArmorEnabled: boolean;
+	lordsOfMenCrossbowsEnabled: boolean;
+	hasRideAbility: boolean;
+	lordsOfMenMountedCombat: boolean;
+	mountedActive: boolean;
+	rideScore: number;
+	mountUntrained: boolean;
+	mountGait: MountGait;
+	mountedBonus: number;
+	mountedMissileAttackPenalty: number;
+	mountedMissileDefenseAdvisory: number;
+	helmetPerceptionPenalty: number;
+	armorWarnings: string[];
 	initModifier: number;
 	attackModifier: number;
 	defenseModifier: number;
@@ -384,7 +539,10 @@ export interface DerivedCombatSummary {
 	formSoaks: DerivedFormSoak[];
 	formSoakByForm: Record<Form, DerivedFormSoak>;
 	armorLoad: number;
+	rawArmorLoad: number;
 	weaponLoad: number;
+	gearLoad: number;
+	combatGearLoad: number;
 	miscLoad: number;
 	totalLoad: number;
 	burden: number;
@@ -502,9 +660,12 @@ export interface DerivedCharacterSummary {
 	abilities: DerivedAbility[];
 	arts: Record<Art, DerivedArt>;
 	wounds: DerivedWoundSummary;
+	bruises: DerivedBruiseSummary;
 	fatigue: DerivedFatigueSummary;
 	armor: DerivedArmorItem[];
 	weapons: DerivedWeaponItem[];
+	gear: DerivedGearItem[];
+	vis: DerivedVisSummary;
 	combat: DerivedCombatSummary;
 	hermetic: DerivedHermeticTotals;
 	castingTraits: DerivedCastingTraits;

@@ -1,14 +1,17 @@
 import type { JSX } from 'preact';
+import { getMountGaitEffects } from '../../domain/character/equipment-rules';
 import { formatSigned } from '../../domain/character/rules';
 import {
 	COMBAT_MODIFIER_SHORT_LABELS,
 	COMBAT_MODIFIER_TARGET_OPTIONS,
 	FORM_SOAK_EXAMPLES,
 } from '../../domain/character/soak';
-import type {
-	CombatModifierEntry,
-	CombatModifierTarget,
-	DerivedCombatSummary,
+import {
+	MOUNT_GAITS,
+	type CombatModifierEntry,
+	type CombatModifierTarget,
+	type DerivedCombatSummary,
+	type MountGait,
 } from '../../domain/character/types';
 
 export interface FormSoakGridProps {
@@ -70,6 +73,9 @@ export interface CombatModifiersPanelProps {
 	modifiers: readonly CombatModifierEntry[];
 	isEdit: boolean;
 	onToggleBerserk: (active: boolean) => void;
+	onToggleMounted: (active: boolean) => void;
+	onToggleMountUntrained: (untrained: boolean) => void;
+	onChangeMountGait: (gait: MountGait) => void;
 	onAddModifier: () => void;
 	onUpdateModifier: (
 		index: number,
@@ -79,14 +85,17 @@ export interface CombatModifiersPanelProps {
 }
 
 /**
- * Displays active/toggleable combat modifiers (Berserk, situational buffs, permanent bonuses,
- * and Immunity callouts) in Play mode, and provides an inline editor in Edit mode.
+ * Displays active/toggleable combat modifiers (Berserk, Mounted Combat, situational buffs,
+ * permanent bonuses, and Immunity callouts) in Play mode, and provides an inline editor in Edit mode.
  */
 export function CombatModifiersPanel({
 	combat,
 	modifiers,
 	isEdit,
 	onToggleBerserk,
+	onToggleMounted,
+	onToggleMountUntrained,
+	onChangeMountGait,
 	onAddModifier,
 	onUpdateModifier,
 	onRemoveModifier,
@@ -96,6 +105,7 @@ export function CombatModifiersPanel({
 	);
 	const hasAnyPlayContent =
 		combat.hasBerserk ||
+		combat.hasRideAbility ||
 		modifiers.length > 0 ||
 		combat.situationalSoakTraits.length > 0;
 
@@ -103,9 +113,90 @@ export function CombatModifiersPanel({
 		return null;
 	}
 
+	const rideCapBonus = Math.min(3, Math.max(0, combat.rideScore));
+	const mountedTooltip = combat.lordsOfMenMountedCombat
+		? 'Toggle mounted combat (Lords of Men): +min(Ride, 3) to melee Attack and all Defense on a battle-trained mount; gait penalties apply to missile attacks'
+		: 'Toggle mounted combat (Definitive Edition): +min(Ride, 3) to Attack and Defense';
+	const mountedDeltaText = combat.lordsOfMenMountedCombat
+		? combat.mountUntrained
+			? 'Untrained (+0)'
+			: `+${rideCapBonus} melee Atk · +${rideCapBonus} Dfn`
+		: `+${rideCapBonus} Atk · +${rideCapBonus} Dfn`;
+	const gaitEffects = getMountGaitEffects(combat.mountGait);
+	const gaitTooltip = `Lords of Men mount gait: ${gaitEffects.missileAttackPenalty} missile Atk · Optional +${gaitEffects.missileDefenseAdvisory} Dfn vs missiles · Extended action Ride EF ${gaitEffects.extendedActionEf}`;
+
+	const renderMountedControls = () =>
+		combat.hasRideAbility ? (
+			<>
+				<label
+					class={`arm-soak-mod-chip arm-soak-mod-toggle ${combat.mountedActive ? 'is-active' : ''}`}
+					title={mountedTooltip}
+				>
+					<input
+						type="checkbox"
+						checked={combat.mountedActive}
+						onChange={(e) =>
+							onToggleMounted((e.target as HTMLInputElement).checked)
+						}
+					/>
+					<span>Mounted</span>
+					<span class="arm-soak-mod-delta arm-tabular">
+						{mountedDeltaText}
+					</span>
+				</label>
+
+				{combat.lordsOfMenMountedCombat && combat.mountedActive && (
+					<>
+						<label
+							class={`arm-soak-mod-chip arm-soak-mod-toggle ${combat.mountUntrained ? 'is-active' : ''}`}
+							title="Lords of Men: an untrained mount grants no Ride combat bonus and panics in melee"
+						>
+							<input
+								type="checkbox"
+								checked={combat.mountUntrained}
+								onChange={(e) =>
+									onToggleMountUntrained(
+										(e.target as HTMLInputElement).checked,
+									)
+								}
+							/>
+							<span>Untrained mount</span>
+						</label>
+
+						<label class="arm-soak-mod-chip" title={gaitTooltip}>
+							<span class="arm-tiny arm-muted">Gait</span>
+							<select
+								class="arm-soak-mod-select"
+								aria-label="Mount gait"
+								value={combat.mountGait}
+								onChange={(e) =>
+									onChangeMountGait(
+										(e.target as HTMLSelectElement).value as MountGait,
+									)
+								}
+							>
+								{MOUNT_GAITS.map((gait) => {
+									const info = getMountGaitEffects(gait);
+									return (
+										<option key={gait} value={gait}>
+											{info.missileAttackPenalty === 0
+												? info.label
+												: `${info.label} (−${Math.abs(info.missileAttackPenalty)} missile Atk)`}
+										</option>
+									);
+								})}
+							</select>
+						</label>
+					</>
+				)}
+			</>
+		) : null;
+
 	if (!isEdit) {
 		return (
 			<div class="arm-soak-modifiers-strip">
+				{renderMountedControls()}
+
 				{combat.hasBerserk && (
 					<label
 						class={`arm-soak-mod-chip arm-soak-mod-toggle ${combat.berserkActive ? 'is-active is-berserk' : ''}`}
@@ -188,6 +279,7 @@ export function CombatModifiersPanel({
 	const hasAutoTraits =
 		autoVirtueMods.length > 0 ||
 		combat.hasBerserk ||
+		combat.hasRideAbility ||
 		combat.situationalSoakTraits.length > 0;
 
 	return (
@@ -215,6 +307,7 @@ export function CombatModifiersPanel({
 							{COMBAT_MODIFIER_SHORT_LABELS[mod.target]} (auto)
 						</span>
 					))}
+					{renderMountedControls()}
 					{combat.hasBerserk && (
 						<span
 							class="arm-pill"

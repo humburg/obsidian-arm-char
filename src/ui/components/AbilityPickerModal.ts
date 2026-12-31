@@ -1,6 +1,9 @@
 import { App, Modal, prepareFuzzySearch } from 'obsidian';
 import { h, render } from 'preact';
-import type { AbilityPickerOption } from '../../domain/character/ability-picker';
+import {
+	isLordsOfMenCrossbowAbility,
+	type AbilityPickerOption,
+} from '../../domain/character/ability-picker';
 import type { ReferenceIndex } from '../../vault/reference-index';
 import type { AbilityRef } from '../../vault/reference-types';
 import { AbilityPickerView } from './AbilityPickerView';
@@ -9,6 +12,8 @@ import { LinkPreviewController } from './LinkPreviewController';
 export interface AbilityPickerModalOptions {
 	/** Optional filter restricting which vault Ability notes are displayed. */
 	abilityFilter?: (ability: AbilityRef) => boolean;
+	/** When false, hides the Lords of Men Crossbow ability. Defaults to true when omitted. */
+	lordsOfMenCrossbows?: boolean;
 	/** Optional initial ability type filter (e.g. `'Academic'`, `'Martial'`). */
 	initialType?: string;
 	/** Optional group ability pre-selected into the variable-part prompt step. */
@@ -30,6 +35,8 @@ export class AbilityPickerModal extends Modal {
 	private readonly options: AbilityPickerModalOptions;
 	private readonly linkPreview: LinkPreviewController;
 	private readonly onSelect: (option: AbilityPickerOption) => void;
+	private readonly formatRef: (item: AbilityRef) => string;
+	private readonly createScorer = (query: string) => prepareFuzzySearch(query);
 	private items: AbilityRef[];
 	private unsubscribeIndex: (() => void) | null = null;
 
@@ -43,6 +50,7 @@ export class AbilityPickerModal extends Modal {
 		this.referenceIndex = referenceIndex;
 		this.options = options;
 		this.onSelect = onSelect;
+		this.formatRef = (item) => this.referenceIndex.formatNoteWikilink(item);
 		this.items = this.loadItems();
 		this.linkPreview = new LinkPreviewController(app, {
 			aboveModal: true,
@@ -52,9 +60,13 @@ export class AbilityPickerModal extends Modal {
 
 	private loadItems(): AbilityRef[] {
 		const abilities = this.referenceIndex.listAbilities();
+		const filteredLoM =
+			this.options.lordsOfMenCrossbows === false
+				? abilities.filter((ab) => !isLordsOfMenCrossbowAbility(ab))
+				: abilities;
 		return this.options.abilityFilter
-			? abilities.filter(this.options.abilityFilter)
-			: abilities;
+			? filteredLoM.filter(this.options.abilityFilter)
+			: filteredLoM;
 	}
 
 	onOpen(): void {
@@ -76,9 +88,11 @@ export class AbilityPickerModal extends Modal {
 				placeholder: this.options.placeholder,
 				initialType: this.options.initialType,
 				initialPendingItem: this.options.initialPendingItem,
+				formatRef: this.formatRef,
+				lordsOfMenCrossbows: this.options.lordsOfMenCrossbows,
 				sourcePath: this.options.sourcePath,
 				linkPreview: this.linkPreview,
-				createScorer: (query) => prepareFuzzySearch(query),
+				createScorer: this.createScorer,
 				onSelect: (option) => {
 					this.linkPreview.hide();
 					this.close();

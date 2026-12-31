@@ -9,6 +9,7 @@ import { ArmCharSettingTab } from './settings/settings-tab';
 import {
 	ArmCharSettings,
 	DEFAULT_FOLDER_OVERRIDES,
+	DEFAULT_LORDS_OF_MEN_RULES,
 	DEFAULT_SETTINGS,
 } from './settings/types';
 import { SchemaMigrationRegistry } from './storage/migrations';
@@ -29,6 +30,7 @@ export default class ArmCharPlugin extends Plugin {
 	referenceIndex!: ReferenceIndex;
 	viewModeController!: SheetViewModeController;
 	renameLinkSync!: RenameLinkSync;
+	private readonly settingsListeners = new Set<() => void>();
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -74,11 +76,20 @@ export default class ArmCharPlugin extends Plugin {
 	}
 
 	onunload(): void {
+		this.settingsListeners.clear();
 		// Cleanup is handled automatically via Obsidian's register* helpers.
+	}
+
+	subscribeSettings(listener: () => void): () => void {
+		this.settingsListeners.add(listener);
+		return () => {
+			this.settingsListeners.delete(listener);
+		};
 	}
 
 	async loadSettings(): Promise<void> {
 		const saved = (await this.loadData()) as Partial<ArmCharSettings> | null;
+		const savedLoM = saved?.optionalRules?.lordsOfMen;
 		this.settings = {
 			...DEFAULT_SETTINGS,
 			...saved,
@@ -86,10 +97,33 @@ export default class ArmCharPlugin extends Plugin {
 				...DEFAULT_FOLDER_OVERRIDES,
 				...(saved?.folderOverrides ?? {}),
 			},
+			optionalRules: {
+				lordsOfMen: {
+					armor:
+						typeof savedLoM?.armor === 'boolean'
+							? savedLoM.armor
+							: DEFAULT_LORDS_OF_MEN_RULES.armor,
+					crossbows:
+						typeof savedLoM?.crossbows === 'boolean'
+							? savedLoM.crossbows
+							: DEFAULT_LORDS_OF_MEN_RULES.crossbows,
+					mountedCombat:
+						typeof savedLoM?.mountedCombat === 'boolean'
+							? savedLoM.mountedCombat
+							: DEFAULT_LORDS_OF_MEN_RULES.mountedCombat,
+					nonLethalCombat:
+						typeof savedLoM?.nonLethalCombat === 'boolean'
+							? savedLoM.nonLethalCombat
+							: DEFAULT_LORDS_OF_MEN_RULES.nonLethalCombat,
+				},
+			},
 		};
 	}
 
 	async saveSettings(): Promise<void> {
 		await this.saveData(this.settings);
+		for (const listener of this.settingsListeners) {
+			listener();
+		}
 	}
 }

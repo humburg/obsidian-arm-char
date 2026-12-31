@@ -7,7 +7,11 @@ export type ReferenceCategory =
 	| 'armor'
 	| 'melee-weapon'
 	| 'missile-weapon'
-	| 'natural-weapon';
+	| 'natural-weapon'
+	| 'gear'
+	| 'alchemy-medicine'
+	| 'thing-of-virtue'
+	| 'equipment-reference';
 
 export interface BaseReferenceNote {
 	path: string;
@@ -23,6 +27,7 @@ export interface AbilityRef extends BaseReferenceNote {
 	abilityType: string;
 	specialties: string[];
 	untrained: boolean;
+	source?: string | null;
 }
 
 /** Typically `'Minor'`, `'Major'`, or `'Free'`, while allowing custom homebrew values. */
@@ -127,11 +132,15 @@ export interface GuidelineRef extends BaseReferenceNote {
 
 export interface ArmorRef extends BaseReferenceNote {
 	category: 'armor';
+	armorType: string;
 	partialProt: number | null;
 	partialLoad: number | null;
 	fullProt: number | null;
 	fullLoad: number | null;
+	perceptionPenalty: number | null;
 	cost: string | null;
+	animalOnly: boolean;
+	source: string | null;
 }
 
 export type WeaponKind = 'melee' | 'missile' | 'natural';
@@ -149,7 +158,50 @@ export interface WeaponRef extends BaseReferenceNote {
 	load: number | null;
 	cost: string | null;
 	twoHanded: boolean;
+	isAmmunition: boolean;
+	animalOnly: boolean;
+	source: string | null;
+	availability: string | null;
+	damageTypes: string[];
+	damageLevels: number | null;
+	strengthAddsToDamage: boolean;
 	footnote: string | null;
+}
+
+export interface GearRef extends BaseReferenceNote {
+	category: 'gear';
+	gearType: string;
+	ability: string | null;
+	specialty: string | null;
+	assistance: 'Major' | 'Minor' | null;
+	bonusNote: string | null;
+	source: string | null;
+}
+
+export interface FormulaItemRef extends BaseReferenceNote {
+	category: 'alchemy-medicine';
+	formulaType: string;
+	level: number | null;
+	parameter: string | null;
+	ability: string | null;
+	visCost: string | null;
+	isPoison: boolean;
+	source: string | null;
+}
+
+export interface ThingOfVirtueRef extends BaseReferenceNote {
+	category: 'thing-of-virtue';
+	virtueItemType: string;
+	visPawns: number | null;
+	visArt: string | null;
+	shapeMaterialBonuses: string[];
+	source: string | null;
+}
+
+export interface EquipmentReferenceRef extends BaseReferenceNote {
+	category: 'equipment-reference';
+	referenceType: string;
+	source: string | null;
 }
 
 export type AnyReferenceNote =
@@ -159,7 +211,11 @@ export type AnyReferenceNote =
 	| SpellRef
 	| GuidelineRef
 	| ArmorRef
-	| WeaponRef;
+	| WeaponRef
+	| GearRef
+	| FormulaItemRef
+	| ThingOfVirtueRef
+	| EquipmentReferenceRef;
 
 /**
  * Pure read-only lookup contract consumed by the headless domain rules engine
@@ -173,6 +229,10 @@ export interface ReferenceLookup {
 	getGuideline(ref: string): GuidelineRef | undefined;
 	getArmor(ref: string): ArmorRef | undefined;
 	getWeapon(ref: string): WeaponRef | undefined;
+	getGear(ref: string): GearRef | undefined;
+	getFormulaItem(ref: string): FormulaItemRef | undefined;
+	getThingOfVirtue(ref: string): ThingOfVirtueRef | undefined;
+	getEquipmentReference(ref: string): EquipmentReferenceRef | undefined;
 	listAbilities(): AbilityRef[];
 	listVirtues(): VirtueRef[];
 	listFlaws(): FlawRef[];
@@ -180,4 +240,15 @@ export interface ReferenceLookup {
 	listGuidelines(): GuidelineRef[];
 	listArmor(): ArmorRef[];
 	listWeapons(kind?: WeaponKind): WeaponRef[];
+	listGear(): GearRef[];
+	listFormulaItems(): FormulaItemRef[];
+	listThingsOfVirtue(): ThingOfVirtueRef[];
+	listEquipmentReferences(): EquipmentReferenceRef[];
+	/**
+	 * Formats a wikilink for a reference note, using a folder-qualified path
+	 * when multiple indexed notes share the same basename (e.g. Crossbow, Knife).
+	 */
+	formatNoteWikilink?(
+		note: Pick<BaseReferenceNote, 'path' | 'basename' | 'name'>,
+	): string;
 }

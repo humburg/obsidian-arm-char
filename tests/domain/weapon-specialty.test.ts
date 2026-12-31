@@ -97,6 +97,13 @@ describe('Weapon ability speciality matching', () => {
 			load: 1,
 			cost: 'Standard',
 			twoHanded: false,
+			isAmmunition: false,
+			animalOnly: false,
+			source: 'Definitive Edition',
+			availability: null,
+			damageTypes: [],
+			damageLevels: null,
+			strengthAddsToDamage: true,
 			footnote: null,
 		};
 

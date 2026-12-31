@@ -5,7 +5,40 @@ import {
 	type SettingDefinitionItem,
 } from 'obsidian';
 import type ArmCharPlugin from '../main';
-import { DEFAULT_SETTINGS, type ArmCharSettings } from './types';
+import {
+	DEFAULT_SETTINGS,
+	type ArmCharSettings,
+	type LordsOfMenRulesSettings,
+} from './types';
+
+interface LordsOfMenToggleSpec {
+	key: keyof LordsOfMenRulesSettings;
+	name: string;
+	desc: string;
+}
+
+const LORDS_OF_MEN_TOGGLES: readonly LordsOfMenToggleSpec[] = [
+	{
+		key: 'armor',
+		name: 'Expanded armor',
+		desc: 'Include Lords of Men armor materials, helmets, and surcoats/greaves with fractional rounding and helmet perception advisories. When off, Lords of Men-specific armor is excluded from pickers.',
+	},
+	{
+		key: 'crossbows',
+		name: 'Crossbows',
+		desc: 'Include the Lords of Men Crossbow ability and crossbow weapons (fixed damage without Strength). When off, they are excluded from pickers.',
+	},
+	{
+		key: 'mountedCombat',
+		name: 'Mounted combat',
+		desc: 'Use Lords of Men mounted combat rules instead of Definitive Edition rules (restricts the Ride bonus to melee attacks only, adds untrained mount restrictions, and applies gait penalties to missile attacks from horseback).',
+	},
+	{
+		key: 'nonLethalCombat',
+		name: 'Non-lethal combat (bruises)',
+		desc: 'Track Lords of Men bruise boxes alongside wounds, applying bruise penalties and unconsciousness.',
+	},
+];
 
 /** Settings tab for the Ars Magica Character Sheet plugin. */
 export class ArmCharSettingTab extends PluginSettingTab {
@@ -14,6 +47,23 @@ export class ArmCharSettingTab extends PluginSettingTab {
 	constructor(app: App, plugin: ArmCharPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
+	}
+
+	private async setLordsOfMenRule(
+		key: keyof LordsOfMenRulesSettings,
+		enabled: boolean,
+	): Promise<void> {
+		this.plugin.settings = {
+			...this.plugin.settings,
+			optionalRules: {
+				...this.plugin.settings.optionalRules,
+				lordsOfMen: {
+					...this.plugin.settings.optionalRules.lordsOfMen,
+					[key]: enabled,
+				},
+			},
+		};
+		await this.plugin.saveSettings();
 	}
 
 	getSettingDefinitions(): SettingDefinitionItem<keyof ArmCharSettings>[] {
@@ -84,6 +134,25 @@ export class ArmCharSettingTab extends PluginSettingTab {
 					key: 'syncLinksOnRename',
 					defaultValue: DEFAULT_SETTINGS.syncLinksOnRename,
 				},
+			},
+			{
+				type: 'group',
+				heading: 'Optional rules: Lords of Men',
+				items: LORDS_OF_MEN_TOGGLES.map((spec) => ({
+					name: spec.name,
+					desc: spec.desc,
+					render: (setting) => {
+						setting.addToggle((toggle) =>
+							toggle
+								.setValue(
+									this.plugin.settings.optionalRules.lordsOfMen[spec.key],
+								)
+								.onChange(async (value) => {
+									await this.setLordsOfMenRule(spec.key, value);
+								}),
+						);
+					},
+				})),
 			},
 		];
 	}
@@ -217,5 +286,22 @@ export class ArmCharSettingTab extends PluginSettingTab {
 						await this.plugin.saveSettings();
 					}),
 			);
+
+		new Setting(containerEl)
+			.setName('Optional rules: Lords of Men')
+			.setHeading();
+
+		for (const spec of LORDS_OF_MEN_TOGGLES) {
+			new Setting(containerEl)
+				.setName(spec.name)
+				.setDesc(spec.desc)
+				.addToggle((toggle) =>
+					toggle
+						.setValue(this.plugin.settings.optionalRules.lordsOfMen[spec.key])
+						.onChange(async (value) => {
+							await this.setLordsOfMenRule(spec.key, value);
+						}),
+				);
+		}
 	}
 }

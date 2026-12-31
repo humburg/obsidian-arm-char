@@ -893,6 +893,23 @@
 	color: var(--text-normal);
 }
 
+.arm-soak-mod-select {
+	font-size: inherit;
+	padding: 0 4px;
+	height: 20px;
+	line-height: 18px;
+	border: none;
+	background: transparent;
+	color: var(--text-normal);
+	box-shadow: none;
+	cursor: pointer;
+}
+
+.arm-soak-mod-select:focus-visible {
+	outline: 1px solid var(--interactive-accent);
+	border-radius: 3px;
+}
+
 .arm-misc-load-row {
 	display: flex;
 	align-items: center;
@@ -1896,4 +1913,124 @@
 	.arm-mr-grid {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
+}
+
+/* Equipment Tab, Mirrored Sections, Bruises, References & Vis */
+.arm-bruises-section {
+	margin-top: var(--size-4-3, 12px);
+	padding-top: var(--size-4-2, 8px);
+	border-top: 1px dashed var(--background-modifier-border);
+}
+
+.arm-bruise-box.is-checked {
+	background-color: color-mix(in srgb, var(--color-orange, #d97706) 22%, var(--background-primary));
+	border-color: color-mix(in srgb, var(--color-orange, #d97706) 60%, var(--background-modifier-border));
+	color: var(--text-normal);
+}
+
+.arm-armor-warnings {
+	margin: 0 0 var(--size-4-2, 8px) 0;
+}
+
+.arm-info-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	font-size: 0.72em;
+	font-weight: var(--font-semibold, 600);
+	cursor: help;
+}
+
+.arm-ammo-row {
+	margin-top: 3px;
+}
+
+.arm-ammo-select {
+	font-size: var(--font-ui-smaller, 0.82em);
+	padding: 1px 4px;
+	height: 22px;
+}
+
+.arm-tag-gear {
+	border-color: color-mix(in srgb, var(--interactive-accent) 45%, var(--background-modifier-border));
+	color: var(--interactive-accent);
+	cursor: help;
+}
+
+.arm-dose-stepper {
+	justify-content: flex-end;
+	gap: 4px;
+}
+
+.arm-gear-meta-cell {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.arm-eq-refs {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+}
+
+.arm-eq-refs-panel {
+	position: absolute;
+	top: calc(100% + 4px);
+	right: 0;
+	z-index: 30;
+	width: min(320px, calc(100vw - 32px));
+	max-height: 280px;
+	overflow-y: auto;
+	padding: 8px 10px;
+	background-color: var(--background-primary);
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m, 6px);
+	box-shadow: var(--shadow-s, 0 4px 12px rgba(0, 0, 0, 0.25));
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+@container arm-sheet (max-width: 540px) {
+	.arm-eq-refs {
+		flex-direction: column;
+		align-items: flex-start;
+		width: 100%;
+	}
+
+	.arm-eq-refs-panel {
+		position: static;
+		width: 100%;
+		margin-top: 4px;
+	}
+}
+
+.arm-eq-ref-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 8px;
+}
+
+.arm-vis-grid,
+.arm-vis-list {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.arm-vis-group {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.arm-picker-inline-toggle {
+	margin-left: auto;
 }

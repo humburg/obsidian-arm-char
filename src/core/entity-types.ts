@@ -1,5 +1,5 @@
 import type { ComponentType } from 'preact';
-import type { SheetMode } from '../settings/types';
+import type { OptionalRulesSettings, SheetMode } from '../settings/types';
 import type { ReferenceLookup } from '../vault/reference-types';
 
 /** Registered interactive sheet entity types. */
@@ -8,6 +8,7 @@ export type EntityTypeId = 'character' | 'laboratory' | 'covenant';
 /** Cross-entity context passed into pure domain computations. */
 export interface CrossEntityContext {
 	linkedData: Record<string, Record<string, unknown>>;
+	optionalRules?: OptionalRulesSettings;
 }
 
 /** Props passed to any registered entity sheet root component. */

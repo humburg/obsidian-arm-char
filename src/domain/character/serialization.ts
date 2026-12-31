@@ -30,10 +30,13 @@ import type {
 	AbilityEntry,
 	AdvancementEntry,
 	ArmorItemEntry,
+	BruiseCounts,
 	CharacterData,
 	CombatModifierEntry,
 	CombatModifierTarget,
 	DerivedCharacterSummary,
+	GearItemEntry,
+	MountGait,
 	PersonalityTraitEntry,
 	PotentMagicTier,
 	ReputationEntry,
@@ -86,6 +89,17 @@ function readSeason(value: unknown): Season {
 		return value as Season;
 	}
 	return 'Spring';
+}
+
+function readMountGait(value: unknown): MountGait | undefined {
+	if (
+		value === 'walk_trot' ||
+		value === 'canter' ||
+		value === 'gallop'
+	) {
+		return value;
+	}
+	return undefined;
 }
 
 function readRealmAlignment(
@@ -228,15 +242,66 @@ function readWeaponList(value: unknown): WeaponItemEntry[] {
 				typeof item['apply_specialty'] === 'boolean'
 					? item['apply_specialty']
 					: undefined;
+			const ammoRef = readOptStr(item['ammo_ref'])?.trim() || undefined;
+			const notes = readOptStr(item['notes'])?.trim() || undefined;
 			list.push({
 				ref: item['ref'],
 				equipped: item['equipped'] === true,
 				...(applySpecialty !== undefined ? { applySpecialty } : {}),
-				notes: readOptStr(item['notes']),
+				...(ammoRef ? { ammoRef } : {}),
+				...(notes ? { notes } : {}),
 			});
 		}
 	}
 	return list;
+}
+
+function readGearList(value: unknown): GearItemEntry[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	const list: GearItemEntry[] = [];
+	for (const item of value) {
+		if (isRecord(item) && typeof item['ref'] === 'string') {
+			const rawQty = readOptNum(item['quantity']);
+			const quantity =
+				rawQty !== undefined ? Math.max(0, Math.trunc(rawQty)) : 1;
+			const rawLoad = readOptNum(item['load']);
+			const load =
+				rawLoad !== undefined && rawLoad >= 0 ? rawLoad : undefined;
+			const notes = readOptStr(item['notes'])?.trim() || undefined;
+			list.push({
+				ref: item['ref'],
+				quantity,
+				...(load !== undefined ? { load } : {}),
+				carried: item['carried'] !== false,
+				...(item['combat_drop'] === true ? { combatDrop: true } : {}),
+				...(item['enriched'] === true ? { enriched: true } : {}),
+				...(notes ? { notes } : {}),
+			});
+		}
+	}
+	return list;
+}
+
+function readBruises(value: unknown): BruiseCounts | undefined {
+	if (!isRecord(value)) {
+		return undefined;
+	}
+	const bruises: BruiseCounts = {
+		light: Math.max(0, Math.trunc(readNum(value['light'], 0))),
+		medium: Math.max(0, Math.trunc(readNum(value['medium'], 0))),
+		heavy: Math.max(0, Math.trunc(readNum(value['heavy'], 0))),
+		incapacitated: Math.max(0, Math.trunc(readNum(value['incapacitated'], 0))),
+		fatal: Math.max(0, Math.trunc(readNum(value['fatal'], 0))),
+	};
+	const total =
+		bruises.light +
+		bruises.medium +
+		bruises.heavy +
+		bruises.incapacitated +
+		bruises.fatal;
+	return total > 0 ? bruises : undefined;
 }
 
 const COMBAT_MODIFIER_TARGETS = new Set<CombatModifierTarget>([
@@ -800,6 +865,7 @@ export function deserializeCharacter(
 	base.equipment = {
 		armor: readArmorList(rawEquip['armor']),
 		weapons: readWeaponList(rawEquip['weapons']),
+		gear: readGearList(rawEquip['gear']),
 		miscLoad: readNum(rawEquip['misc_load'], 0),
 		combatStatModifiers: readCombatStatModifiers(
 			rawEquip['combat_stat_modifiers'],
@@ -811,7 +877,11 @@ export function deserializeCharacter(
 
 	const rawStatus = isRecord(data['status']) ? data['status'] : {};
 	const rawWounds = isRecord(rawStatus['wounds']) ? rawStatus['wounds'] : {};
+	const bruises = readBruises(rawStatus['bruises']);
 	const berserk = rawStatus['berserk'] === true;
+	const mounted = rawStatus['mounted'] === true;
+	const mountUntrained = rawStatus['mount_untrained'] === true;
+	const mountGait = readMountGait(rawStatus['mount_gait']);
 	base.status = {
 		wounds: {
 			light: readNum(rawWounds['light'], 0),
@@ -819,9 +889,13 @@ export function deserializeCharacter(
 			heavy: readNum(rawWounds['heavy'], 0),
 			incapacitated: readNum(rawWounds['incapacitated'], 0),
 		},
+		...(bruises ? { bruises } : {}),
 		fatigueLevel: readNum(rawStatus['fatigue_level'], 0),
 		longTermFatigue: readNum(rawStatus['long_term_fatigue'], 0),
 		...(berserk ? { berserk: true } : {}),
+		...(mounted ? { mounted: true } : {}),
+		...(mountUntrained ? { mountUntrained: true } : {}),
+		...(mountGait ? { mountGait } : {}),
 		warpingXp: readNum(rawStatus['warping_xp'], 0),
 		decrepitudeXp: readNum(rawStatus['decrepitude_xp'], 0),
 		agingEffects: readOptStr(rawStatus['aging_effects']),
@@ -895,22 +969,46 @@ export function serializeCharacter(
 	);
 
 	const equipment: Record<string, unknown> = {
-		armor: state.equipment.armor.map((a) => ({
-			ref: a.ref,
-			coverage: a.coverage,
-			equipped: a.equipped,
-			...(a.notes ? { notes: a.notes } : {}),
-		})),
-		weapons: state.equipment.weapons.map((w) => ({
-			ref: w.ref,
-			equipped: w.equipped,
-			...(w.applySpecialty !== undefined
-				? { apply_specialty: w.applySpecialty }
-				: {}),
-			...(w.notes ? { notes: w.notes } : {}),
-		})),
+		armor: state.equipment.armor.map((a) => {
+			const notes = a.notes?.trim();
+			return {
+				ref: a.ref,
+				coverage: a.coverage,
+				equipped: a.equipped,
+				...(notes ? { notes } : {}),
+			};
+		}),
+		weapons: state.equipment.weapons.map((w) => {
+			const ammoRef = w.ammoRef?.trim();
+			const notes = w.notes?.trim();
+			return {
+				ref: w.ref,
+				equipped: w.equipped,
+				...(w.applySpecialty !== undefined
+					? { apply_specialty: w.applySpecialty }
+					: {}),
+				...(ammoRef ? { ammo_ref: ammoRef } : {}),
+				...(notes ? { notes } : {}),
+			};
+		}),
 		misc_load: state.equipment.miscLoad,
 	};
+	if (state.equipment.gear.length > 0) {
+		equipment['gear'] = state.equipment.gear.map((g) => {
+			const notes = g.notes?.trim();
+			return {
+				ref: g.ref,
+				quantity: Math.max(0, Math.trunc(g.quantity)),
+				...(g.load !== undefined && Number.isFinite(g.load) && g.load >= 0
+					? { load: g.load }
+					: {}),
+				carried: g.carried,
+				...(g.combatDrop ? { combat_drop: true } : {}),
+				...(g.enriched ? { enriched: true } : {}),
+				...(notes ? { notes } : {}),
+			};
+		});
+	}
 	if (state.equipment.combatStatModifiers.length > 0) {
 		equipment['combat_stat_modifiers'] =
 			state.equipment.combatStatModifiers.map((m) => ({
@@ -929,11 +1027,41 @@ export function serializeCharacter(
 	);
 	setOptionalString(equipment, 'misc_gear', state.equipment.miscGear);
 
+	const rawBruises = state.status.bruises;
+	const cleanBruise = (v: number): number =>
+		Number.isFinite(v) ? Math.max(0, Math.trunc(v)) : 0;
+	const bruises = rawBruises
+		? {
+				light: cleanBruise(rawBruises.light),
+				medium: cleanBruise(rawBruises.medium),
+				heavy: cleanBruise(rawBruises.heavy),
+				incapacitated: cleanBruise(rawBruises.incapacitated),
+				fatal: cleanBruise(rawBruises.fatal),
+			}
+		: undefined;
+	const hasAnyBruise = Boolean(
+		bruises &&
+			(bruises.light > 0 ||
+				bruises.medium > 0 ||
+				bruises.heavy > 0 ||
+				bruises.incapacitated > 0 ||
+				bruises.fatal > 0),
+	);
+	const emitMountGait =
+		state.status.mountGait === 'walk_trot' ||
+		state.status.mountGait === 'canter' ||
+		state.status.mountGait === 'gallop'
+			? state.status.mountGait
+			: undefined;
 	const status: Record<string, unknown> = {
 		wounds: { ...state.status.wounds },
+		...(hasAnyBruise && bruises ? { bruises: { ...bruises } } : {}),
 		fatigue_level: state.status.fatigueLevel,
 		long_term_fatigue: state.status.longTermFatigue,
 		...(state.status.berserk ? { berserk: true } : {}),
+		...(state.status.mounted ? { mounted: true } : {}),
+		...(state.status.mountUntrained ? { mount_untrained: true } : {}),
+		...(emitMountGait ? { mount_gait: emitMountGait } : {}),
 		warping_xp: state.status.warpingXp,
 		decrepitude_xp: state.status.decrepitudeXp,
 	};

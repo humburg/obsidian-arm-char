@@ -78,6 +78,7 @@ export function createDefaultCharacter(
 		equipment: {
 			armor: [],
 			weapons: [],
+			gear: [],
 			miscLoad: 0,
 			combatStatModifiers: [],
 		},

@@ -10,6 +10,7 @@ import type { Realm } from '../../domain/shared/types';
 import { CharacterHeader } from './CharacterHeader';
 import { CharacterTab } from './CharacterTab';
 import { CombatSocialTab } from './CombatSocialTab';
+import { EquipmentTab } from './EquipmentTab';
 import { MagicTab } from './MagicTab';
 import { NotesTab } from './NotesTab';
 import { SpellsTab } from './SpellsTab';
@@ -18,6 +19,7 @@ import { CharacterCreationWizard } from '../creation/CharacterCreationWizard';
 type CharacterSheetTabId =
 	| 'character'
 	| 'combat'
+	| 'equipment'
 	| 'magic'
 	| 'spells'
 	| 'notes';
@@ -31,6 +33,7 @@ interface TabSpec {
 const SHEET_TABS: readonly TabSpec[] = [
 	{ id: 'character', label: 'Character' },
 	{ id: 'combat', label: 'Combat & social' },
+	{ id: 'equipment', label: 'Equipment' },
 	{ id: 'magic', label: 'Magic', magusOnly: true },
 	{ id: 'spells', label: 'Spells', magusOnly: true },
 	{ id: 'notes', label: 'Notes' },
@@ -148,6 +151,15 @@ export function CharacterSheet({
 				)}
 				{resolvedTab === 'combat' && (
 					<CombatSocialTab
+						state={state}
+						derived={derived}
+						mode={mode}
+						sourcePath={sourcePath}
+						onChange={onChange}
+					/>
+				)}
+				{resolvedTab === 'equipment' && (
+					<EquipmentTab
 						state={state}
 						derived={derived}
 						mode={mode}

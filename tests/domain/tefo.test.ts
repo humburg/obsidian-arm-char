@@ -43,6 +43,10 @@ function createMockRefs(fixtures: {
 		getGuideline: (ref) => findByRef(fixtures.guidelines, ref),
 		getArmor: () => undefined,
 		getWeapon: () => undefined,
+		getGear: () => undefined,
+		getFormulaItem: () => undefined,
+		getThingOfVirtue: () => undefined,
+		getEquipmentReference: () => undefined,
 		listAbilities: () => [],
 		listVirtues: () => [],
 		listFlaws: () => fixtures.flaws ?? [],
@@ -50,6 +54,10 @@ function createMockRefs(fixtures: {
 		listGuidelines: () => fixtures.guidelines ?? [],
 		listArmor: () => [],
 		listWeapons: () => [],
+		listGear: () => [],
+		listFormulaItems: () => [],
+		listThingsOfVirtue: () => [],
+		listEquipmentReferences: () => [],
 	};
 }
 
