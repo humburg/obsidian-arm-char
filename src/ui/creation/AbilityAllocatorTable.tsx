@@ -1,4 +1,12 @@
 import type { JSX } from 'preact';
+import { useState } from 'preact/hooks';
+import {
+	findGroupAbilityNoteByBaseName,
+	getAbilityInstanceKey,
+	parseAbilityGroupTemplate,
+	resolveAbilityGroupTemplate,
+	resolveKnownGroupedAbilityRef,
+} from '../../domain/character/ability-groups';
 import {
 	additionalRawXpForNextScore,
 	maxCreationAbilityScore,
@@ -10,9 +18,9 @@ import type {
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
 import type { AbilityRef } from '../../vault/reference-types';
-import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
-import { VaultLink } from '../components/VaultLink';
+import { wikilinkDisplayLabel } from '../../vault/wikilink';
+import { AbilityNameCell } from '../components/AbilityNameCell';
+import { AbilityPickerModal } from '../components/AbilityPickerModal';
 import { usePluginContext } from '../context/plugin-context';
 
 export interface AbilityAllocatorTableProps {
@@ -32,6 +40,11 @@ export interface AbilityAllocatorTableProps {
 	addButtonLabel?: string;
 	onChangeAllocation: (ref: string, nextXp: number) => void;
 	onUpdateSpecialty: (ref: string, specialty: string | undefined) => void;
+	/**
+	 * Updates the variable part (`detail`) of a group ability row.
+	 * Returns `true` when applied, or `false` when another distinct instance already uses that name.
+	 */
+	onUpdateDetail?: (oldRef: string, nextDetail: string) => boolean;
 }
 
 interface AllocatorRow {
@@ -60,26 +73,24 @@ export function AbilityAllocatorTable({
 	addButtonLabel = '+ Add ability',
 	onChangeAllocation,
 	onUpdateSpecialty,
+	onUpdateDetail,
 }: AbilityAllocatorTableProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
+	const [draftDetails, setDraftDetails] = useState<Record<string, string>>({});
 
-	const normalizeKey = (ref: string): string => {
-		const resolved = referenceIndex.getAbility(ref);
-		if (resolved) {
-			return resolved.path.toLowerCase();
-		}
-		return wikilinkDisplayLabel(ref).trim().toLowerCase();
-	};
+	const normalizeKey = (ref: string, explicitDetail?: string): string =>
+		getAbilityInstanceKey(ref, referenceIndex, explicitDetail);
 
 	const derivedByKey = new Map<string, DerivedAbility>();
 	for (const ab of derived.abilities) {
-		derivedByKey.set(normalizeKey(ab.ref), ab);
+		derivedByKey.set(normalizeKey(ab.ref, ab.detail), ab);
 	}
 
 	const allocatedEntries = Object.entries(allocations).filter(
 		([, xp]) => typeof xp === 'number' && xp > 0,
 	);
 	const allocatedByKey = new Map<string, { ref: string; xp: number }>();
+	const allocatedBasePaths = new Set<string>();
 	for (const [ref, xp] of allocatedEntries) {
 		const key = normalizeKey(ref);
 		const prev = allocatedByKey.get(key);
@@ -88,13 +99,17 @@ export function AbilityAllocatorTable({
 		} else {
 			allocatedByKey.set(key, { ref, xp });
 		}
+		const resolved = referenceIndex.getAbility(ref);
+		if (resolved) {
+			allocatedBasePaths.add(resolved.path.toLowerCase());
+		}
 	}
 
 	const rows: AllocatorRow[] = [];
 	const seenRowKeys = new Set<string>();
 
 	for (const ab of priorAbilities) {
-		const key = normalizeKey(ab.ref);
+		const key = normalizeKey(ab.ref, ab.detail);
 		if (seenRowKeys.has(key)) continue;
 		seenRowKeys.add(key);
 		const alloc = allocatedByKey.get(key);
@@ -118,18 +133,12 @@ export function AbilityAllocatorTable({
 		});
 	}
 
-	const resolveQuickRef = (name: string): string => {
-		const found = referenceIndex.getAbility(name);
-		return found ? formatWikilink(found.basename, found.name) : formatWikilink(name);
-	};
-
-	const openAddAbility = () => {
-		new ReferencePickerModal(
+	const openAddAbility = (initialPendingItem?: AbilityRef) => {
+		new AbilityPickerModal(
 			app,
 			referenceIndex,
-			'ability',
 			(item) => {
-				const key = normalizeKey(item.ref);
+				const key = normalizeKey(item.ref, item.detail);
 				const existingAlloc = allocatedByKey.get(key);
 				if (existingAlloc) {
 					onChangeAllocation(existingAlloc.ref, existingAlloc.xp + 5);
@@ -142,8 +151,30 @@ export function AbilityAllocatorTable({
 					onChangeAllocation(item.ref, Math.max(1, grant));
 				}
 			},
-			abilityFilter ? { abilityFilter } : undefined,
+			{
+				sourcePath,
+				...(abilityFilter ? { abilityFilter } : {}),
+				...(initialPendingItem ? { initialPendingItem } : {}),
+			},
 		).open();
+	};
+
+	const handleDetailChange = (row: AllocatorRow, nextDetail: string) => {
+		if (!onUpdateDetail) {
+			return;
+		}
+		const applied = onUpdateDetail(row.ref, nextDetail);
+		if (applied) {
+			if (Object.prototype.hasOwnProperty.call(draftDetails, row.key)) {
+				setDraftDetails((prev) => {
+					const next = { ...prev };
+					delete next[row.key];
+					return next;
+				});
+			}
+		} else {
+			setDraftDetails((prev) => ({ ...prev, [row.key]: nextDetail }));
+		}
 	};
 
 	return (
@@ -153,7 +184,11 @@ export function AbilityAllocatorTable({
 					<h3 class="arm-section-title">{title}</h3>
 					{subtitle && <p class="arm-tiny arm-muted arm-creation-sub">{subtitle}</p>}
 				</div>
-				<button type="button" class="arm-small-btn" onClick={openAddAbility}>
+				<button
+					type="button"
+					class="arm-small-btn"
+					onClick={() => openAddAbility()}
+				>
 					{addButtonLabel}
 				</button>
 			</div>
@@ -163,20 +198,37 @@ export function AbilityAllocatorTable({
 					<span class="arm-label">Quick add</span>
 					<div class="arm-quick-chips">
 						{quickAddNames.map((name) => {
-							const ref = resolveQuickRef(name);
-							const key = normalizeKey(ref);
-							const alreadyAdded = allocatedByKey.has(key);
+							const resolvedQuick = resolveKnownGroupedAbilityRef(
+								name,
+								referenceIndex,
+							);
+							const groupNote = !resolvedQuick.detail
+								? (referenceIndex.getAbility(resolvedQuick.ref) ??
+									findGroupAbilityNoteByBaseName(name, referenceIndex))
+								: undefined;
+							const isGenericGroup = Boolean(
+								groupNote && parseAbilityGroupTemplate(groupNote.name),
+							);
+							const key = normalizeKey(resolvedQuick.ref, resolvedQuick.detail);
+							const alreadyAdded =
+								isGenericGroup && groupNote
+									? allocatedBasePaths.has(groupNote.path.toLowerCase())
+									: allocatedByKey.has(key);
 							return (
 								<button
 									key={name}
 									type="button"
 									class={`arm-quick-chip ${alreadyAdded ? 'is-active' : ''}`}
 									onClick={() => {
+										if (isGenericGroup && groupNote) {
+											openAddAbility(groupNote);
+											return;
+										}
 										const existing = allocatedByKey.get(key);
 										if (existing) {
 											onChangeAllocation(existing.ref, existing.xp + 5);
 										} else {
-											onChangeAllocation(ref, 5);
+											onChangeAllocation(resolvedQuick.ref, 5);
 										}
 									}}
 								>
@@ -215,8 +267,24 @@ export function AbilityAllocatorTable({
 						<tbody>
 							{rows.map((row, idx) => {
 								const ab = derivedByKey.get(row.key);
+								const refNote = referenceIndex.getAbility(row.ref);
+								const groupTemplate =
+									ab?.groupTemplate ??
+									resolveAbilityGroupTemplate(row.ref, refNote);
 								const displayName =
 									ab?.displayName ?? wikilinkDisplayLabel(row.ref);
+								const baseName =
+									ab?.baseName ??
+									refNote?.name ??
+									groupTemplate?.templateName ??
+									displayName;
+								const hasDraftCollision = Object.prototype.hasOwnProperty.call(
+									draftDetails,
+									row.key,
+								);
+								const currentDetail = hasDraftCollision
+									? draftDetails[row.key]
+									: ab?.detail;
 								const totalXp = ab?.xp ?? row.stageXp;
 								const otherXp = Math.max(0, totalXp - row.stageXp);
 								const hasAffinity = ab?.hasAffinity ?? false;
@@ -238,14 +306,32 @@ export function AbilityAllocatorTable({
 								const listId = `arm-create-spec-${idx}-${row.key.replace(/[^a-z0-9]/gi, '')}`;
 
 								return (
-									<tr key={row.key}>
+									<tr key={`row-${idx}`}>
 										<td>
 											<div class="arm-ability-cell">
-												<VaultLink
+												<AbilityNameCell
 													linkRef={row.ref}
+													displayName={displayName}
+													baseName={baseName}
+													groupTemplate={groupTemplate}
+													detail={currentDetail}
+													isEdit={Boolean(onUpdateDetail)}
 													sourcePath={sourcePath}
-													displayLabel={displayName}
+													onDetailChange={
+														onUpdateDetail
+															? (nextDetail) =>
+																	handleDetailChange(row, nextDetail)
+															: undefined
+													}
 												/>
+												{hasDraftCollision && (
+													<span
+														class="arm-tag-mini arm-tag-warn"
+														title="Another ability already uses this name"
+													>
+														Duplicate
+													</span>
+												)}
 												{ab?.abilityType && ab.abilityType !== 'General' && (
 													<span class="arm-pill arm-pill-subtle">
 														{ab.abilityType}

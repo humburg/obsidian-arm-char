@@ -1,15 +1,25 @@
 import type { JSX } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import {
+	extractGroupAbilityValueFromRef,
+	findGroupAbilityNoteByBaseName,
+	formatGroupAbilityRef,
+	getAbilityInstanceKey,
+	parseAbilityGroupTemplate,
+} from '../../domain/character/ability-groups';
 import {
 	EARLY_CHILDHOOD_ABILITIES,
 	isAbilityEligibleForStage,
 } from '../../domain/character/creation-rules';
+import { renameCreationAbilityDetail } from '../../domain/character/creation-sync';
 import type { CreationSummary } from '../../domain/character/creation-types';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
 import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { AbilityPickerModal } from '../components/AbilityPickerModal';
+import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 import { AbilityAllocatorTable } from './AbilityAllocatorTable';
 import { CreationBudgetBanner } from './CreationBudgetBanner';
@@ -35,6 +45,39 @@ export function EarlyChildhoodStage({
 }: EarlyChildhoodStageProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
 	const creation = state.creation;
+	const livingLangNote = findGroupAbilityNoteByBaseName(
+		'Living Language',
+		referenceIndex,
+	);
+	const currentNativeNote = creation?.nativeLanguageRef
+		? referenceIndex.getAbility(creation.nativeLanguageRef)
+		: undefined;
+	const currentNativeTemplate = currentNativeNote
+		? parseAbilityGroupTemplate(currentNativeNote.name)
+		: null;
+	const linkedGroupNote = currentNativeTemplate
+		? currentNativeNote
+		: livingLangNote;
+	const linkedGroupTemplate = linkedGroupNote
+		? parseAbilityGroupTemplate(linkedGroupNote.name)
+		: null;
+
+	const derivedNativeLabel = creation?.nativeLanguageRef
+		? currentNativeNote && currentNativeTemplate
+			? (extractGroupAbilityValueFromRef(
+					creation.nativeLanguageRef,
+					currentNativeTemplate,
+				) ?? '')
+			: wikilinkDisplayLabel(creation.nativeLanguageRef)
+		: '';
+
+	const [nativeInput, setNativeInput] = useState(derivedNativeLabel);
+	useEffect(() => {
+		if (nativeInput.trim() !== derivedNativeLabel.trim()) {
+			setNativeInput(derivedNativeLabel);
+		}
+	}, [derivedNativeLabel]);
+
 	if (!creation) {
 		return <div />;
 	}
@@ -61,22 +104,47 @@ export function EarlyChildhoodStage({
 	};
 
 	const updateSpecialty = (ref: string, specialty: string | undefined) => {
-		const normTarget = wikilinkDisplayLabel(ref).trim().toLowerCase();
+		const targetKey = getAbilityInstanceKey(ref, referenceIndex);
 		const nextAbilities = state.abilities.map((ab) =>
-			wikilinkDisplayLabel(ab.ref).trim().toLowerCase() === normTarget
+			getAbilityInstanceKey(ab.ref, referenceIndex, ab.detail) === targetKey
 				? { ...ab, specialty }
 				: ab,
 		);
 		onUpdate({ ...state, abilities: nextAbilities });
 	};
 
+	const updateDetail = (oldRef: string, nextDetail: string): boolean => {
+		const res = renameCreationAbilityDetail(
+			state,
+			oldRef,
+			nextDetail,
+			referenceIndex,
+		);
+		if (res.collided) {
+			return false;
+		}
+		onUpdate(res.state);
+		return true;
+	};
+
 	const setNativeLanguage = (rawValue: string) => {
+		setNativeInput(rawValue);
 		const trimmed = rawValue.trim();
-		const ref = trimmed
-			? /^\[\[[\s\S]+\]\]$/.test(trimmed)
-				? trimmed
-				: formatWikilink(trimmed)
-			: undefined;
+		let ref: string | undefined;
+		if (!trimmed) {
+			ref = undefined;
+		} else if (/^\[\[[\s\S]+\]\]$/.test(trimmed)) {
+			ref = trimmed;
+		} else if (linkedGroupNote && linkedGroupTemplate) {
+			ref = formatGroupAbilityRef(
+				linkedGroupNote,
+				linkedGroupTemplate,
+				trimmed,
+				creation.nativeLanguageRef,
+			);
+		} else {
+			ref = formatWikilink(trimmed);
+		}
 		onUpdate({
 			...state,
 			creation: {
@@ -87,20 +155,32 @@ export function EarlyChildhoodStage({
 	};
 
 	const pickNativeLanguage = () => {
-		new ReferencePickerModal(app, referenceIndex, 'ability', (item) => {
-			onUpdate({
-				...state,
-				creation: {
-					...creation,
-					nativeLanguageRef: item.ref,
-				},
-			});
-		}).open();
+		new AbilityPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onUpdate({
+					...state,
+					creation: {
+						...creation,
+						nativeLanguageRef: item.ref,
+					},
+				});
+			},
+			{
+				title: 'Select native language',
+				placeholder: 'Search abilities or type a language name...',
+				sourcePath,
+			},
+		).open();
 	};
 
-	const nativeLabel = creation.nativeLanguageRef
-		? wikilinkDisplayLabel(creation.nativeLanguageRef)
-		: '';
+	const nativeDisplayLinkNote = currentNativeNote ?? linkedGroupNote;
+	const nativeDisplayLinkRef =
+		creation.nativeLanguageRef ||
+		(nativeDisplayLinkNote
+			? formatWikilink(nativeDisplayLinkNote.basename, nativeDisplayLinkNote.name)
+			: '');
 
 	return (
 		<div class="arm-tab-stack">
@@ -136,7 +216,17 @@ export function EarlyChildhoodStage({
 
 			<section class="arm-card">
 				<div class="arm-section-header">
-					<h3 class="arm-section-title">Native language (Score 5 free)</h3>
+					<div class="arm-section-title-group">
+						<h3 class="arm-section-title">Native language (Score 5 free)</h3>
+						{nativeDisplayLinkNote && nativeDisplayLinkRef && (
+							<VaultLink
+								linkRef={nativeDisplayLinkRef}
+								sourcePath={sourcePath}
+								displayLabel={nativeDisplayLinkNote.name}
+								className="arm-ability-group-link"
+							/>
+						)}
+					</div>
 					<button
 						type="button"
 						class="arm-small-btn"
@@ -150,8 +240,8 @@ export function EarlyChildhoodStage({
 						<span class="arm-label">Language name</span>
 						<input
 							type="text"
-							value={nativeLabel}
-							placeholder="Example: Living Language: French"
+							value={nativeInput}
+							placeholder="Example: French, English, Occitan"
 							onInput={(e) =>
 								setNativeLanguage((e.target as HTMLInputElement).value)
 							}
@@ -193,6 +283,7 @@ export function EarlyChildhoodStage({
 				}
 				onChangeAllocation={setChildhoodXp}
 				onUpdateSpecialty={updateSpecialty}
+				onUpdateDetail={updateDetail}
 			/>
 		</div>
 	);

@@ -574,6 +574,14 @@ export function FinalTouchesStage({
 												displayLabel={w.displayName}
 											/>
 											<span class="arm-pill arm-pill-subtle">Weapon</span>
+											{w.specialtyBonus > 0 && (
+												<span
+													class="arm-tag-mini"
+													title={`${w.abilityName} speciality${w.abilitySpecialty ? `: ${w.abilitySpecialty}` : ''} (+1 Atk and Dfn)`}
+												>
+													Spec +1
+												</span>
+											)}
 											<button
 												type="button"
 												class="arm-icon-btn arm-remove-btn"

@@ -33,6 +33,18 @@
 	gap: var(--size-4-2, 8px);
 }
 
+.arm-ability-type-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.arm-ability-type-filters .arm-choice-chip {
+	padding: 3px 9px;
+	font-size: var(--font-ui-smaller, 0.82em);
+}
+
 .arm-spell-picker-modifiers {
 	display: flex;
 	flex-wrap: wrap;

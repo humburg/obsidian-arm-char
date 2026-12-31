@@ -248,6 +248,13 @@
 	flex-wrap: wrap;
 }
 
+.arm-section-title-group {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--size-4-2, 8px);
+	flex-wrap: wrap;
+}
+
 .arm-section-title {
 	margin: 0;
 	font-family: var(--font-serif, Georgia, 'Times New Roman', serif);
@@ -331,14 +338,26 @@
 	border-bottom: none;
 }
 
-.arm-num-col {
+.arm-num-col,
+.arm-table .arm-num-col {
 	text-align: right;
 	white-space: nowrap;
 }
 
-.arm-action-col {
+.arm-table .arm-check-col {
+	width: 34px;
+	text-align: center;
+	white-space: nowrap;
+}
+
+.arm-action-col,
+.arm-table .arm-action-col {
 	width: 28px;
 	text-align: right;
+}
+
+.arm-weapons-table .arm-num-col {
+	width: 58px;
 }
 
 .arm-row-muted {
@@ -371,6 +390,10 @@
 	text-align: right;
 	font-weight: var(--font-semibold, 600);
 	font-variant-numeric: tabular-nums;
+}
+
+.arm-table td.arm-score-cell {
+	display: table-cell;
 }
 
 .arm-xp-cell {
@@ -410,6 +433,43 @@
 	align-items: center;
 	gap: 5px;
 	flex-wrap: wrap;
+}
+
+.arm-ability-group-editor {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: 1 1 150px;
+	min-width: 0;
+	flex-wrap: wrap;
+}
+
+.arm-ability-detail-input {
+	flex: 1 1 105px;
+	min-width: 84px;
+	width: auto;
+}
+
+.arm-ability-group-affix {
+	white-space: nowrap;
+	flex: 0 0 auto;
+}
+
+.arm-ability-group-link {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 0.76em;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	white-space: nowrap;
+	flex: 0 0 auto;
+}
+
+.arm-ability-group-link:hover {
+	border-color: var(--interactive-accent);
+	text-decoration: none;
 }
 
 /* Links, Pills, Tags */
@@ -709,6 +769,128 @@
 	font-size: 1.25em;
 	font-weight: var(--font-semibold, 600);
 	font-variant-numeric: tabular-nums;
+}
+
+.arm-soak-tile {
+	appearance: none;
+	height: auto;
+	width: 100%;
+	box-shadow: none;
+	color: var(--text-normal);
+	cursor: pointer;
+	transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.arm-soak-tile:hover {
+	border-color: var(--interactive-accent);
+	background-color: var(--background-modifier-hover);
+}
+
+.arm-soak-tile.is-expanded {
+	border-color: var(--interactive-accent);
+	background-color: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+}
+
+.arm-soak-value {
+	display: inline-flex;
+	align-items: baseline;
+	justify-content: center;
+	flex-wrap: wrap;
+	gap: 4px;
+}
+
+.arm-soak-form-term {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	font-size: 0.64em;
+	font-weight: var(--font-medium, 500);
+	color: var(--interactive-accent);
+	white-space: nowrap;
+}
+
+.arm-soak-chevron {
+	font-size: 0.9em;
+}
+
+.arm-form-soak-panel {
+	margin-top: var(--size-4-3, 12px);
+	padding-top: var(--size-4-2, 8px);
+	border-top: 1px dashed var(--background-modifier-border);
+}
+
+.arm-soak-form-tile.is-bonus {
+	border-color: color-mix(in srgb, var(--interactive-accent) 55%, var(--background-modifier-border));
+}
+
+.arm-soak-form-tile.is-zero {
+	opacity: 0.66;
+}
+
+.arm-soak-modifiers-strip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: var(--size-4-2, 8px);
+	padding-top: var(--size-4-2, 8px);
+	border-top: 1px dashed var(--background-modifier-border);
+}
+
+.arm-soak-auto-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.arm-soak-mod-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 8px;
+	border-radius: 999px;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	font-size: var(--font-ui-smaller, 0.82em);
+	color: var(--text-normal);
+}
+
+.arm-soak-mod-toggle {
+	cursor: pointer;
+	user-select: none;
+}
+
+.arm-soak-mod-toggle:hover {
+	border-color: var(--interactive-accent);
+}
+
+.arm-soak-mod-toggle input[type='checkbox'] {
+	margin: 0;
+	cursor: pointer;
+}
+
+.arm-soak-mod-toggle.is-active {
+	border-color: var(--interactive-accent);
+	background-color: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
+}
+
+.arm-soak-mod-toggle.is-active.is-berserk {
+	border-color: color-mix(in srgb, var(--text-warning, #e0ac00) 65%, transparent);
+	background-color: color-mix(in srgb, var(--text-warning, #e0ac00) 16%, var(--background-primary));
+}
+
+.arm-soak-mod-chip.is-permanent {
+	color: var(--text-muted);
+}
+
+.arm-soak-mod-delta {
+	font-weight: var(--font-semibold, 600);
+	color: var(--text-muted);
+}
+
+.arm-soak-mod-toggle.is-active .arm-soak-mod-delta {
+	color: var(--text-normal);
 }
 
 .arm-misc-load-row {

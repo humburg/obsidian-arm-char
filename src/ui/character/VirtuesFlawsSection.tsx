@@ -1,4 +1,6 @@
 import type { JSX } from 'preact';
+import { useEffect } from 'preact/hooks';
+import { appendGrantedAbilities } from '../../domain/character/ability-access';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
@@ -14,6 +16,7 @@ import {
 } from '../../domain/character/virtue-flaw-targets';
 import { FORMS, TECHNIQUES } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
+import type { AbilityAccessCategory } from '../../vault/reference-types';
 import { VirtueFlawPickerModal } from '../components/VirtueFlawPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
@@ -53,6 +56,12 @@ export function VirtuesFlawsSection({
 	onChange,
 }: VirtuesFlawsSectionProps): JSX.Element {
 	const { app, referenceIndex } = usePluginContext();
+	useEffect(() => {
+		if (state.characterType === 'Grog') {
+			void referenceIndex.ensureVirtueFlawDescriptionsLoaded();
+		}
+	}, [state.characterType, referenceIndex]);
+
 	const isEdit = mode === 'edit';
 
 	const abilityGroups = buildAbilityTargetGroups(
@@ -89,6 +98,11 @@ export function VirtuesFlawsSection({
 			kind,
 			(selection) => {
 				const listKey = kind === 'virtue' ? 'virtues' : 'flaws';
+				const nextAbilities = appendGrantedAbilities(
+					state.abilities,
+					selection.option.item,
+					referenceIndex,
+				);
 				onChange({
 					...state,
 					[listKey]: [
@@ -97,11 +111,17 @@ export function VirtuesFlawsSection({
 							ref: selection.option.ref,
 							...(selection.cost ? { cost: selection.cost } : {}),
 							...(selection.type ? { type: selection.type } : {}),
+							...(selection.abilityAccess
+								? { abilityAccess: selection.abilityAccess }
+								: {}),
 						},
 					],
+					abilities: nextAbilities,
 				});
 			},
 			{
+				characterType: state.characterType,
+				restrictionMode: 'warn',
 				existingVirtues: state.virtues,
 				existingFlaws: state.flaws,
 			},
@@ -260,7 +280,9 @@ export function VirtuesFlawsSection({
 					<li
 						key={`${kind}-${item.index}`}
 						class={`arm-vf-item ${
-							item.prerequisiteWarning || item.selectionWarnings.length > 0
+							item.prerequisiteWarning ||
+							item.selectionWarnings.length > 0 ||
+							item.restrictionWarnings.length > 0
 								? 'is-warning'
 								: ''
 						}`}
@@ -286,6 +308,16 @@ export function VirtuesFlawsSection({
 							)}
 							{item.isTypeMissing && (
 								<span class="arm-pill arm-pill-warn">Choose type</span>
+							)}
+							{item.isAbilityAccessMissing && (
+								<span class="arm-pill arm-pill-warn">
+									Choose ability access
+								</span>
+							)}
+							{!isEdit && item.chosenAbilityAccess && (
+								<span class="arm-pill arm-pill-subtle">
+									Access: {item.chosenAbilityAccess}
+								</span>
 							)}
 							{item.isTargetMissing && (
 								<span class="arm-pill arm-pill-warn">
@@ -318,6 +350,15 @@ export function VirtuesFlawsSection({
 							{item.selectionWarnings.map((warning, wIdx) => (
 								<span
 									key={`sw-${wIdx}`}
+									class="arm-pill arm-pill-warn"
+									title={warning}
+								>
+									{warning}
+								</span>
+							))}
+							{item.restrictionWarnings.map((warning, wIdx) => (
+								<span
+									key={`rw-${wIdx}`}
 									class="arm-pill arm-pill-warn"
 									title={warning}
 								>
@@ -375,6 +416,27 @@ export function VirtuesFlawsSection({
 										))}
 									</select>
 								)}
+								{item.requiresAbilityAccessChoice && (
+									<select
+										class={`arm-inline-select ${item.isAbilityAccessMissing ? 'arm-select-warn' : ''}`}
+										aria-label={`${item.displayName} ability access`}
+										value={item.chosenAbilityAccess ?? ''}
+										onChange={(e) =>
+											updateVirtueFlaw(kind, item.index, {
+												abilityAccess:
+													((e.target as HTMLSelectElement)
+														.value as AbilityAccessCategory) || undefined,
+											})
+										}
+									>
+										<option value="">Choose ability access...</option>
+										{item.availableAbilityAccessChoices.map((cat) => (
+											<option key={cat} value={cat}>
+												{cat}
+											</option>
+										))}
+									</select>
+								)}
 								{renderTargetControl(kind, item)}
 								<input
 									type="text"
@@ -398,14 +460,49 @@ export function VirtuesFlawsSection({
 		);
 	};
 
+	const isGrog = state.characterType === 'Grog';
+	const grogVfLimit =
+		state.creation?.budgetOverrides?.virtueFlawLimit !== undefined
+			? Math.max(0, Math.trunc(state.creation.budgetOverrides.virtueFlawLimit))
+			: 3;
+	const grogBudgetWarnings: string[] = [];
+	if (isGrog) {
+		if (derived.flawPoints > grogVfLimit) {
+			grogBudgetWarnings.push(
+				`Flaw points (${derived.flawPoints}) exceed Grog limit of ${grogVfLimit}`,
+			);
+		}
+		if (derived.virtuePoints > grogVfLimit) {
+			grogBudgetWarnings.push(
+				`Virtue points (${derived.virtuePoints}) exceed Grog limit of ${grogVfLimit}`,
+			);
+		}
+		if (derived.virtuePoints > derived.flawPoints) {
+			grogBudgetWarnings.push(
+				`Virtues (${derived.virtuePoints}) exceed Flaws (${derived.flawPoints})`,
+			);
+		}
+	}
+
 	return (
 		<section class="arm-card">
 			<div class="arm-section-header">
 				<h2 class="arm-section-title">Virtues &amp; flaws</h2>
 				<span class="arm-section-meta">
-					Virtues {derived.virtuePoints} · Flaws {derived.flawPoints}
+					{isGrog
+						? `Virtues ${derived.virtuePoints}/${grogVfLimit} · Flaws ${derived.flawPoints}/${grogVfLimit}`
+						: `Virtues ${derived.virtuePoints} · Flaws ${derived.flawPoints}`}
 				</span>
 			</div>
+			{grogBudgetWarnings.length > 0 && (
+				<div class="arm-spell-picker-item-title-wrap">
+					{grogBudgetWarnings.map((warning, idx) => (
+						<span key={`gbw-${idx}`} class="arm-pill arm-pill-warn">
+							{warning}
+						</span>
+					))}
+				</div>
+			)}
 
 			<div class="arm-subsection">
 				<div class="arm-subsection-header">

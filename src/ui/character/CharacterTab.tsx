@@ -1,5 +1,9 @@
 import type { JSX } from 'preact';
 import {
+	formatGroupAbilityRef,
+	resolveAbilityGroupTemplate,
+} from '../../domain/character/ability-groups';
+import {
 	CHARACTERISTIC_META,
 	formatSigned,
 } from '../../domain/character/rules';
@@ -14,7 +18,8 @@ import {
 	type CharacteristicKey,
 } from '../../domain/shared/types';
 import type { SheetMode } from '../../settings/types';
-import { ReferencePickerModal } from '../components/ReferencePickerModal';
+import { AbilityNameCell } from '../components/AbilityNameCell';
+import { AbilityPickerModal } from '../components/AbilityPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 import { VirtuesFlawsSection } from './VirtuesFlawsSection';
@@ -122,6 +127,22 @@ export function CharacterTab({
 		onChange({ ...state, abilities: next });
 	};
 
+	const updateAbilityDetail = (index: number, nextDetail: string) => {
+		const entry = state.abilities[index];
+		if (!entry) {
+			return;
+		}
+		const refNote = referenceIndex.getAbility(entry.ref);
+		const template = resolveAbilityGroupTemplate(entry.ref, refNote);
+		const nextRef = template
+			? formatGroupAbilityRef(refNote, template, nextDetail, entry.ref)
+			: entry.ref;
+		updateAbility(index, {
+			ref: nextRef,
+			detail: nextDetail.length > 0 ? nextDetail : undefined,
+		});
+	};
+
 	const removeAbility = (index: number) => {
 		onChange({
 			...state,
@@ -130,12 +151,24 @@ export function CharacterTab({
 	};
 
 	const openAddAbility = () => {
-		new ReferencePickerModal(app, referenceIndex, 'ability', (item) => {
-			onChange({
-				...state,
-				abilities: [...state.abilities, { ref: item.ref, xp: 5 }],
-			});
-		}).open();
+		new AbilityPickerModal(
+			app,
+			referenceIndex,
+			(item) => {
+				onChange({
+					...state,
+					abilities: [
+						...state.abilities,
+						{
+							ref: item.ref,
+							...(item.detail ? { detail: item.detail } : {}),
+							xp: 5,
+						},
+					],
+				});
+			},
+			{ sourcePath },
+		).open();
 	};
 
 	const updateStatus = (patch: Partial<CharacterData['status']>) => {
@@ -594,10 +627,17 @@ export function CharacterTab({
 												</td>
 												<td>
 													<div class="arm-ability-cell">
-														<VaultLink
+														<AbilityNameCell
 															linkRef={ab.ref}
+															displayName={ab.displayName}
+															baseName={ab.baseName}
+															groupTemplate={ab.groupTemplate}
+															detail={ab.detail}
+															isEdit={isEdit}
 															sourcePath={sourcePath}
-															displayLabel={ab.displayName}
+															onDetailChange={(nextDetail) =>
+																updateAbilityDetail(ab.index, nextDetail)
+															}
 														/>
 														{ab.hasAffinity && (
 															<span
@@ -649,7 +689,7 @@ export function CharacterTab({
 														</>
 													) : (
 														<span class="arm-muted">
-															{ab.specialty ? `(${ab.specialty})` : ''}
+															{ab.specialty ?? ''}
 														</span>
 													)}
 												</td>

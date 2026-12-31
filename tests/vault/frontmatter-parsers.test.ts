@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { parseReferenceFrontmatter } from '../../src/vault/frontmatter-parsers';
+import {
+	descriptionDisallowsGrogs,
+	getVirtueFlawAbilityAccessChoices,
+	parseReferenceFrontmatter,
+} from '../../src/vault/frontmatter-parsers';
 import {
 	formatWikilink,
 	lookupKeysForRef,
@@ -418,6 +422,228 @@ describe('obsidian-ars-magica frontmatter parsers', () => {
 			expect(teeth.ability).toBe('Brawl');
 			expect(teeth.strength).toBeNull();
 			expect(teeth.load).toBeNull();
+		}
+	});
+
+	it('detects grog-disallowed traits from markdown descriptions and optional frontmatter', () => {
+		expect(
+			descriptionDisallowsGrogs(
+				'---\nname: "Temporal Influence"\n---\n# Temporal Influence\n\nGrogs may not take this Virtue.',
+			),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('You lead outlaws. Grogs may not take this Flaw.'),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('Magi and Grogs may not take this Virtue.'),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('This trait cannot be taken by grogs.'),
+		).toBe(true);
+		expect(
+			descriptionDisallowsGrogs('Not available to grogs in standard sagas.'),
+		).toBe(true);
+
+		// Positive / incidental grog mentions must not trigger false positives
+		expect(
+			descriptionDisallowsGrogs('You may be a grog, or a specialist, or a manager.'),
+		).toBe(false);
+		expect(
+			descriptionDisallowsGrogs('This Virtue may be taken by any grog or covenfolk.'),
+		).toBe(false);
+		expect(
+			descriptionDisallowsGrogs('This Flaw may only be taken by grogs.'),
+		).toBe(false);
+		expect(
+			descriptionDisallowsGrogs('Grogs may take the Minor version.'),
+		).toBe(false);
+
+		const byBool = parseReferenceFrontmatter(
+			{ path: 'virtues/Custom-Lord.md', basename: 'Custom-Lord' },
+			{
+				name: 'Custom Lord',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['Social Status'],
+				grogs_allowed: false,
+			},
+		);
+		expect(byBool?.category === 'virtue' && byBool.grogDisallowed).toBe(true);
+
+		const byAllowed = parseReferenceFrontmatter(
+			{ path: 'flaws/Custom-Oath.md', basename: 'Custom-Oath' },
+			{
+				name: 'Custom Oath',
+				category: 'Flaw',
+				cost: 'Minor',
+				type: ['General'],
+				allowed_character_types: ['Magus', 'Companion'],
+			},
+		);
+		expect(byAllowed?.category === 'flaw' && byAllowed.grogDisallowed).toBe(
+			true,
+		);
+
+		const byProperty = parseReferenceFrontmatter(
+			{ path: 'virtues/Custom-Rank.md', basename: 'Custom-Rank' },
+			{
+				name: 'Custom Rank',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['General'],
+				properties: ['Not for Grogs'],
+			},
+		);
+		expect(byProperty?.category === 'virtue' && byProperty.grogDisallowed).toBe(
+			true,
+		);
+	});
+
+	it('parses Virtue and Flaw ability-access frontmatter metadata (types, specific abilities, notes)', () => {
+		const educated = parseReferenceFrontmatter(
+			{ path: 'virtues/Educated.md', basename: 'Educated' },
+			{
+				name: 'Educated',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['General'],
+				unlocks_ability_types: ['Academic'],
+				unlocks_abilities: [],
+				unlocks_ability_types_note: null,
+			},
+		);
+		expect(educated?.category).toBe('virtue');
+		if (educated?.category === 'virtue') {
+			expect(educated.unlocksAbilityTypes).toEqual(['Academic']);
+			expect(educated.unlocksAbilities).toBeUndefined();
+			expect(educated.unlocksAbilityTypesNote).toBeUndefined();
+			expect(getVirtueFlawAbilityAccessChoices(educated)).toEqual([]);
+		}
+
+		const custos = parseReferenceFrontmatter(
+			{ path: 'virtues/Custos.md', basename: 'Custos' },
+			{
+				name: 'Custos',
+				category: 'Virtue',
+				cost: 'Free',
+				type: ['Social Status'],
+				unlocks_ability_types: ['Martial', 'Academic', 'Arcane'],
+				unlocks_abilities: [],
+				unlocks_ability_types_note: 'Choose one',
+			},
+		);
+		expect(custos?.category).toBe('virtue');
+		if (custos?.category === 'virtue') {
+			// Canonical ordering Academic, Arcane, Martial
+			expect(custos.unlocksAbilityTypes).toEqual([
+				'Academic',
+				'Arcane',
+				'Martial',
+			]);
+			expect(custos.unlocksAbilityTypesNote).toBe('Choose one');
+			expect(getVirtueFlawAbilityAccessChoices(custos)).toEqual([
+				'Academic',
+				'Arcane',
+				'Martial',
+			]);
+		}
+
+		const secondSight = parseReferenceFrontmatter(
+			{ path: 'virtues/Second-Sight.md', basename: 'Second-Sight' },
+			{
+				name: 'Second Sight',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['Supernatural'],
+				unlocks_ability_types: ['Supernatural'],
+				unlocks_abilities: ['[[abilities/Second-Sight|Second Sight]]'],
+				unlocks_ability_types_note: null,
+			},
+		);
+		expect(secondSight?.category).toBe('virtue');
+		if (secondSight?.category === 'virtue') {
+			expect(secondSight.unlocksAbilityTypes).toEqual(['Supernatural']);
+			expect(secondSight.unlocksAbilities).toEqual([
+				'[[abilities/Second-Sight|Second Sight]]',
+			]);
+			expect(getVirtueFlawAbilityAccessChoices(secondSight)).toEqual([]);
+		}
+
+		const outlawLeader = parseReferenceFrontmatter(
+			{ path: 'flaws/Outlaw-Leader.md', basename: 'Outlaw-Leader' },
+			{
+				name: 'Outlaw Leader',
+				category: 'Flaw',
+				cost: 'Minor',
+				type: ['Social Status'],
+				unlocks_ability_types: ['Martial'],
+				unlocks_abilities: [],
+				unlocks_ability_types_note: null,
+			},
+		);
+		expect(outlawLeader?.category).toBe('flaw');
+		if (outlawLeader?.category === 'flaw') {
+			expect(outlawLeader.unlocksAbilityTypes).toEqual(['Martial']);
+			expect(outlawLeader.unlocksAbilities).toBeUndefined();
+		}
+
+		const magicalBlood = parseReferenceFrontmatter(
+			{ path: 'virtues/Magical-Blood.md', basename: 'Magical-Blood' },
+			{
+				name: 'Magical Blood',
+				category: 'Virtue',
+				cost: 'Major',
+				type: ['Supernatural'],
+				unlocks_ability_types: ['Supernatural'],
+				unlocks_abilities: [],
+				unlocks_ability_types_note:
+					'Magic Spirit bloodline only; one Minor Supernatural Ability',
+			},
+		);
+		expect(magicalBlood?.category).toBe('virtue');
+		if (magicalBlood?.category === 'virtue') {
+			expect(magicalBlood.unlocksAbilityTypes).toEqual(['Supernatural']);
+			expect(magicalBlood.unlocksAbilities).toBeUndefined();
+			expect(magicalBlood.unlocksAbilityTypesNote).toBe(
+				'Magic Spirit bloodline only; one Minor Supernatural Ability',
+			);
+			expect(getVirtueFlawAbilityAccessChoices(magicalBlood)).toEqual([]);
+		}
+
+		// Explicit empty unlocks_ability_types is preserved as [] (distinguished from legacy undefined)
+		const privileged = parseReferenceFrontmatter(
+			{
+				path: 'virtues/Privileged-Upbringing.md',
+				basename: 'Privileged-Upbringing',
+			},
+			{
+				name: 'Privileged Upbringing',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['General'],
+				unlocks_ability_types: [],
+				unlocks_abilities: [],
+				unlocks_ability_types_note: null,
+			},
+		);
+		expect(privileged?.category).toBe('virtue');
+		if (privileged?.category === 'virtue') {
+			expect(privileged.unlocksAbilityTypes).toEqual([]);
+			expect(privileged.unlocksAbilities).toBeUndefined();
+		}
+
+		const legacy = parseReferenceFrontmatter(
+			{ path: 'virtues/Legacy-Trait.md', basename: 'Legacy-Trait' },
+			{
+				name: 'Legacy Trait',
+				category: 'Virtue',
+				cost: 'Minor',
+				type: ['General'],
+			},
+		);
+		expect(legacy?.category).toBe('virtue');
+		if (legacy?.category === 'virtue') {
+			expect(legacy.unlocksAbilityTypes).toBeUndefined();
 		}
 	});
 });

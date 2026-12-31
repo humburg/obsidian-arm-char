@@ -1,9 +1,12 @@
 import type { CrossEntityContext } from '../../core/entity-types';
 import {
+	getVirtueFlawAbilityAccessChoices,
 	getVirtueFlawCosts,
 	getVirtueFlawTypeInfo,
+	normalizeAbilityAccessCategory,
 } from '../../vault/frontmatter-parsers';
 import type {
+	AbilityAccessCategory,
 	FlawRef,
 	ReferenceLookup,
 	VirtueRef,
@@ -14,6 +17,7 @@ import {
 	FORMS,
 	TECHNIQUES,
 	type Art,
+	type CharacterType,
 	type CharacteristicKey,
 	type Form,
 	type Realm,
@@ -21,13 +25,27 @@ import {
 	type Technique,
 } from '../shared/types';
 import { scoreFromXp, xpToNextScore } from '../shared/xp-pyramid';
+import {
+	extractGroupAbilityValueFromRef,
+	formatGroupAbilityName,
+	getAbilityInstanceKey,
+	getSpecializedGroupAbilityMatchKeys,
+	parseAbilityGroupTemplate,
+	resolveAbilityGroupTemplate,
+} from './ability-groups';
 import { applyVirtueFlawCompatibilityChecks } from './virtue-flaw-compatibility';
+import { evaluateCharacterTypeTraitWarnings } from './virtue-flaw-restrictions';
 import {
 	matchCanonicalArt,
 	matchCanonicalCharacteristicKey,
 	resolveTargetPresentation,
 	resolveVirtueFlawTargetSpec,
 } from './virtue-flaw-targets';
+import {
+	collectWeaponCandidateNames,
+	resolveWeaponSpecialty,
+} from './weapon-specialty';
+import { computeSoakSummary } from './soak';
 import type {
 	CharacterData,
 	DerivedAbility,
@@ -143,6 +161,29 @@ function addTargetMatchKeys(
 	rawTarget: string,
 	refs: ReferenceLookup,
 ): void {
+	const abilityRef = refs.getAbility(rawTarget);
+	const template = abilityRef
+		? parseAbilityGroupTemplate(abilityRef.name)
+		: null;
+	const extractedDetail = template
+		? extractGroupAbilityValueFromRef(rawTarget, template)
+		: undefined;
+
+	if (abilityRef && template && extractedDetail) {
+		targetSet.add(getAbilityInstanceKey(rawTarget, refs, extractedDetail));
+		for (const key of getSpecializedGroupAbilityMatchKeys(
+			template,
+			extractedDetail,
+		)) {
+			targetSet.add(key);
+		}
+		const normalized = normalizeNameKey(rawTarget);
+		if (normalized) {
+			targetSet.add(normalized);
+		}
+		return;
+	}
+
 	const normalized = normalizeNameKey(rawTarget);
 	if (normalized) {
 		targetSet.add(normalized);
@@ -150,8 +191,10 @@ function addTargetMatchKeys(
 	for (const key of lookupKeysForRef(rawTarget)) {
 		targetSet.add(key);
 	}
-	const abilityRef = refs.getAbility(rawTarget);
 	if (abilityRef) {
+		if (template) {
+			targetSet.add(getAbilityInstanceKey(rawTarget, refs, ''));
+		}
 		targetSet.add(abilityRef.name.trim().toLowerCase());
 		targetSet.add(abilityRef.basename.toLowerCase());
 		for (const alias of abilityRef.aliases) {
@@ -661,10 +704,12 @@ function matchChoiceOption(
 }
 
 function deriveVirtueFlawEntry(
+	kind: 'virtue' | 'flaw',
 	entry: VirtueFlawEntry,
 	index: number,
 	refNote: VirtueRef | FlawRef | undefined,
 	refs: ReferenceLookup,
+	characterType: CharacterType,
 ): DerivedVirtueFlaw {
 	const availableCosts = refNote ? getVirtueFlawCosts(refNote) : [];
 	const typeInfo = refNote
@@ -693,13 +738,39 @@ function deriveVirtueFlawEntry(
 	}
 	const isTypeMissing = requiresTypeChoice && !chosenType;
 
+	const availableAbilityAccessChoices = refNote
+		? getVirtueFlawAbilityAccessChoices(refNote)
+		: [];
+	const requiresAbilityAccessChoice = availableAbilityAccessChoices.length > 1;
+	const rawChosenAccess = normalizeAbilityAccessCategory(entry.abilityAccess);
+	const chosenAbilityAccess: AbilityAccessCategory | undefined =
+		rawChosenAccess &&
+		(!requiresAbilityAccessChoice ||
+			availableAbilityAccessChoices.includes(rawChosenAccess))
+			? rawChosenAccess
+			: undefined;
+	const isAbilityAccessMissing =
+		requiresAbilityAccessChoice && !chosenAbilityAccess;
+
 	const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+	const points = virtueFlawPoints(resolvedCost);
 	const { targetKind, requiresTarget } = resolveVirtueFlawTargetSpec(
 		displayName,
 		refNote,
 	);
 	const hasTarget = Boolean(entry.target && entry.target.trim().length > 0);
 	const presentation = resolveTargetPresentation(entry.target, targetKind, refs);
+	const restrictionWarnings = evaluateCharacterTypeTraitWarnings(
+		kind,
+		{
+			displayName,
+			cost: resolvedCost,
+			points,
+			types: resolvedTypes,
+		},
+		characterType,
+		refNote,
+	);
 
 	return {
 		index,
@@ -709,16 +780,21 @@ function deriveVirtueFlawEntry(
 		availableCosts,
 		requiresCostChoice,
 		isCostMissing,
-		points: virtueFlawPoints(resolvedCost),
+		points,
 		types: resolvedTypes,
 		availableTypes,
 		requiresTypeChoice,
 		isTypeMissing,
+		availableAbilityAccessChoices,
+		requiresAbilityAccessChoice,
+		isAbilityAccessMissing,
+		...(chosenAbilityAccess ? { chosenAbilityAccess } : {}),
 		target: entry.target,
 		targetKind,
 		requiresTarget,
 		isTargetMissing: requiresTarget && !hasTarget,
 		selectionWarnings: [],
+		restrictionWarnings,
 		targetDisplayLabel: presentation.displayLabel,
 		targetLinkRef: presentation.linkRef,
 		notes: entry.notes,
@@ -735,11 +811,25 @@ export function computeCharacterDerived(
 	_linked: CrossEntityContext,
 ): DerivedCharacterSummary {
 	const virtues: DerivedVirtueFlaw[] = state.virtues.map((entry, index) =>
-		deriveVirtueFlawEntry(entry, index, refs.getVirtue(entry.ref), refs),
+		deriveVirtueFlawEntry(
+			'virtue',
+			entry,
+			index,
+			refs.getVirtue(entry.ref),
+			refs,
+			state.characterType,
+		),
 	);
 
 	const flaws: DerivedVirtueFlaw[] = state.flaws.map((entry, index) =>
-		deriveVirtueFlawEntry(entry, index, refs.getFlaw(entry.ref), refs),
+		deriveVirtueFlawEntry(
+			'flaw',
+			entry,
+			index,
+			refs.getFlaw(entry.ref),
+			refs,
+			state.characterType,
+		),
 	);
 
 	applyVirtueFlawCompatibilityChecks(
@@ -776,18 +866,52 @@ export function computeCharacterDerived(
 	const abilityByName = new Map<string, DerivedAbility>();
 	const abilities: DerivedAbility[] = state.abilities.map((entry, index) => {
 		const refNote = refs.getAbility(entry.ref);
-		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+		const groupTemplate = resolveAbilityGroupTemplate(entry.ref, refNote);
+		const detail =
+			entry.detail !== undefined
+				? entry.detail
+				: groupTemplate
+					? extractGroupAbilityValueFromRef(entry.ref, groupTemplate)
+					: undefined;
+		const trimmedDetail = detail?.trim();
+		const displayName = groupTemplate
+			? formatGroupAbilityName(groupTemplate, detail)
+			: (refNote?.name ?? wikilinkDisplayLabel(entry.ref));
+		const baseName =
+			refNote?.name ?? groupTemplate?.templateName ?? displayName;
 		const nameKey = displayName.trim().toLowerCase();
 		const refKey = normalizeNameKey(entry.ref);
-		const candidateKeys = new Set<string>([
-			nameKey,
-			refKey,
-			...lookupKeysForRef(entry.ref),
-		]);
-		if (refNote) {
-			candidateKeys.add(refNote.basename.toLowerCase());
-			for (const alias of refNote.aliases) {
-				candidateKeys.add(alias.trim().toLowerCase());
+		const candidateKeys = new Set<string>();
+
+		if (groupTemplate && trimmedDetail) {
+			candidateKeys.add(getAbilityInstanceKey(entry.ref, refs, trimmedDetail));
+			candidateKeys.add(nameKey);
+			if (refKey) {
+				candidateKeys.add(refKey);
+			}
+			for (const key of getSpecializedGroupAbilityMatchKeys(
+				groupTemplate,
+				trimmedDetail,
+			)) {
+				candidateKeys.add(key);
+			}
+		} else {
+			candidateKeys.add(nameKey);
+			if (refKey) {
+				candidateKeys.add(refKey);
+			}
+			for (const key of lookupKeysForRef(entry.ref)) {
+				candidateKeys.add(key);
+			}
+			if (refNote) {
+				if (groupTemplate) {
+					candidateKeys.add(getAbilityInstanceKey(entry.ref, refs, ''));
+				}
+				candidateKeys.add(refNote.name.trim().toLowerCase());
+				candidateKeys.add(refNote.basename.toLowerCase());
+				for (const alias of refNote.aliases) {
+					candidateKeys.add(alias.trim().toLowerCase());
+				}
 			}
 		}
 
@@ -811,6 +935,9 @@ export function computeCharacterDerived(
 			index,
 			ref: entry.ref,
 			displayName,
+			baseName,
+			groupTemplate,
+			...(detail !== undefined && detail.length > 0 ? { detail } : {}),
 			abilityType: refNote?.abilityType ?? null,
 			xp: entry.xp,
 			baseScore,
@@ -949,6 +1076,8 @@ export function computeCharacterDerived(
 	const miscLoad = Math.max(0, state.equipment.miscLoad);
 	const totalLoad = armorLoad + weaponLoad + miscLoad;
 	const burden = computeBurden(totalLoad);
+	const combatLoad = Math.max(0, totalLoad - armorLoad - weaponLoad);
+	const combatBurden = computeBurden(combatLoad);
 	const str = characteristics.str.effectiveScore;
 	const sta = characteristics.sta.effectiveScore;
 	const dex = characteristics.dex.effectiveScore;
@@ -956,16 +1085,48 @@ export function computeCharacterDerived(
 	const per = characteristics.per.effectiveScore;
 	const int = characteristics.int.effectiveScore;
 	const encumbrance = computeEncumbrance(burden, str);
+	const combatEncumbrance = computeEncumbrance(combatBurden, str);
+
+	const soakSummary = computeSoakSummary({
+		sta,
+		armorProtection,
+		arts,
+		virtues,
+		virtueEntries: state.virtues,
+		customModifiers: state.equipment.combatStatModifiers,
+		berserkRequested: Boolean(state.status.berserk),
+	});
 
 	const combat: DerivedCombatSummary = {
-		soak: sta + armorProtection,
+		soak: soakSummary.soak,
+		permanentSoak: soakSummary.permanentSoak,
 		armorProtection,
+		virtueSoakBonus: soakSummary.virtueSoakBonus,
+		customPermanentSoakBonus: soakSummary.customPermanentSoakBonus,
+		activeSituationalSoakBonus: soakSummary.activeSituationalSoakBonus,
+		hasBerserk: soakSummary.hasBerserk,
+		berserkActive: soakSummary.berserkActive,
+		berserkAttackBonus: soakSummary.berserkAttackBonus,
+		berserkDefensePenalty: soakSummary.berserkDefensePenalty,
+		berserkSoakBonus: soakSummary.berserkSoakBonus,
+		initModifier: soakSummary.initModifier,
+		attackModifier: soakSummary.attackModifier,
+		defenseModifier: soakSummary.defenseModifier,
+		damageModifier: soakSummary.damageModifier,
+		combatModifiers: soakSummary.combatModifiers,
+		soakModifiers: soakSummary.soakModifiers,
+		situationalSoakTraits: soakSummary.situationalSoakTraits,
+		formSoaks: soakSummary.formSoaks,
+		formSoakByForm: soakSummary.formSoakByForm,
 		armorLoad,
 		weaponLoad,
 		miscLoad,
 		totalLoad,
 		burden,
 		encumbrance,
+		combatLoad,
+		combatBurden,
+		combatEncumbrance,
 	};
 
 	// Weapons
@@ -973,7 +1134,22 @@ export function computeCharacterDerived(
 		(entry, index) => {
 			const refNote = rawWeaponRefs[index];
 			const abilityName = refNote?.ability ?? '';
-			const abilityScore = abilityName ? lookupAbilityScore(abilityName) : 0;
+			const weaponAbility = abilityName ? lookupAbility(abilityName) : undefined;
+			const baseAbilityScore = weaponAbility?.effectiveScore ?? 0;
+			const rawWeaponSpecialty = weaponAbility?.specialty?.trim();
+			const abilitySpecialty =
+				baseAbilityScore > 0 && rawWeaponSpecialty
+					? rawWeaponSpecialty
+					: undefined;
+			const weaponNames = collectWeaponCandidateNames(entry.ref, refNote);
+			const { applySpecialty, isSpecialtyAuto, specialtyBonus } =
+				resolveWeaponSpecialty({
+					entryApplySpecialty: entry.applySpecialty,
+					baseAbilityScore,
+					abilitySpecialty,
+					weaponNames,
+				});
+			const abilityScore = baseAbilityScore + specialtyBonus;
 			const strengthReq = refNote?.strength ?? null;
 
 			return {
@@ -983,20 +1159,38 @@ export function computeCharacterDerived(
 				equipped: entry.equipped,
 				weaponKind: refNote?.weaponKind ?? null,
 				abilityName,
+				baseAbilityScore,
 				abilityScore,
+				...(abilitySpecialty ? { abilitySpecialty } : {}),
+				applySpecialty,
+				isSpecialtyAuto,
+				specialtyBonus,
 				init:
 					refNote && refNote.init !== null
-						? qik + refNote.init - encumbrance
+						? qik + refNote.init - encumbrance + soakSummary.initModifier
 						: null,
 				atk:
 					refNote && refNote.atk !== null
-						? dex + abilityScore + refNote.atk
+						? dex +
+							abilityScore +
+							refNote.atk -
+							combatEncumbrance +
+							soakSummary.berserkAttackBonus +
+							soakSummary.attackModifier
 						: null,
 				dfn:
 					refNote && refNote.dfn !== null
-						? qik + abilityScore + refNote.dfn
+						? qik +
+							abilityScore +
+							refNote.dfn -
+							combatEncumbrance -
+							soakSummary.berserkDefensePenalty +
+							soakSummary.defenseModifier
 						: null,
-				dam: refNote && refNote.dam !== null ? str + refNote.dam : null,
+				dam:
+					refNote && refNote.dam !== null
+						? str + refNote.dam + soakSummary.damageModifier
+						: null,
 				load: refNote?.load ?? null,
 				range: refNote?.range ?? null,
 				strengthReq,

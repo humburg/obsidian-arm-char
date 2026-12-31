@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { appendGrantedAbilities } from '../../src/domain/character/ability-access';
 import {
 	computePreGameAging,
 	evaluateAgingRollTotal,
@@ -18,6 +19,7 @@ import {
 	getImprovableExistingAbilities,
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
+	isEarlyChildhoodAbility,
 	maxCreationAbilityScore,
 	minRawXpForScore,
 	rawXpReductionForPrevScore,
@@ -26,6 +28,8 @@ import {
 	applyMagusStarterVirtues,
 	createInitialCreationState,
 	finalizeCreation,
+	removeMagusStarterVirtues,
+	renameCreationAbilityDetail,
 	syncCharacterFromCreation,
 } from '../../src/domain/character/creation-sync';
 import { createDefaultCharacter } from '../../src/domain/character/defaults';
@@ -303,13 +307,18 @@ describe('Hermetic House packages (including Bonisagus choice)', () => {
 });
 
 describe('DE Virtue & Flaw rules and creation budgets', () => {
-	it('enforces Grog 3-pt Minor-only cap, no Major/Story flaws, and skips Apprenticeship', () => {
+	it('enforces Grog 3-pt Minor-only cap, no The Gift/Hermetic/Major/Story flaws, and skips Apprenticeship', () => {
 		const grog = createDefaultCharacter({
 			name: 'Hector',
 			characterType: 'Grog',
 		});
 		grog.creation = createInitialCreationState('Grog');
-		grog.virtues = [{ ref: '[[Wealthy]]' }]; // Major - disallowed for grog
+		grog.virtues = [
+			{ ref: '[[The-Gift|The Gift]]' }, // Gift - disallowed for grog
+			{ ref: '[[Wealthy]]' }, // Major - disallowed even if marked free
+			{ ref: '[[Skilled-Parens|Skilled Parens]]' }, // Hermetic - disallowed even if The Gift is present
+		];
+		grog.creation.freeVirtueIndices = [1]; // Marking Major Virtue free still flags grog-major-vf
 		grog.flaws = [{ ref: '[[Dark-Secret|Dark Secret]]' }]; // Major Story - disallowed
 
 		const derived = computeCharacterDerived(grog, STANDARD_REFS, {
@@ -319,8 +328,87 @@ describe('DE Virtue & Flaw rules and creation budgets', () => {
 
 		expect(summary.activeStages).not.toContain('apprenticeship');
 		expect(summary.virtuesFlaws.limit).toBe(3);
+		expect(summary.issues.some((i) => i.code === 'grog-has-gift')).toBe(true);
 		expect(summary.issues.some((i) => i.code === 'grog-major-vf')).toBe(true);
+		expect(summary.issues.some((i) => i.code === 'non-magus-hermetic')).toBe(
+			true,
+		);
 		expect(summary.issues.some((i) => i.code === 'too-many-story-flaws')).toBe(
+			true,
+		);
+	});
+
+	it('removes auto-added Magus starter virtues and re-indexes free virtues when switching Magus to Grog', () => {
+		let ch = createDefaultCharacter({
+			name: 'Marcus',
+			characterType: 'Magus',
+			house: 'Bonisagus',
+		});
+		ch.creation = createInitialCreationState('Magus', 'Bonisagus');
+		ch = applyMagusStarterVirtues(ch, STANDARD_REFS);
+		// Add a user virtue after the 3 auto-added starters and mark it free
+		ch.virtues.push({ ref: '[[Warrior]]' });
+		ch.creation?.freeVirtueIndices.push(3);
+
+		const switched = removeMagusStarterVirtues({
+			...ch,
+			characterType: 'Grog',
+			house: '',
+		});
+		expect(switched.virtues).toEqual([{ ref: '[[Warrior]]' }]);
+		expect(switched.creation?.freeVirtueIndices).toEqual([0]);
+	});
+
+	it('flags description-disallowed traits and Mythic Companion virtues on Grogs in Stage 2 creation validation', () => {
+		const extraRefs = createMockRefs({
+			virtues: [
+				makeVirtue('Temporal Influence', 'Minor', ['General']),
+				makeVirtue('Devil Child', 'Free', ['Mythic Companion']),
+				{
+					...makeVirtue('Custom Noble Heir', 'Minor', ['General']),
+					grogDisallowed: true,
+				},
+			],
+			flaws: [
+				makeFlaw('Outlaw Leader', 'Minor', ['Social Status']),
+				{
+					...makeFlaw('Custom Grog Forbidden', 'Minor', ['General']),
+					grogDisallowed: true,
+				},
+			],
+		});
+
+		const grog = createDefaultCharacter({
+			name: 'Rowan',
+			characterType: 'Grog',
+		});
+		grog.creation = createInitialCreationState('Grog');
+		grog.virtues = [
+			{ ref: '[[Temporal-Influence|Temporal Influence]]' },
+			{ ref: '[[Devil-Child|Devil Child]]' },
+			{ ref: '[[Custom-Noble-Heir|Custom Noble Heir]]' },
+		];
+		grog.flaws = [
+			{ ref: '[[Outlaw-Leader|Outlaw Leader]]' },
+			{ ref: '[[Custom-Grog-Forbidden|Custom Grog Forbidden]]' },
+		];
+
+		const derived = computeCharacterDerived(grog, extraRefs, { linkedData: {} });
+		const summary = computeCreationSummary(grog, derived, extraRefs);
+
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-virtue-0')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-virtue-1')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-virtue-2')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-flaw-0')).toBe(
+			true,
+		);
+		expect(summary.issues.some((i) => i.code === 'grog-disallowed-flaw-1')).toBe(
 			true,
 		);
 	});
@@ -1140,5 +1228,557 @@ describe('DE Pre-Game Aging engine & Post-Gauntlet older characters', () => {
 		// Crisis total = 10 (die) + 4 (age/10) + 1 (Decrepitude 1) = 15 (Minor illness)
 		expect(resolved.years[0]?.crisisTotal).toBe(15);
 		expect(resolved.years[0]?.crisisOutcomeLabel).toContain('Minor illness');
+	});
+});
+
+describe('Compendium frontmatter ability-access unlocks & granted Supernatural abilities', () => {
+	const COMPENDIUM_REFS = createMockRefs({
+		abilities: [
+			makeAbility('Awareness', 'General'),
+			makeAbility('Living Language', 'General'),
+			makeAbility('Latin', 'Academic'),
+			makeAbility('Single Weapon', 'Martial'),
+			makeAbility('Magic Theory', 'Arcane'),
+			makeAbility('Parma Magica', 'Arcane'),
+			makeAbility('Second Sight', 'Supernatural'),
+			makeAbility('Dowsing', 'Supernatural'),
+			makeAbility('Hex', 'Supernatural'),
+		],
+		virtues: [
+			{
+				...makeVirtue('Town Magistrate', 'Minor', ['Social Status']),
+				unlocksAbilityTypes: ['Academic'],
+			},
+			{
+				...makeVirtue('Brother Knight', 'Minor', ['Social Status']),
+				unlocksAbilityTypes: ['Academic', 'Martial'],
+			},
+			{
+				...makeVirtue('Privileged Upbringing', 'Minor', ['General']),
+				unlocksAbilityTypes: [],
+			},
+			{
+				...makeVirtue('Custos', 'Free', ['Social Status']),
+				unlocksAbilityTypes: ['Academic', 'Arcane', 'Martial'],
+				unlocksAbilityTypesNote: 'Choose one',
+			},
+			{
+				...makeVirtue('Second Sight', 'Minor', ['Supernatural']),
+				unlocksAbilityTypes: ['Supernatural'],
+				unlocksAbilities: ['[[abilities/Second-Sight|Second Sight]]'],
+			},
+			{
+				...makeVirtue('Strong Faerie Blood', 'Major', ['Supernatural']),
+				unlocksAbilityTypes: ['Supernatural'],
+				unlocksAbilities: ['[[abilities/Second-Sight|Second Sight]]'],
+			},
+			{
+				...makeVirtue('Faerie Doctor', 'Free', ['Mythic Companion']),
+				unlocksAbilityTypes: ['Supernatural'],
+				unlocksAbilities: ['[[abilities/Dowsing|Dowsing]]'],
+			},
+			{
+				...makeVirtue('Magical Blood', 'Major', ['Supernatural']),
+				unlocksAbilityTypes: ['Supernatural'],
+				unlocksAbilityTypesNote:
+					'Magic Spirit bloodline only; one Minor Supernatural Ability',
+			},
+			{
+				...makeVirtue('Greater Immunity', 'Major', ['Supernatural']),
+				unlocksAbilityTypes: [],
+			},
+		],
+		flaws: [
+			{
+				...makeFlaw('Outlaw Leader', 'Minor', ['Social Status']),
+				unlocksAbilityTypes: ['Martial'],
+			},
+			{
+				...makeFlaw('Failed Apprentice', 'Major', ['General']),
+				unlocksAbilityTypes: ['Academic', 'Arcane', 'Martial'],
+			},
+		],
+	});
+
+	it('unlocks ability categories from Virtue and Flaw frontmatter and respects explicit empty unlocks', () => {
+		// Companion with Outlaw Leader (Flaw -> Martial) + Privileged Upbringing (explicit [] -> bonus pool only)
+		let companion = createDefaultCharacter({
+			name: 'Bram',
+			characterType: 'Companion',
+		});
+		companion.age = 25;
+		companion.creation = createInitialCreationState('Companion');
+		companion.virtues = [
+			{ ref: '[[Privileged-Upbringing|Privileged Upbringing]]' },
+		];
+		companion.flaws = [{ ref: '[[Outlaw-Leader|Outlaw Leader]]' }];
+		companion.creation.allocations.laterLife['[[Single-Weapon|Single Weapon]]'] =
+			15;
+		companion.creation.allocations.laterLife['[[Latin|Latin]]'] = 5;
+
+		companion = syncCharacterFromCreation(companion, COMPENDIUM_REFS);
+		const derived = computeCharacterDerived(companion, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const summary = computeCreationSummary(companion, derived, COMPENDIUM_REFS);
+
+		// Martial unlocked by Outlaw Leader Flaw; Academic NOT unlocked by Privileged Upbringing main pool
+		expect(summary.virtueEffects.unlockedCategories.has('Martial')).toBe(true);
+		expect(summary.virtueEffects.unlockedCategories.has('Academic')).toBe(
+			false,
+		);
+		expect(
+			summary.issuesByStage['later-life'].some(
+				(i) => i.code === 'locked-cat-single weapon',
+			),
+		).toBe(false);
+		expect(
+			summary.issuesByStage['later-life'].some(
+				(i) => i.code === 'locked-cat-latin',
+			),
+		).toBe(true);
+		// Privileged Upbringing's 50 XP bonus pool still accepts Academic & Martial
+		expect(
+			isAbilityEligibleForStage(
+				COMPENDIUM_REFS.getAbility('Latin')!,
+				'later-life',
+				summary.virtueEffects,
+				summary.virtueEffects.bonusXpPools[0],
+			),
+		).toBe(true);
+
+		// Adding Town Magistrate unlocks Academic from frontmatter even though it is not in legacy sets
+		companion.virtues.push({ ref: '[[Town-Magistrate|Town Magistrate]]' });
+		const derived2 = computeCharacterDerived(companion, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const summary2 = computeCreationSummary(
+			companion,
+			derived2,
+			COMPENDIUM_REFS,
+		);
+		expect(summary2.virtueEffects.unlockedCategories.has('Academic')).toBe(
+			true,
+		);
+		expect(
+			summary2.issuesByStage['later-life'].some(
+				(i) => i.code === 'locked-cat-latin',
+			),
+		).toBe(false);
+	});
+
+	it('requires a category selection for "Choose one" traits, unlocks only the chosen category, and serializes it', () => {
+		const custos = createDefaultCharacter({
+			name: 'Willem',
+			characterType: 'Companion',
+		});
+		custos.creation = createInitialCreationState('Companion');
+		custos.virtues = [{ ref: '[[Custos]]' }];
+
+		const unchosenDerived = computeCharacterDerived(custos, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const unchosenSummary = computeCreationSummary(
+			custos,
+			unchosenDerived,
+			COMPENDIUM_REFS,
+		);
+		expect(unchosenDerived.virtues[0]?.requiresAbilityAccessChoice).toBe(true);
+		expect(unchosenDerived.virtues[0]?.isAbilityAccessMissing).toBe(true);
+		expect(unchosenDerived.virtues[0]?.availableAbilityAccessChoices).toEqual([
+			'Academic',
+			'Arcane',
+			'Martial',
+		]);
+		expect(
+			unchosenSummary.issuesByStage['virtues-flaws'].some(
+				(i) => i.code === 'missing-virtue-ability-access-0',
+			),
+		).toBe(true);
+		expect(unchosenSummary.virtueEffects.unlockedCategories.has('Martial')).toBe(
+			false,
+		);
+
+		// Choose Arcane
+		custos.virtues[0] = { ref: '[[Custos]]', abilityAccess: 'Arcane' };
+		const chosenDerived = computeCharacterDerived(custos, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const chosenSummary = computeCreationSummary(
+			custos,
+			chosenDerived,
+			COMPENDIUM_REFS,
+		);
+		expect(chosenDerived.virtues[0]?.isAbilityAccessMissing).toBe(false);
+		expect(chosenDerived.virtues[0]?.chosenAbilityAccess).toBe('Arcane');
+		expect(chosenSummary.virtueEffects.unlockedCategories.has('Arcane')).toBe(
+			true,
+		);
+		expect(chosenSummary.virtueEffects.unlockedCategories.has('Martial')).toBe(
+			false,
+		);
+		expect(chosenSummary.virtueEffects.unlockedCategories.has('Academic')).toBe(
+			false,
+		);
+
+		// Serialization round-trip preserves ability_access
+		const serialized = serializeCharacter(custos, chosenDerived);
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.virtues[0]?.abilityAccess).toBe('Arcane');
+	});
+
+	it('auto-grants specific Supernatural abilities at Score 1 (5 XP), restricts picker to granted abilities, and syncs removal cleanly', () => {
+		let comp = createDefaultCharacter({
+			name: 'Isolde',
+			characterType: 'Companion',
+		});
+		comp.age = 25;
+		comp.creation = createInitialCreationState('Companion');
+		// Take both Strong Faerie Blood and Second Sight (both grant Second Sight -> must deduplicate to 5 XP, not 10 XP!)
+		comp.virtues = [
+			{ ref: '[[Strong-Faerie-Blood|Strong Faerie Blood]]' },
+			{ ref: '[[Second-Sight|Second Sight]]' },
+		];
+
+		comp = syncCharacterFromCreation(comp, COMPENDIUM_REFS);
+		const derived = computeCharacterDerived(comp, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const summary = computeCreationSummary(comp, derived, COMPENDIUM_REFS);
+
+		// Automatically added at Score 1 (5 XP free), no Later Life XP spent
+		const ss = derived.abilities.find((a) => a.displayName === 'Second Sight');
+		expect(ss?.xp).toBe(5);
+		expect(ss?.baseScore).toBe(1);
+		expect(summary.laterLife.spent).toBe(0);
+
+		// Unlocks ONLY Second Sight — NOT the whole Supernatural category (Dowsing & Hex stay locked!)
+		expect(summary.virtueEffects.unlockedCategories.has('Supernatural')).toBe(
+			false,
+		);
+		expect(
+			isAbilityEligibleForStage(
+				COMPENDIUM_REFS.getAbility('Second Sight')!,
+				'later-life',
+				summary.virtueEffects,
+			),
+		).toBe(true);
+		expect(
+			isAbilityEligibleForStage(
+				COMPENDIUM_REFS.getAbility('Dowsing')!,
+				'later-life',
+				summary.virtueEffects,
+			),
+		).toBe(false);
+		expect(
+			isAbilityEligibleForStage(
+				COMPENDIUM_REFS.getAbility('Hex')!,
+				'later-life',
+				summary.virtueEffects,
+			),
+		).toBe(false);
+
+		// Granted ability appears in Stage 5 prior abilities immediately for further XP investment
+		const priorLaterLife = getPriorStageAbilities(
+			comp,
+			derived,
+			'later-life',
+			COMPENDIUM_REFS,
+		).map((a) => a.displayName);
+		expect(priorLaterLife).toContain('Second Sight');
+
+		// Spending 10 Later Life XP raises Second Sight to Score 2 (15 XP) with no locked warning
+		comp.creation!.allocations.laterLife['[[Second-Sight|Second Sight]]'] = 10;
+		comp = syncCharacterFromCreation(comp, COMPENDIUM_REFS);
+		const upgradedDerived = computeCharacterDerived(comp, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const upgradedSummary = computeCreationSummary(
+			comp,
+			upgradedDerived,
+			COMPENDIUM_REFS,
+		);
+		expect(
+			upgradedDerived.abilities.find((a) => a.displayName === 'Second Sight')
+				?.xp,
+		).toBe(15);
+		expect(
+			upgradedDerived.abilities.find((a) => a.displayName === 'Second Sight')
+				?.baseScore,
+		).toBe(2);
+		expect(
+			upgradedSummary.issuesByStage['later-life'].some(
+				(i) => i.code === 'locked-cat-second sight',
+			),
+		).toBe(false);
+
+		// Removing both granting Virtues removes the free 5 XP grant (and drops ability cleanly when stage XP is 0)
+		delete comp.creation!.allocations.laterLife['[[Second-Sight|Second Sight]]'];
+		comp.virtues = [];
+		comp = syncCharacterFromCreation(comp, COMPENDIUM_REFS);
+		expect(comp.abilities.some((a) => a.ref.includes('Second-Sight'))).toBe(
+			false,
+		);
+	});
+
+	it('unlocks full Supernatural category only when unlocks_abilities is empty (Magical Blood) and not for Greater Immunity', () => {
+		const ch = createDefaultCharacter({
+			name: 'Niamh',
+			characterType: 'Companion',
+		});
+		ch.creation = createInitialCreationState('Companion');
+		ch.virtues = [{ ref: '[[Greater-Immunity|Greater Immunity]]' }];
+
+		const immunityDerived = computeCharacterDerived(ch, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const immunitySummary = computeCreationSummary(
+			ch,
+			immunityDerived,
+			COMPENDIUM_REFS,
+		);
+		expect(
+			immunitySummary.virtueEffects.unlockedCategories.has('Supernatural'),
+		).toBe(false);
+		expect(
+			isAbilityEligibleForStage(
+				COMPENDIUM_REFS.getAbility('Hex')!,
+				'later-life',
+				immunitySummary.virtueEffects,
+			),
+		).toBe(false);
+
+		ch.virtues = [{ ref: '[[Magical-Blood|Magical Blood]]' }];
+		const bloodDerived = computeCharacterDerived(ch, COMPENDIUM_REFS, {
+			linkedData: {},
+		});
+		const bloodSummary = computeCreationSummary(
+			ch,
+			bloodDerived,
+			COMPENDIUM_REFS,
+		);
+		expect(
+			bloodSummary.virtueEffects.unlockedCategories.has('Supernatural'),
+		).toBe(true);
+		expect(bloodSummary.virtueEffects.grantedAbilities).toHaveLength(0);
+		expect(
+			isAbilityEligibleForStage(
+				COMPENDIUM_REFS.getAbility('Hex')!,
+				'later-life',
+				bloodSummary.virtueEffects,
+			),
+		).toBe(true);
+		expect(
+			bloodSummary.virtueEffects.callouts.some((c) =>
+				c.summary.includes('Magic Spirit bloodline only'),
+			),
+		).toBe(true);
+	});
+
+	it('appendGrantedAbilities adds missing granted abilities at 5 XP in Edit mode without duplicating existing ones', () => {
+		const faerieDoctor = COMPENDIUM_REFS.getVirtue('Faerie Doctor');
+		const afterAdd = appendGrantedAbilities([], faerieDoctor, COMPENDIUM_REFS);
+		expect(afterAdd).toEqual([{ ref: '[[Dowsing]]', xp: 5 }]);
+
+		// Re-applying when character already has Dowsing with higher XP leaves it untouched
+		const existing = [{ ref: '[[Dowsing]]', xp: 30, specialty: 'water' }];
+		const afterRepeat = appendGrantedAbilities(
+			existing,
+			faerieDoctor,
+			COMPENDIUM_REFS,
+		);
+		expect(afterRepeat).toEqual(existing);
+	});
+});
+
+describe('Group abilities in Guided Character Creation', () => {
+	const GROUP_REFS = createMockRefs({
+		abilities: [
+			{
+				...makeAbility('(Area) Lore', 'General'),
+				path: 'abilities/Area-Lore.md',
+				basename: 'Area-Lore',
+			},
+			{
+				...makeAbility('(Living Language)', 'General'),
+				path: 'abilities/Living-Language.md',
+				basename: 'Living-Language',
+			},
+			{
+				...makeAbility('(Dead Language)', 'Academic'),
+				path: 'abilities/Dead-Language.md',
+				basename: 'Dead-Language',
+			},
+			{
+				...makeAbility('(Organization) Lore', 'General'),
+				path: 'abilities/Organization-Lore.md',
+				basename: 'Organization-Lore',
+			},
+			{
+				...makeAbility('Enchanting (Ability)', 'Supernatural'),
+				path: 'abilities/Enchanting-Ability.md',
+				basename: 'Enchanting-Ability',
+			},
+			makeAbility('Artes Liberales', 'Academic'),
+			makeAbility('Magic Theory', 'Arcane'),
+			makeAbility('Parma Magica', 'Arcane'),
+		],
+		virtues: [
+			makeVirtue('The Gift', 'Free', ['Special']),
+			makeVirtue('Hermetic Magus', 'Free', ['Social Status']),
+			{
+				...makeVirtue('Enchanting (Ability)', 'Minor', ['Supernatural']),
+				path: 'virtues/Enchanting-Ability.md',
+				basename: 'Enchanting-Ability',
+				unlocksAbilityTypes: ['Supernatural'],
+				unlocksAbilities: [
+					'[[abilities/Enchanting-Ability|Enchanting (Ability)]]',
+				],
+			},
+		],
+		flaws: [makeFlaw('Deficient Technique', 'Major', ['Hermetic'])],
+	});
+
+	it('recognizes parenthesized and specialized Area Lore and Living Language in Early Childhood', () => {
+		expect(isEarlyChildhoodAbility('(Area) Lore')).toBe(true);
+		expect(isEarlyChildhoodAbility('(Living Language)')).toBe(true);
+		expect(isEarlyChildhoodAbility('Normandy Lore', '(Area) Lore')).toBe(true);
+		expect(isEarlyChildhoodAbility('French', '(Living Language)')).toBe(true);
+		expect(isEarlyChildhoodAbility('Latin', '(Dead Language)')).toBe(false);
+	});
+
+	it('keeps multiple instances of (Area) Lore and (Living Language) separate across stages and satisfies Latin milestone via (Dead Language)', () => {
+		let ch = createDefaultCharacter({
+			name: 'Aurelia',
+			characterType: 'Magus',
+		});
+		ch.age = 25;
+		ch.creation = createInitialCreationState('Magus');
+		ch.creation.nativeLanguageRef = '[[Living-Language|French]]';
+		ch.creation.nativeLanguageSpecialty = 'Northern dialect';
+		ch.creation.allocations.childhood['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.childhood['[[Area-Lore|Stonehenge Lore]]'] = 5;
+		ch.creation.allocations.childhood['[[Living-Language|German]]'] = 5;
+		ch.creation.allocations.laterLife['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.apprenticeshipAbilities['[[Dead-Language|Latin]]'] =
+			50;
+		ch.creation.allocations.apprenticeshipAbilities[
+			'[[Dead-Language|Ancient Greek]]'
+		] = 5;
+
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+		const derived = computeCharacterDerived(ch, GROUP_REFS, { linkedData: {} });
+		const summary = computeCreationSummary(ch, derived, GROUP_REFS);
+
+		const byDisplay = new Map(derived.abilities.map((a) => [a.displayName, a]));
+		expect(byDisplay.get('French')?.xp).toBe(75);
+		expect(byDisplay.get('French')?.specialty).toBe('Northern dialect');
+		expect(byDisplay.get('German')?.xp).toBe(5);
+		expect(byDisplay.get('Normandy Lore')?.xp).toBe(30); // 15 childhood + 15 later life
+		expect(byDisplay.get('Stonehenge Lore')?.xp).toBe(5);
+		expect(byDisplay.get('Latin')?.xp).toBe(50);
+		expect(byDisplay.get('Ancient Greek')?.xp).toBe(5);
+
+		// No spurious non-childhood warnings for Normandy Lore, Stonehenge Lore, or German
+		expect(
+			summary.issuesByStage['early-childhood'].filter((i) =>
+				i.code.startsWith('non-childhood-ability-'),
+			),
+		).toHaveLength(0);
+
+		// Latin 4 milestone is satisfied by [[Dead-Language|Latin]]
+		const latinMilestone = summary.apprenticeship.milestones.find(
+			(m) => m.id === 'latin',
+		);
+		expect(latinMilestone?.met).toBe(true);
+		expect(latinMilestone?.currentScore).toBe(4);
+	});
+
+	it('renames a group ability detail across all creation stages without colliding with existing instances', () => {
+		let ch = createDefaultCharacter({
+			name: 'Bram',
+			characterType: 'Companion',
+		});
+		ch.creation = createInitialCreationState('Companion');
+		ch.creation.allocations.childhood['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.laterLife['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.laterLife['[[Area-Lore|Stonehenge Lore]]'] = 5;
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+
+		// Colliding rename is rejected safely without merging
+		const collided = renameCreationAbilityDetail(
+			ch,
+			'[[Area-Lore|Normandy Lore]]',
+			'Stonehenge',
+			GROUP_REFS,
+		);
+		expect(collided.collided).toBe(true);
+		expect(collided.state).toBe(ch);
+
+		// Non-colliding rename updates all stages & abilities in place
+		const renamed = renameCreationAbilityDetail(
+			ch,
+			'[[Area-Lore|Normandy Lore]]',
+			'Normandy Coast',
+			GROUP_REFS,
+		);
+		expect(renamed.collided).toBe(false);
+		expect(renamed.nextRef).toBe('[[Area-Lore|Normandy Coast Lore]]');
+		expect(
+			renamed.state.creation?.allocations.childhood[
+				'[[Area-Lore|Normandy Coast Lore]]'
+			],
+		).toBe(15);
+		expect(
+			renamed.state.creation?.allocations.laterLife[
+				'[[Area-Lore|Normandy Coast Lore]]'
+			],
+		).toBe(15);
+		expect(
+			renamed.state.creation?.allocations.laterLife[
+				'[[Area-Lore|Stonehenge Lore]]'
+			],
+		).toBe(5);
+	});
+
+	it('attaches Virtue-granted group ability XP (Enchanting (Ability)) to a specialized instance instead of duplicating', () => {
+		let ch = createDefaultCharacter({
+			name: 'Bard',
+			characterType: 'Companion',
+		});
+		ch.creation = createInitialCreationState('Companion');
+		ch.virtues = [{ ref: '[[Enchanting-Ability|Enchanting (Ability)]]' }];
+
+		// Initial sync grants blank Enchanting (Ability) at 5 XP
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+		expect(ch.abilities).toHaveLength(1);
+		expect(ch.abilities[0]?.ref).toBe(
+			'[[Enchanting-Ability|Enchanting (Ability)]]',
+		);
+
+		// User specializes it to Music and adds 10 XP in Later Life
+		const renamed = renameCreationAbilityDetail(
+			ch,
+			'[[Enchanting-Ability|Enchanting (Ability)]]',
+			'Music',
+			GROUP_REFS,
+		);
+		ch = renamed.state;
+		ch.creation!.allocations.laterLife['[[Enchanting-Ability|Enchanting Music]]'] =
+			10;
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+
+		const enchantingEntries = ch.abilities.filter((a) =>
+			a.ref.includes('Enchanting-Ability'),
+		);
+		expect(enchantingEntries).toHaveLength(1);
+		expect(enchantingEntries[0]?.ref).toBe(
+			'[[Enchanting-Ability|Enchanting Music]]',
+		);
+		expect(enchantingEntries[0]?.detail).toBe('Music');
+		expect(enchantingEntries[0]?.xp).toBe(15); // 5 free + 10 later life
 	});
 });

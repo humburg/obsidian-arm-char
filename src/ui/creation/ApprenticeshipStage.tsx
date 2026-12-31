@@ -1,10 +1,15 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import {
+	getAbilityInstanceKey,
+	resolveKnownGroupedAbilityRef,
+} from '../../domain/character/ability-groups';
+import {
 	computeApprenticeshipDerived,
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
 } from '../../domain/character/creation-rules';
+import { renameCreationAbilityDetail } from '../../domain/character/creation-sync';
 import { isSpellSelectionDuplicate } from '../../domain/character/spell-picker';
 import type {
 	CreationSummary,
@@ -16,7 +21,7 @@ import type {
 	SpellEntry,
 } from '../../domain/character/types';
 import type { Art } from '../../domain/shared/types';
-import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
+import { wikilinkDisplayLabel } from '../../vault/wikilink';
 import { SpellPickerModal } from '../components/SpellPickerModal';
 import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
@@ -76,10 +81,8 @@ export function ApprenticeshipStage({
 		(sp) => sp.creationStage !== 'post-gauntlet',
 	);
 
-	const resolveAbilityRef = (name: string): string => {
-		const found = referenceIndex.getAbility(name);
-		return found ? formatWikilink(found.basename, found.name) : formatWikilink(name);
-	};
+	const resolveAbilityRef = (name: string): string =>
+		resolveKnownGroupedAbilityRef(name, referenceIndex).ref;
 
 	const setAbilityXp = (ref: string, nextXp: number) => {
 		const nextMap = { ...creation.allocations.apprenticeshipAbilities };
@@ -154,13 +157,27 @@ export function ApprenticeshipStage({
 	};
 
 	const updateSpecialty = (ref: string, specialty: string | undefined) => {
-		const normTarget = wikilinkDisplayLabel(ref).trim().toLowerCase();
+		const targetKey = getAbilityInstanceKey(ref, referenceIndex);
 		const nextAbilities = state.abilities.map((ab) =>
-			wikilinkDisplayLabel(ab.ref).trim().toLowerCase() === normTarget
+			getAbilityInstanceKey(ab.ref, referenceIndex, ab.detail) === targetKey
 				? { ...ab, specialty }
 				: ab,
 		);
 		onUpdate({ ...state, abilities: nextAbilities });
+	};
+
+	const updateDetail = (oldRef: string, nextDetail: string): boolean => {
+		const res = renameCreationAbilityDetail(
+			state,
+			oldRef,
+			nextDetail,
+			referenceIndex,
+		);
+		if (res.collided) {
+			return false;
+		}
+		onUpdate(res.state);
+		return true;
 	};
 
 	const updateSpell = (index: number, patch: Partial<SpellEntry>) => {
@@ -393,6 +410,7 @@ export function ApprenticeshipStage({
 					}
 					onChangeAllocation={setAbilityXp}
 					onUpdateSpecialty={updateSpecialty}
+					onUpdateDetail={updateDetail}
 				/>
 			)}
 

@@ -38,6 +38,12 @@ export type VirtueFlawTargetKind =
 
 export type VirtueFlawSelectionLimit = 'once' | 'twice' | 'multiple';
 
+export type AbilityAccessCategory =
+	| 'Academic'
+	| 'Arcane'
+	| 'Martial'
+	| 'Supernatural';
+
 export interface VirtueRef extends BaseReferenceNote {
 	category: 'virtue';
 	cost: VirtueFlawCost;
@@ -52,6 +58,16 @@ export interface VirtueRef extends BaseReferenceNote {
 	exclusivityGroup?: string;
 	incompatibleWith?: string[];
 	incompatibilityNote?: string;
+	/**
+	 * Restricted ability categories unlocked by this Virtue, parsed from `unlocks_ability_types`.
+	 * Present (possibly empty `[]`) when explicitly declared in frontmatter; `undefined` when absent.
+	 */
+	unlocksAbilityTypes?: AbilityAccessCategory[];
+	/** Specific Abilities (typically Supernatural Abilities) granted/unlocked by this Virtue. */
+	unlocksAbilities?: string[];
+	/** Optional qualifier note from `unlocks_ability_types_note` (e.g. `"Choose one"`). */
+	unlocksAbilityTypesNote?: string;
+	grogDisallowed?: boolean;
 }
 
 export interface FlawRef extends BaseReferenceNote {
@@ -68,6 +84,16 @@ export interface FlawRef extends BaseReferenceNote {
 	exclusivityGroup?: string;
 	incompatibleWith?: string[];
 	incompatibilityNote?: string;
+	/**
+	 * Restricted ability categories unlocked by this Flaw, parsed from `unlocks_ability_types`.
+	 * Present (possibly empty `[]`) when explicitly declared in frontmatter; `undefined` when absent.
+	 */
+	unlocksAbilityTypes?: AbilityAccessCategory[];
+	/** Specific Abilities (typically Supernatural Abilities) granted/unlocked by this Flaw. */
+	unlocksAbilities?: string[];
+	/** Optional qualifier note from `unlocks_ability_types_note` (e.g. `"Choose one"`). */
+	unlocksAbilityTypesNote?: string;
+	grogDisallowed?: boolean;
 }
 
 export interface SpellRef extends BaseReferenceNote {

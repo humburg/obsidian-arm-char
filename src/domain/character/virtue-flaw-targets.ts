@@ -15,6 +15,13 @@ import {
 	type Art,
 	type CharacteristicKey,
 } from '../shared/types';
+import {
+	extractGroupAbilityValueFromRef,
+	formatGroupAbilityName,
+	formatGroupAbilityRef,
+	getAbilityInstanceKey,
+	parseAbilityGroupTemplate,
+} from './ability-groups';
 import type { DerivedAbility } from './types';
 
 export interface VirtueFlawTargetSpec {
@@ -290,6 +297,16 @@ export function resolveTargetPresentation(
 	if (targetKind === 'ability') {
 		const resolved = refs.getAbility(trimmed);
 		if (resolved) {
+			const template = parseAbilityGroupTemplate(resolved.name);
+			const detail = template
+				? extractGroupAbilityValueFromRef(trimmed, template)
+				: undefined;
+			if (template && detail) {
+				return {
+					displayLabel: formatGroupAbilityName(template, detail),
+					linkRef: formatGroupAbilityRef(resolved, template, detail, trimmed),
+				};
+			}
 			return {
 				displayLabel: resolved.name,
 				linkRef: formatWikilink(resolved.basename, resolved.name),
@@ -337,12 +354,43 @@ export function buildAbilityTargetGroups(
 	characterAbilities: readonly DerivedAbility[],
 	refs: ReferenceLookup,
 ): AbilityTargetGroups {
-	const seenPaths = new Set<string>();
+	const seenGenericPaths = new Set<string>();
+	const seenInstanceKeys = new Set<string>();
 	const seenKeys = new Set<string>();
 	const characterOptions: TargetOption[] = [];
 
 	for (const ab of characterAbilities) {
 		const refNote = refs.getAbility(ab.ref);
+		const template =
+			ab.groupTemplate ??
+			(refNote ? parseAbilityGroupTemplate(refNote.name) : null);
+		const rawDetail =
+			ab.detail !== undefined
+				? ab.detail
+				: template
+					? extractGroupAbilityValueFromRef(ab.ref, template)
+					: undefined;
+		const trimmedDetail = rawDetail?.trim();
+
+		if (template && trimmedDetail) {
+			const label = formatGroupAbilityName(template, trimmedDetail);
+			const value = refNote
+				? formatGroupAbilityRef(refNote, template, trimmedDetail, ab.ref)
+				: isExplicitWikilink(ab.ref)
+					? ab.ref.trim()
+					: formatWikilink(label);
+			const instanceKey = getAbilityInstanceKey(value, refs, trimmedDetail);
+			const nameKey = label.trim().toLowerCase();
+
+			if (seenInstanceKeys.has(instanceKey) || seenKeys.has(nameKey)) {
+				continue;
+			}
+			seenInstanceKeys.add(instanceKey);
+			seenKeys.add(nameKey);
+			characterOptions.push({ value, label });
+			continue;
+		}
+
 		const value = refNote
 			? formatWikilink(refNote.basename, refNote.name)
 			: isExplicitWikilink(ab.ref)
@@ -350,15 +398,21 @@ export function buildAbilityTargetGroups(
 				: formatWikilink(ab.ref);
 		const label = refNote?.name ?? ab.displayName;
 		const pathKey = refNote?.path.toLowerCase();
+		const instanceKey = getAbilityInstanceKey(value, refs, '');
 		const nameKey = label.trim().toLowerCase();
 
-		if ((pathKey && seenPaths.has(pathKey)) || seenKeys.has(nameKey)) {
+		if (
+			(pathKey && seenGenericPaths.has(pathKey)) ||
+			seenInstanceKeys.has(instanceKey) ||
+			seenKeys.has(nameKey)
+		) {
 			continue;
 		}
 
 		if (pathKey) {
-			seenPaths.add(pathKey);
+			seenGenericPaths.add(pathKey);
 		}
+		seenInstanceKeys.add(instanceKey);
 		seenKeys.add(nameKey);
 		if (refNote) {
 			seenKeys.add(refNote.basename.toLowerCase());
@@ -376,13 +430,13 @@ export function buildAbilityTargetGroups(
 		const nameKey = note.name.trim().toLowerCase();
 		const baseKey = note.basename.toLowerCase();
 		if (
-			seenPaths.has(pathKey) ||
+			seenGenericPaths.has(pathKey) ||
 			seenKeys.has(nameKey) ||
 			seenKeys.has(baseKey)
 		) {
 			continue;
 		}
-		seenPaths.add(pathKey);
+		seenGenericPaths.add(pathKey);
 		seenKeys.add(nameKey);
 		seenKeys.add(baseKey);
 		vaultOptions.push({
@@ -437,6 +491,41 @@ export function matchTargetOptionValue(
 		}
 	} else if (targetKind === 'ability') {
 		const resolvedTarget = refs.getAbility(trimmed);
+		const targetTemplate = resolvedTarget
+			? parseAbilityGroupTemplate(resolvedTarget.name)
+			: null;
+		const targetDetail = targetTemplate
+			? extractGroupAbilityValueFromRef(trimmed, targetTemplate)
+			: undefined;
+
+		if (resolvedTarget && targetTemplate) {
+			const targetInstanceKey = getAbilityInstanceKey(
+				trimmed,
+				refs,
+				targetDetail ?? '',
+			);
+			const targetDisplay = formatGroupAbilityName(
+				targetTemplate,
+				targetDetail,
+			);
+			const targetDisplayLower = targetDisplay.toLowerCase();
+			const byInstance = options.find(
+				(opt) =>
+					getAbilityInstanceKey(opt.value, refs) === targetInstanceKey ||
+					opt.label.trim().toLowerCase() === targetDisplayLower,
+			);
+			if (byInstance) {
+				return { selectedValue: byInstance.value };
+			}
+			return {
+				selectedValue: trimmed,
+				fallbackOption: {
+					value: trimmed,
+					label: targetDisplay,
+				},
+			};
+		}
+
 		if (resolvedTarget) {
 			const byPath = options.find(
 				(opt) => refs.getAbility(opt.value)?.path === resolvedTarget.path,
@@ -451,6 +540,16 @@ export function matchTargetOptionValue(
 		const byName = options.find((opt) => {
 			if (opt.label.trim().toLowerCase() === targetLabel) {
 				return true;
+			}
+			const optNote = refs.getAbility(opt.value);
+			const optTemplate = optNote
+				? parseAbilityGroupTemplate(optNote.name)
+				: null;
+			if (
+				optTemplate &&
+				extractGroupAbilityValueFromRef(opt.value, optTemplate)
+			) {
+				return false;
 			}
 			return lookupKeysForRef(opt.value).some((k) => targetKeys.has(k));
 		});

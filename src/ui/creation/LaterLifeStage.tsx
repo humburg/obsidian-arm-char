@@ -1,15 +1,16 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
+import { getAbilityInstanceKey } from '../../domain/character/ability-groups';
 import {
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
 } from '../../domain/character/creation-rules';
+import { renameCreationAbilityDetail } from '../../domain/character/creation-sync';
 import type { CreationSummary } from '../../domain/character/creation-types';
 import type {
 	CharacterData,
 	DerivedCharacterSummary,
 } from '../../domain/character/types';
-import { wikilinkDisplayLabel } from '../../vault/wikilink';
 import { usePluginContext } from '../context/plugin-context';
 import { AbilityAllocatorTable } from './AbilityAllocatorTable';
 import { CreationBudgetBanner, type BudgetMetricPill } from './CreationBudgetBanner';
@@ -91,13 +92,27 @@ export function LaterLifeStage({
 	};
 
 	const updateSpecialty = (ref: string, specialty: string | undefined) => {
-		const normTarget = wikilinkDisplayLabel(ref).trim().toLowerCase();
+		const targetKey = getAbilityInstanceKey(ref, referenceIndex);
 		const nextAbilities = state.abilities.map((ab) =>
-			wikilinkDisplayLabel(ab.ref).trim().toLowerCase() === normTarget
+			getAbilityInstanceKey(ab.ref, referenceIndex, ab.detail) === targetKey
 				? { ...ab, specialty }
 				: ab,
 		);
 		onUpdate({ ...state, abilities: nextAbilities });
+	};
+
+	const updateDetail = (oldRef: string, nextDetail: string): boolean => {
+		const res = renameCreationAbilityDetail(
+			state,
+			oldRef,
+			nextDetail,
+			referenceIndex,
+		);
+		if (res.collided) {
+			return false;
+		}
+		onUpdate(res.state);
+		return true;
 	};
 
 	const metrics: BudgetMetricPill[] = [
@@ -131,6 +146,10 @@ export function LaterLifeStage({
 	const unlockedList = Array.from(summary.virtueEffects.unlockedCategories).join(
 		', ',
 	);
+	const unlockedSpecificSummary =
+		summary.virtueEffects.unlockedAbilityNames.length > 0
+			? ` Unlocked abilities: ${summary.virtueEffects.unlockedAbilityNames.join(', ')}.`
+			: '';
 	const magusLaterLifeNote =
 		state.characterType === 'Magus' &&
 		(!summary.virtueEffects.unlockedCategories.has('Academic') ||
@@ -162,7 +181,7 @@ export function LaterLifeStage({
 						? `Stage 5: Later life before apprenticeship (${ll.years} yrs)`
 						: `Stage 5: Later life (${ll.years} yrs)`
 				}
-				subtitle={`Unlocked ability categories: ${unlockedList}.${magusLaterLifeNote} Maximum starting base score at age ${state.age} is ${summary.abilityCapForAge} (+2 with Affinity; Puissant stacks on top).`}
+				subtitle={`Unlocked ability categories: ${unlockedList}.${unlockedSpecificSummary}${magusLaterLifeNote} Maximum starting base score at age ${state.age} is ${summary.abilityCapForAge} (+2 with Affinity; Puissant stacks on top).`}
 				metrics={metrics}
 				issues={summary.issuesByStage['later-life']}
 			/>
@@ -214,6 +233,7 @@ export function LaterLifeStage({
 					}
 					onChangeAllocation={setMainXp}
 					onUpdateSpecialty={updateSpecialty}
+					onUpdateDetail={updateDetail}
 				/>
 			) : (
 				activeVirtuePool && (
@@ -245,6 +265,7 @@ export function LaterLifeStage({
 							setVirtuePoolXp(activeVirtuePool.spec.id, ref, xp)
 						}
 						onUpdateSpecialty={updateSpecialty}
+						onUpdateDetail={updateDetail}
 					/>
 				)
 			)}

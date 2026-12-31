@@ -8,6 +8,10 @@ import {
 	computeSpellCastingTotal,
 	computeWoundRanges,
 } from '../../src/domain/character/rules';
+import {
+	formatSoakSubtext,
+	formatSoakTooltip,
+} from '../../src/domain/character/soak';
 import type {
 	AbilityRef,
 	ArmorRef,
@@ -207,7 +211,7 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.arts.Ignem.effectiveScore).toBe(13);
 	});
 
-	it('computes Soak, Armor Load, Weapon combat stats, Hermetic totals, and Spell Casting Totals', () => {
+	it('computes Soak, Combat Load, Weapon combat stats, Hermetic totals, and Spell Casting Totals', () => {
 		const refs = createMockRefs({
 			abilities: [
 				{
@@ -400,11 +404,15 @@ describe('Ars Magica derived character rules', () => {
 		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
 
 		// Load = 4 + 1 = 5 -> Burden 3 -> Encumbrance = 3 - Str(1) = 2
+		// Combat Load = 5 - (4 + 1) = 0 -> Combat Burden 0 -> Combat Encumbrance 0
 		expect(derived.combat.armorProtection).toBe(6);
 		expect(derived.combat.soak).toBe(8); // Sta 2 + Prot 6
 		expect(derived.combat.totalLoad).toBe(5);
 		expect(derived.combat.burden).toBe(3);
 		expect(derived.combat.encumbrance).toBe(2);
+		expect(derived.combat.combatLoad).toBe(0);
+		expect(derived.combat.combatBurden).toBe(0);
+		expect(derived.combat.combatEncumbrance).toBe(0);
 
 		// Long Sword: Init = Qik(1) + 2 - Enc(2) = 1; Atk = Dex(1) + 3 + 4 = 8; Dfn = Qik(1) + 3 + 1 = 5; Dam = Str(1) + 6 = 7
 		expect(derived.weapons[0]?.init).toBe(1);
@@ -1201,5 +1209,992 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.spells[1]?.magicalFocusBonus).toBe(0);
 		expect(derived.spells[1]?.potentMagicBonus).toBe(6);
 		expect(derived.spells[1]?.baseCastingTotal).toBe(28);
+	});
+
+	it('attaches Grog restrictionWarnings on disallowed Virtues and Flaws while keeping valid Minor/Free traits clean', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/The-Gift.md',
+					basename: 'The-Gift',
+					name: 'The Gift',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Free',
+					types: ['Special'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Hermetic-Magus.md',
+					basename: 'Hermetic-Magus',
+					name: 'Hermetic Magus',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Free',
+					types: ['Social Status'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Wealthy.md',
+					basename: 'Wealthy',
+					name: 'Wealthy',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Major',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Skilled-Parens.md',
+					basename: 'Skilled-Parens',
+					name: 'Skilled Parens',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Warrior.md',
+					basename: 'Warrior',
+					name: 'Warrior',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Dark-Secret.md',
+					basename: 'Dark-Secret',
+					name: 'Dark Secret',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['Story'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Blatant-Gift.md',
+					basename: 'Blatant-Gift',
+					name: 'Blatant Gift',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Covenfolk.md',
+					basename: 'Covenfolk',
+					name: 'Covenfolk',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Free',
+					types: ['Social Status'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Small-Frame.md',
+					basename: 'Small-Frame',
+					name: 'Small Frame',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+			],
+		});
+
+		const grog = createDefaultCharacter({
+			name: 'Bran',
+			characterType: 'Grog',
+		});
+		grog.virtues = [
+			{ ref: '[[The-Gift|The Gift]]' },
+			{ ref: '[[Hermetic-Magus|Hermetic Magus]]' },
+			{ ref: '[[Wealthy]]' },
+			{ ref: '[[Skilled-Parens|Skilled Parens]]' },
+			{ ref: '[[Warrior]]' },
+		];
+		grog.flaws = [
+			{ ref: '[[Dark-Secret|Dark Secret]]' },
+			{ ref: '[[Blatant-Gift|Blatant Gift]]' },
+			{ ref: '[[Covenfolk]]' },
+			{ ref: '[[Small-Frame|Small Frame]]' },
+		];
+
+		const derived = computeCharacterDerived(grog, refs, { linkedData: {} });
+		expect(derived.virtues[0]?.restrictionWarnings).toEqual([
+			'Grogs may not have The Gift',
+		]);
+		expect(derived.virtues[1]?.restrictionWarnings).toEqual([
+			'Grogs may not take Hermetic Magus',
+		]);
+		expect(derived.virtues[2]?.restrictionWarnings).toEqual([
+			'Grogs may only take Minor Virtues and Flaws',
+		]);
+		expect(derived.virtues[3]?.restrictionWarnings).toEqual([
+			'Grogs may not take Hermetic Virtues or Flaws',
+		]);
+		expect(derived.virtues[4]?.restrictionWarnings).toEqual([]);
+
+		expect(derived.flaws[0]?.restrictionWarnings).toEqual([
+			'Grogs may not take Story Flaws',
+		]);
+		expect(derived.flaws[1]?.restrictionWarnings).toEqual([
+			'Grogs may not have The Gift',
+			'Grogs may only take Minor Virtues and Flaws',
+		]);
+		expect(derived.flaws[2]?.restrictionWarnings).toEqual([]);
+		expect(derived.flaws[3]?.restrictionWarnings).toEqual([]);
+	});
+
+	it('flags description-disallowed Virtues and Flaws (and Mythic Companion Virtues) on Grogs', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Temporal-Influence.md',
+					basename: 'Temporal-Influence',
+					name: 'Temporal Influence',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Devil-Child.md',
+					basename: 'Devil-Child',
+					name: 'Devil Child',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Free',
+					types: ['Mythic Companion'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Custom-Heir.md',
+					basename: 'Custom-Heir',
+					name: 'Custom Heir',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					grogDisallowed: true,
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Outlaw-Leader.md',
+					basename: 'Outlaw-Leader',
+					name: 'Outlaw Leader',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['Social Status'],
+					properties: [],
+				},
+				{
+					path: 'flaws/Custom-Curse.md',
+					basename: 'Custom-Curse',
+					name: 'Custom Curse',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					grogDisallowed: true,
+				},
+			],
+		});
+
+		const grog = createDefaultCharacter({
+			name: 'Wat',
+			characterType: 'Grog',
+		});
+		grog.virtues = [
+			{ ref: '[[Temporal-Influence|Temporal Influence]]' },
+			{ ref: '[[Devil-Child|Devil Child]]' },
+			{ ref: '[[Custom-Heir|Custom Heir]]' },
+		];
+		grog.flaws = [
+			{ ref: '[[Outlaw-Leader|Outlaw Leader]]' },
+			{ ref: '[[Custom-Curse|Custom Curse]]' },
+		];
+
+		const derived = computeCharacterDerived(grog, refs, { linkedData: {} });
+		expect(derived.virtues[0]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Virtue',
+		]);
+		expect(derived.virtues[1]?.restrictionWarnings).toEqual([
+			'Grogs may not take Mythic Companion Virtues',
+		]);
+		expect(derived.virtues[2]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Virtue',
+		]);
+		expect(derived.flaws[0]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Flaw',
+		]);
+		expect(derived.flaws[1]?.restrictionWarnings).toEqual([
+			'Grogs may not take this Flaw',
+		]);
+	});
+
+	it('applies +1 weapon ability speciality bonus to Atk and Dfn via auto-match and explicit overrides', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant Ability',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					targetType: 'ability',
+				},
+			],
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['longsword', 'heater shield'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Brawl.md',
+					basename: 'Brawl',
+					name: 'Brawl',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: ['dagger', 'dodging'],
+					untrained: true,
+				},
+				{
+					path: 'abilities/Bows.md',
+					basename: 'Bows',
+					name: 'Bows',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['long bow'],
+					untrained: false,
+				},
+			],
+			weapons: [
+				{
+					path: 'equipment/melee-weapons/Long-Sword.md',
+					basename: 'Long-Sword',
+					name: 'Long Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 1,
+					dam: 6,
+					range: null,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/melee-weapons/Short-Sword.md',
+					basename: 'Short-Sword',
+					name: 'Short Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 1,
+					atk: 3,
+					dfn: 1,
+					dam: 5,
+					range: null,
+					strength: -1,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/melee-weapons/Dagger.md',
+					basename: 'Dagger',
+					name: 'Dagger',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Brawl',
+					init: 0,
+					atk: 2,
+					dfn: 0,
+					dam: 3,
+					range: null,
+					strength: -3,
+					load: 0,
+					cost: 'Inexpensive',
+					twoHanded: false,
+					footnote: null,
+				},
+				{
+					path: 'equipment/missile-weapons/Long-Bow.md',
+					basename: 'Long-Bow',
+					name: 'Long Bow',
+					aliases: [],
+					tags: [],
+					category: 'missile-weapon',
+					weaponKind: 'missile',
+					ability: 'Bows',
+					init: -2,
+					atk: 4,
+					dfn: null,
+					dam: 8,
+					range: 30,
+					strength: 2,
+					load: 2,
+					cost: 'Expensive',
+					twoHanded: true,
+					footnote: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({
+			name: 'Roland',
+			characterType: 'Companion',
+		});
+		ch.characteristics.str.score = 2;
+		ch.characteristics.dex.score = 1;
+		ch.characteristics.qik.score = 1;
+		ch.virtues = [
+			{ ref: '[[Puissant-Ability]]', target: '[[Single-Weapon]]' },
+		];
+		ch.abilities = [
+			{ ref: '[[Single-Weapon]]', xp: 30, specialty: 'longsword' }, // 3 + 2 Puissant = 5
+			{ ref: '[[Brawl]]', xp: 15, specialty: 'daggers' }, // 2
+			// No Bows ability (score 0)
+		];
+		ch.equipment.weapons = [
+			{ ref: '[[Long-Sword]]', equipped: true }, // auto-match true -> effective 6
+			{ ref: '[[Short-Sword]]', equipped: false }, // auto-match false -> effective 5
+			{ ref: '[[Dagger]]', equipped: false }, // Brawl auto-match true -> effective 3
+			{ ref: '[[Long-Bow]]', equipped: false, applySpecialty: true }, // score 0 -> no bonus
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Long Sword: Init = Qik(1) + 2 - Enc(0) = 3; Atk = Dex(1) + 6 + 4 = 11; Dfn = Qik(1) + 6 + 1 = 8; Dam = Str(2) + 6 = 8
+		expect(derived.weapons[0]?.baseAbilityScore).toBe(5);
+		expect(derived.weapons[0]?.abilityScore).toBe(6);
+		expect(derived.weapons[0]?.applySpecialty).toBe(true);
+		expect(derived.weapons[0]?.isSpecialtyAuto).toBe(true);
+		expect(derived.weapons[0]?.specialtyBonus).toBe(1);
+		expect(derived.weapons[0]?.abilitySpecialty).toBe('longsword');
+		expect(derived.weapons[0]?.init).toBe(3);
+		expect(derived.weapons[0]?.atk).toBe(11);
+		expect(derived.weapons[0]?.dfn).toBe(8);
+		expect(derived.weapons[0]?.dam).toBe(8);
+
+		// Short Sword: does not match "longsword" -> base 5
+		expect(derived.weapons[1]?.baseAbilityScore).toBe(5);
+		expect(derived.weapons[1]?.abilityScore).toBe(5);
+		expect(derived.weapons[1]?.applySpecialty).toBe(false);
+		expect(derived.weapons[1]?.specialtyBonus).toBe(0);
+		expect(derived.weapons[1]?.atk).toBe(9); // Dex(1) + 5 + 3
+		expect(derived.weapons[1]?.dfn).toBe(7); // Qik(1) + 5 + 1
+
+		// Dagger (Brawl): matches "daggers" -> base 2 + 1 = 3
+		expect(derived.weapons[2]?.baseAbilityScore).toBe(2);
+		expect(derived.weapons[2]?.abilityScore).toBe(3);
+		expect(derived.weapons[2]?.applySpecialty).toBe(true);
+		expect(derived.weapons[2]?.specialtyBonus).toBe(1);
+		expect(derived.weapons[2]?.atk).toBe(6); // Dex(1) + 3 + 2
+		expect(derived.weapons[2]?.dfn).toBe(4); // Qik(1) + 3 + 0
+
+		// Long Bow (Bows 0): untrained, so explicit applySpecialty: true still gives 0 bonus
+		expect(derived.weapons[3]?.baseAbilityScore).toBe(0);
+		expect(derived.weapons[3]?.abilityScore).toBe(0);
+		expect(derived.weapons[3]?.applySpecialty).toBe(false);
+		expect(derived.weapons[3]?.specialtyBonus).toBe(0);
+		expect(derived.weapons[3]?.atk).toBe(5); // Dex(1) + 0 + 4
+		expect(derived.weapons[3]?.dfn).toBeNull();
+
+		// Now flip overrides: explicitly disable Long Sword and enable Short Sword
+		ch.equipment.weapons[0]!.applySpecialty = false;
+		ch.equipment.weapons[1]!.applySpecialty = true;
+		const overridden = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		expect(overridden.weapons[0]?.applySpecialty).toBe(false);
+		expect(overridden.weapons[0]?.isSpecialtyAuto).toBe(false);
+		expect(overridden.weapons[0]?.abilityScore).toBe(5);
+		expect(overridden.weapons[0]?.atk).toBe(10);
+		expect(overridden.weapons[0]?.dfn).toBe(7);
+
+		expect(overridden.weapons[1]?.applySpecialty).toBe(true);
+		expect(overridden.weapons[1]?.isSpecialtyAuto).toBe(false);
+		expect(overridden.weapons[1]?.abilityScore).toBe(6);
+		expect(overridden.weapons[1]?.atk).toBe(10);
+		expect(overridden.weapons[1]?.dfn).toBe(8);
+	});
+
+	it('applies Combat Encumbrance (from Combat Load) to Atk and Dfn while keeping Total Encumbrance for Init and Spell Casting', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: [],
+					untrained: false,
+				},
+			],
+			armor: [
+				{
+					path: 'equipment/armor/Chain-Mail.md',
+					basename: 'Chain-Mail',
+					name: 'Chain Mail',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					partialProt: 6,
+					partialLoad: 4,
+					fullProt: 9,
+					fullLoad: 6,
+					cost: 'Expensive',
+				},
+			],
+			weapons: [
+				{
+					path: 'equipment/melee-weapons/Long-Sword.md',
+					basename: 'Long-Sword',
+					name: 'Long Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 1,
+					dam: 6,
+					range: null,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					twoHanded: false,
+					footnote: null,
+				},
+			],
+			spells: [
+				{
+					path: 'spells/Pilum-of-Fire.md',
+					basename: 'Pilum-of-Fire',
+					name: 'Pilum of Fire',
+					aliases: [],
+					tags: [],
+					category: 'spell',
+					technique: 'Creo',
+					form: 'Ignem',
+					arts: 'CrIg',
+					level: 20,
+					isGeneral: false,
+					techniqueRequisites: [],
+					formRequisites: [],
+					range: 'Voice',
+					duration: 'Momentary',
+					target: 'Individual',
+					ritual: false,
+					baseLevel: 10,
+					rangeMagnitude: 2,
+					durationMagnitude: 0,
+					targetMagnitude: 0,
+					additionalMagnitudes: 0,
+					totalMagnitudes: 2,
+					guideline: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Marius' });
+		ch.characteristics.str.score = 1;
+		ch.characteristics.sta.score = 2;
+		ch.characteristics.dex.score = 1;
+		ch.characteristics.qik.score = 1;
+		ch.abilities = [{ ref: '[[Single-Weapon]]', xp: 30 }]; // Score 3
+		ch.arts.Creo = { xp: 55 }; // 10
+		ch.arts.Ignem = { xp: 55 }; // 10
+		ch.spells = [
+			{ ref: '[[Pilum-of-Fire]]', masteryXp: 0, masteryAbilities: [] },
+		];
+		ch.equipment.armor = [
+			{ ref: '[[Chain-Mail]]', coverage: 'partial', equipped: true }, // Load 4
+			{ ref: '[[Chain-Mail]]', coverage: 'full', equipped: false }, // Unequipped: ignored
+		];
+		ch.equipment.weapons = [
+			{ ref: '[[Long-Sword]]', equipped: true }, // Load 1
+			{ ref: '[[Long-Sword]]', equipped: false }, // Unequipped: ignored
+		];
+		ch.equipment.miscLoad = 4;
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Total Load = 4 + 1 + 4 = 9 -> Burden 4 -> Total Encumbrance = 4 - Str(1) = 3
+		// Combat Load = 9 - (4 + 1) = 4 -> Combat Burden 3 -> Combat Encumbrance = 3 - Str(1) = 2
+		expect(derived.combat.armorLoad).toBe(4);
+		expect(derived.combat.weaponLoad).toBe(1);
+		expect(derived.combat.miscLoad).toBe(4);
+		expect(derived.combat.totalLoad).toBe(9);
+		expect(derived.combat.burden).toBe(4);
+		expect(derived.combat.encumbrance).toBe(3);
+		expect(derived.combat.combatLoad).toBe(4);
+		expect(derived.combat.combatBurden).toBe(3);
+		expect(derived.combat.combatEncumbrance).toBe(2);
+
+		// Long Sword:
+		// Init uses Total Encumbrance (3): Qik(1) + 2 - 3 = 0
+		// Atk uses Combat Encumbrance (2): Dex(1) + 3 + 4 - 2 = 6
+		// Dfn uses Combat Encumbrance (2): Qik(1) + 3 + 1 - 2 = 3
+		// Dam unaffected: Str(1) + 6 = 7
+		expect(derived.weapons[0]?.init).toBe(0);
+		expect(derived.weapons[0]?.atk).toBe(6);
+		expect(derived.weapons[0]?.dfn).toBe(3);
+		expect(derived.weapons[0]?.dam).toBe(7);
+
+		// Spell casting still uses Total Encumbrance (3): Cr(10) + Ig(10) + Sta(2) - Enc(3) = 19
+		expect(derived.spells[0]?.baseCastingTotal).toBe(19);
+
+		// Negative Strength edge case (DE p. 403): Str <= 0 -> Combat Encumbrance = Combat Burden
+		ch.characteristics.str.score = -2;
+		const weakDerived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(weakDerived.combat.burden).toBe(4);
+		expect(weakDerived.combat.encumbrance).toBe(4);
+		expect(weakDerived.combat.combatBurden).toBe(3);
+		expect(weakDerived.combat.combatEncumbrance).toBe(3);
+		expect(weakDerived.weapons[0]?.init).toBe(-1); // Qik(1) + 2 - 4
+		expect(weakDerived.weapons[0]?.atk).toBe(5); // Dex(1) + 3 + 4 - 3
+		expect(weakDerived.weapons[0]?.dfn).toBe(2); // Qik(1) + 3 + 1 - 3
+	});
+
+	it('computes Magus Form soak (floor(Form / 5)), respects Puissant/Deficient, and sorts highest to lowest', () => {
+		const refs = createMockRefs({
+			virtues: [
+				{
+					path: 'virtues/Puissant-Form.md',
+					basename: 'Puissant-Form',
+					name: 'Puissant Form',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			flaws: [
+				{
+					path: 'flaws/Deficient-Form.md',
+					basename: 'Deficient-Form',
+					name: 'Deficient Form',
+					aliases: [],
+					tags: [],
+					category: 'flaw',
+					cost: 'Major',
+					types: ['Hermetic'],
+					properties: [],
+				},
+			],
+			armor: [
+				{
+					path: 'armor/Leather-Scale.md',
+					basename: 'Leather-Scale',
+					name: 'Leather Scale',
+					aliases: [],
+					tags: [],
+					category: 'armor',
+					partialProt: 3,
+					partialLoad: 2,
+					fullProt: 4,
+					fullLoad: 4,
+					cost: 'Standard',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Ignatius', characterType: 'Magus' });
+		ch.characteristics.sta.score = 2;
+		ch.equipment.armor = [
+			{ ref: '[[Leather-Scale]]', coverage: 'partial', equipped: true }, // +3
+		];
+		// Base soak = Sta 2 + Armor 3 = 5
+		ch.arts.Ignem = { xp: 120 }; // Score 15 -> +3
+		ch.arts.Terram = { xp: 28 }; // Score 7 + Puissant 3 = 10 -> +2
+		ch.arts.Aquam = { xp: 78 }; // Score 12 (Deficient: NOT halved for Form soak) -> +2
+		ch.arts.Auram = { xp: 10 }; // Score 4 -> +0 (tie-breaks above score 0 forms)
+		ch.virtues = [{ ref: '[[Puissant-Form]]', target: 'Terram' }];
+		ch.flaws = [{ ref: '[[Deficient-Form]]', target: 'Aquam' }];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		expect(derived.combat.soak).toBe(5);
+		expect(derived.combat.formSoaks).toHaveLength(10);
+
+		// Highest first: Ignem (+3, score 15), Aquam (+2, score 12), Terram (+2, score 10), Auram (+0, score 4), then alphabetical 0s
+		expect(derived.combat.formSoaks[0]).toEqual({
+			form: 'Ignem',
+			formScore: 15,
+			bonus: 3,
+			total: 8,
+		});
+		expect(derived.combat.formSoaks[1]).toEqual({
+			form: 'Aquam',
+			formScore: 12,
+			bonus: 2,
+			total: 7,
+		});
+		expect(derived.combat.formSoaks[2]).toEqual({
+			form: 'Terram',
+			formScore: 10,
+			bonus: 2,
+			total: 7,
+		});
+		expect(derived.combat.formSoaks[3]).toEqual({
+			form: 'Auram',
+			formScore: 4,
+			bonus: 0,
+			total: 5,
+		});
+		expect(derived.combat.formSoaks[4]?.form).toBe('Animal');
+		expect(derived.combat.formSoakByForm.Terram.total).toBe(7);
+	});
+
+	it('applies Tough, permanent/situational custom soak modifiers, Immunities, and Play-mode Berserk toggle (+2 Atk, -2 Dfn, +2 Soak)', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Single-Weapon.md',
+					basename: 'Single-Weapon',
+					name: 'Single Weapon',
+					aliases: [],
+					tags: [],
+					category: 'ability',
+					abilityType: 'Martial',
+					specialties: ['Long Sword'],
+					untrained: false,
+				},
+			],
+			virtues: [
+				{
+					path: 'virtues/Tough.md',
+					basename: 'Tough',
+					name: 'Tough',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Berserk.md',
+					basename: 'Berserk',
+					name: 'Berserk',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+				},
+				{
+					path: 'virtues/Greater-Immunity.md',
+					basename: 'Greater-Immunity',
+					name: 'Greater Immunity',
+					aliases: [],
+					tags: [],
+					category: 'virtue',
+					cost: 'Major',
+					types: ['Supernatural'],
+					properties: [],
+				},
+			],
+			weapons: [
+				{
+					path: 'weapons/Long-Sword.md',
+					basename: 'Long-Sword',
+					name: 'Long Sword',
+					aliases: [],
+					tags: [],
+					category: 'melee-weapon',
+					weaponKind: 'melee',
+					ability: 'Single Weapon',
+					init: 2,
+					atk: 4,
+					dfn: 1,
+					dam: 6,
+					strength: 0,
+					load: 1,
+					cost: 'Standard',
+					range: null,
+					twoHanded: false,
+					footnote: null,
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Ulf', characterType: 'Companion' });
+		ch.characteristics.sta.score = 1;
+		ch.characteristics.dex.score = 2;
+		ch.characteristics.qik.score = 1;
+		ch.abilities = [{ ref: '[[Single-Weapon]]', xp: 30 }]; // Score 3
+		ch.equipment.weapons = [{ ref: '[[Long-Sword]]', equipped: true }];
+		ch.virtues = [
+			{ ref: '[[Tough]]' },
+			{ ref: '[[Tough]]' }, // Duplicate should only grant +3 once
+			{ ref: '[[Berserk]]' },
+			{ ref: '[[Greater-Immunity]]', target: 'Fire' },
+		];
+		ch.equipment.combatStatModifiers = [
+			{ label: 'Thick Hide', target: 'soak', bonus: 2, permanent: true },
+			{
+				label: 'Doublet of Impenetrable Silk',
+				target: 'soak',
+				bonus: 3,
+				permanent: false,
+				active: false,
+			},
+			{ label: 'Curse of Frailty', target: 'soak', bonus: -1, permanent: true },
+			{ label: 'Quick Reflexes', target: 'init', bonus: 2, permanent: true },
+			{
+				label: 'Higher Ground',
+				target: 'attack',
+				bonus: 1,
+				permanent: false,
+				active: false,
+			},
+			{ label: 'Defensive Stance', target: 'defense', bonus: 2, permanent: true },
+			{
+				label: 'Edge of the Razor',
+				target: 'damage',
+				bonus: 3,
+				permanent: false,
+				active: true,
+			},
+		];
+		ch.arts.Ignem = { xp: 55 }; // Score 10 -> +2 Form bonus
+
+		// Base state: Tough (+3) + Thick Hide (+2) + Curse (-1) = +4 permanent soak bonus; Sta 1 -> Soak 5
+		const baseDerived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(baseDerived.combat.virtueSoakBonus).toBe(3);
+		expect(baseDerived.combat.customPermanentSoakBonus).toBe(1);
+		expect(baseDerived.combat.activeSituationalSoakBonus).toBe(0);
+		expect(baseDerived.combat.permanentSoak).toBe(5);
+		expect(baseDerived.combat.soak).toBe(5);
+		expect(baseDerived.combat.initModifier).toBe(2);
+		expect(baseDerived.combat.attackModifier).toBe(0);
+		expect(baseDerived.combat.defenseModifier).toBe(2);
+		expect(baseDerived.combat.damageModifier).toBe(3);
+		expect(baseDerived.combat.hasBerserk).toBe(true);
+		expect(baseDerived.combat.berserkActive).toBe(false);
+		expect(baseDerived.combat.situationalSoakTraits).toEqual([
+			{
+				label: 'Greater Immunity: Fire',
+				detail: 'Immune to specified damage source',
+			},
+		]);
+		// Long Sword without Berserk:
+		// Init = Qik(1) + 2 - Enc(1) + InitMod(2) = 4
+		// Atk = Dex(2) + 3 + 4 = 9
+		// Dfn = Qik(1) + 3 + 1 + DfnMod(2) = 7
+		// Dam = Str(0) + 6 + DamMod(3) = 9
+		expect(baseDerived.weapons[0]?.init).toBe(4);
+		expect(baseDerived.weapons[0]?.atk).toBe(9);
+		expect(baseDerived.weapons[0]?.dfn).toBe(7);
+		expect(baseDerived.weapons[0]?.dam).toBe(9);
+		expect(formatSoakTooltip(1, baseDerived.combat)).toBe(
+			'Stamina +1 + Armor 0 + Tough 3 + Thick Hide 2 − Curse of Frailty 1 = +5',
+		);
+		expect(formatSoakSubtext(1, baseDerived.combat)).toBe(
+			'Sta +1 + Armor 0 + Mod 4',
+		);
+
+		// Activate Berserk, situational spell armor, AND situational attack bonus
+		ch.status.berserk = true;
+		ch.equipment.combatStatModifiers[1]!.active = true;
+		ch.equipment.combatStatModifiers[4]!.active = true;
+		const activeDerived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		expect(activeDerived.combat.berserkActive).toBe(true);
+		expect(activeDerived.combat.berserkAttackBonus).toBe(2);
+		expect(activeDerived.combat.berserkDefensePenalty).toBe(2);
+		expect(activeDerived.combat.berserkSoakBonus).toBe(2);
+		expect(activeDerived.combat.permanentSoak).toBe(5);
+		expect(activeDerived.combat.activeSituationalSoakBonus).toBe(5); // Spell +3 + Berserk +2
+		expect(activeDerived.combat.soak).toBe(10);
+		expect(activeDerived.combat.attackModifier).toBe(1);
+		expect(activeDerived.combat.formSoakByForm.Ignem.total).toBe(12); // 10 + 2
+		// Long Sword with Berserk + Higher Ground: Atk 9 + 2 + 1 = 12, Dfn 7 - 2 = 5
+		expect(activeDerived.weapons[0]?.atk).toBe(12);
+		expect(activeDerived.weapons[0]?.dfn).toBe(5);
+
+		// Removing Berserk Virtue disables berserkActive even if status.berserk was left true
+		ch.virtues = [{ ref: '[[Tough]]' }];
+		const noBerserkDerived = computeCharacterDerived(ch, refs, {
+			linkedData: {},
+		});
+		expect(noBerserkDerived.combat.hasBerserk).toBe(false);
+		expect(noBerserkDerived.combat.berserkActive).toBe(false);
+		expect(noBerserkDerived.combat.soak).toBe(8); // 5 + Spell 3
+		expect(noBerserkDerived.weapons[0]?.atk).toBe(10); // 9 + Higher Ground 1
+		expect(noBerserkDerived.weapons[0]?.dfn).toBe(7); // 5 + Defensive Stance 2
+	});
+
+	it('derives group ability display names and scopes Affinity/Puissant bonuses to the targeted instance only', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Area-Lore.md',
+					basename: 'Area-Lore',
+					name: '(Area) Lore',
+					aliases: ['(Area) Lore'],
+					tags: ['ability', 'general'],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: ['geography', 'history'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Living-Language.md',
+					basename: 'Living-Language',
+					name: '(Living Language)',
+					aliases: ['(Living Language)'],
+					tags: ['ability', 'general'],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: ['poetry', 'slang'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Craft-Type.md',
+					basename: 'Craft-Type',
+					name: 'Craft (Type)',
+					aliases: ['Craft (Type)'],
+					tags: ['ability', 'general'],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: [],
+					untrained: true,
+				},
+			],
+			virtues: [
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant (Ability)',
+					aliases: ['Puissant Ability'],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					targetType: 'ability',
+				},
+				{
+					path: 'virtues/Affinity-with-Ability.md',
+					basename: 'Affinity-with-Ability',
+					name: 'Affinity with (Ability)',
+					aliases: ['Affinity with Ability'],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					targetType: 'ability',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Traveler' });
+		ch.abilities = [
+			{ ref: '[[Area-Lore|Normandy Lore]]', detail: 'Normandy', xp: 10 },
+			{ ref: '[[Area-Lore|Stonehenge Lore]]', detail: 'Stonehenge', xp: 10 },
+			{ ref: '[[Living-Language|French]]', xp: 75 },
+			{ ref: '[[Craft-Type|Craft: Blacksmith]]', detail: 'Blacksmith', xp: 5 },
+		];
+		ch.virtues = [
+			{ ref: '[[Puissant-Ability]]', target: '[[Area-Lore|Normandy Lore]]' },
+			{
+				ref: '[[Affinity-with-Ability]]',
+				target: '[[Area-Lore|Normandy Lore]]',
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		const normandy = derived.abilities[0]!;
+		const stonehenge = derived.abilities[1]!;
+		const french = derived.abilities[2]!;
+		const craft = derived.abilities[3]!;
+
+		expect(normandy.displayName).toBe('Normandy Lore');
+		expect(normandy.baseName).toBe('(Area) Lore');
+		expect(normandy.detail).toBe('Normandy');
+		expect(normandy.groupTemplate?.placeholder).toBe('Area');
+		expect(normandy.hasAffinity).toBe(true);
+		expect(normandy.baseScore).toBe(2); // 10 XP * 1.5 = 15 XP -> Score 2
+		expect(normandy.puissantBonus).toBe(2);
+		expect(normandy.effectiveScore).toBe(4);
+
+		// Stonehenge Lore links to the same Area-Lore note, but must NOT receive Normandy's Affinity/Puissant
+		expect(stonehenge.displayName).toBe('Stonehenge Lore');
+		expect(stonehenge.hasAffinity).toBe(false);
+		expect(stonehenge.baseScore).toBe(1); // 10 XP -> Score 1
+		expect(stonehenge.puissantBonus).toBe(0);
+		expect(stonehenge.effectiveScore).toBe(1);
+
+		// Extracted detail fallback when `detail` property was omitted on AbilityEntry
+		expect(french.displayName).toBe('French');
+		expect(french.detail).toBe('French');
+		expect(french.baseScore).toBe(5);
+
+		expect(craft.displayName).toBe('Craft: Blacksmith');
+		expect(craft.detail).toBe('Blacksmith');
+		expect(craft.groupTemplate?.useColonSeparator).toBe(true);
 	});
 });

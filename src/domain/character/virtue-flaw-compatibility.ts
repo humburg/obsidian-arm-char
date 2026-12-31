@@ -17,7 +17,7 @@ export interface SelectedTraitRecord {
 }
 
 export interface CandidateCompatibilityIssue {
-	kind: 'limit' | 'incompatible' | 'exclusivity';
+	kind: 'limit' | 'incompatible' | 'exclusivity' | 'restriction';
 	label: string;
 	detail?: string;
 }

@@ -15,7 +15,16 @@ import {
 	type VirtueFlawRef,
 	type VirtueFlawScorerFactory,
 } from '../../domain/character/virtue-flaw-picker';
-import type { ReferenceLookup } from '../../vault/reference-types';
+import {
+	evaluateCandidateCharacterTypeWarnings,
+	evaluateCharacterTypeTraitWarnings,
+	type VirtueFlawRestrictionMode,
+} from '../../domain/character/virtue-flaw-restrictions';
+import type { CharacterType } from '../../domain/shared/types';
+import type {
+	AbilityAccessCategory,
+	ReferenceLookup,
+} from '../../vault/reference-types';
 import type { LinkPreviewController } from './LinkPreviewController';
 
 export interface VirtueFlawPickerViewProps {
@@ -23,6 +32,8 @@ export interface VirtueFlawPickerViewProps {
 	items: readonly VirtueFlawRef[];
 	initialType?: string;
 	initialCost?: string;
+	characterType?: CharacterType;
+	restrictionMode?: VirtueFlawRestrictionMode;
 	existingVirtues?: readonly VirtueFlawEntry[];
 	existingFlaws?: readonly VirtueFlawEntry[];
 	referenceLookup?: ReferenceLookup;
@@ -42,6 +53,8 @@ export function VirtueFlawPickerView({
 	items,
 	initialType = '',
 	initialCost = '',
+	characterType,
+	restrictionMode,
 	existingVirtues,
 	existingFlaws,
 	referenceLookup,
@@ -58,13 +71,29 @@ export function VirtueFlawPickerView({
 		useState<VirtueFlawPickerOption | null>(null);
 	const [chosenCost, setChosenCost] = useState('');
 	const [chosenType, setChosenType] = useState('');
+	const [chosenAbilityAccess, setChosenAbilityAccess] = useState<
+		AbilityAccessCategory | ''
+	>('');
 
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const confirmBtnRef = useRef<HTMLButtonElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 
-	const availableTypes = useMemo(() => extractVirtueFlawTypes(items), [items]);
-	const availableCosts = useMemo(() => extractVirtueFlawCosts(items), [items]);
+	const effectiveRestrictionMode: VirtueFlawRestrictionMode | undefined =
+		characterType ? (restrictionMode ?? 'warn') : undefined;
+	const enforceCharacterType: CharacterType | undefined =
+		effectiveRestrictionMode === 'enforce' ? characterType : undefined;
+	const warnCharacterType: CharacterType | undefined =
+		effectiveRestrictionMode === 'warn' ? characterType : undefined;
+
+	const availableTypes = useMemo(
+		() => extractVirtueFlawTypes(items, enforceCharacterType, kind),
+		[items, enforceCharacterType, kind],
+	);
+	const availableCosts = useMemo(
+		() => extractVirtueFlawCosts(items, enforceCharacterType),
+		[items, enforceCharacterType],
+	);
 
 	const result = useMemo(
 		() =>
@@ -77,32 +106,51 @@ export function VirtueFlawPickerView({
 				},
 				kind,
 				createScorer,
+				enforceCharacterType,
 			),
-		[items, query, typeFilter, costFilter, kind, createScorer],
+		[
+			items,
+			query,
+			typeFilter,
+			costFilter,
+			kind,
+			createScorer,
+			enforceCharacterType,
+		],
 	);
 
 	const { options, matchedCount, totalCount } = result;
 
 	const compatibilityByPath = useMemo(() => {
 		const map = new Map<string, CandidateCompatibilityIssue[]>();
-		if (!referenceLookup || (!existingVirtues && !existingFlaws)) {
+		const checkCompat = Boolean(
+			referenceLookup && (existingVirtues || existingFlaws),
+		);
+		const checkRestrictions = Boolean(warnCharacterType);
+		if (!checkCompat && !checkRestrictions) {
 			return map;
 		}
 		const vList = existingVirtues ?? [];
 		const fList = existingFlaws ?? [];
 		for (const item of items) {
-			const issues = evaluateCandidateCompatibility(
-				item,
-				vList,
-				fList,
-				referenceLookup,
-			);
+			const issues: CandidateCompatibilityIssue[] = checkCompat && referenceLookup
+				? evaluateCandidateCompatibility(item, vList, fList, referenceLookup)
+				: [];
+			if (checkRestrictions) {
+				const restrictionWarnings = evaluateCandidateCharacterTypeWarnings(
+					item,
+					warnCharacterType,
+				);
+				for (const warning of restrictionWarnings) {
+					issues.push({ kind: 'restriction', label: warning });
+				}
+			}
 			if (issues.length > 0) {
 				map.set(item.path, issues);
 			}
 		}
 		return map;
-	}, [items, existingVirtues, existingFlaws, referenceLookup]);
+	}, [items, existingVirtues, existingFlaws, referenceLookup, warnCharacterType]);
 	const clampedIndex =
 		options.length === 0 ? -1 : Math.min(activeIndex, options.length - 1);
 
@@ -134,8 +182,13 @@ export function VirtueFlawPickerView({
 		linkPreview?.hide();
 		const needsCost = option.costs.length > 1;
 		const needsType = option.typeChoices.length > 1;
-		if (!needsCost && !needsType) {
-			onSelect({ option });
+		const needsAbilityAccess = option.abilityAccessChoices.length > 1;
+		if (!needsCost && !needsType && !needsAbilityAccess) {
+			onSelect({
+				option,
+				...(option.autoSelectedCost ? { cost: option.autoSelectedCost } : {}),
+				...(option.autoSelectedType ? { type: option.autoSelectedType } : {}),
+			});
 			return;
 		}
 
@@ -161,6 +214,12 @@ export function VirtueFlawPickerView({
 			setChosenType('');
 		}
 
+		if (needsAbilityAccess) {
+			setChosenAbilityAccess(option.abilityAccessChoices[0] ?? '');
+		} else {
+			setChosenAbilityAccess('');
+		}
+
 		setPendingOption(option);
 	};
 
@@ -170,16 +229,48 @@ export function VirtueFlawPickerView({
 	if (pendingOption) {
 		const needsCost = pendingOption.costs.length > 1;
 		const needsType = pendingOption.typeChoices.length > 1;
+		const needsAbilityAccess = pendingOption.abilityAccessChoices.length > 1;
 		const previewTypes = needsType
 			? [...pendingOption.fixedTypes, ...(chosenType ? [chosenType] : [])]
 			: pendingOption.types;
+		const previewCost = needsCost
+			? chosenCost || null
+			: (pendingOption.costs[0] ?? null);
+		const previewCostLower = (previewCost ?? '').trim().toLowerCase();
+		const previewPoints =
+			previewCostLower === 'major' ? 3 : previewCostLower === 'minor' ? 1 : 0;
+		const pendingWarnings = warnCharacterType
+			? evaluateCharacterTypeTraitWarnings(
+					kind,
+					{
+						displayName: pendingOption.label,
+						cost: previewCost,
+						points: previewPoints,
+						types: previewTypes,
+					},
+					warnCharacterType,
+					pendingOption.item,
+				)
+			: [];
 
 		const handleConfirm = (event?: Event) => {
 			event?.preventDefault();
+			const resolvedCost = needsCost
+				? chosenCost || undefined
+				: pendingOption.autoSelectedCost;
+			const resolvedType = needsType
+				? chosenType || undefined
+				: pendingOption.autoSelectedType;
+			const resolvedAbilityAccess = needsAbilityAccess
+				? chosenAbilityAccess || undefined
+				: undefined;
 			onSelect({
 				option: pendingOption,
-				...(needsCost && chosenCost ? { cost: chosenCost } : {}),
-				...(needsType && chosenType ? { type: chosenType } : {}),
+				...(resolvedCost ? { cost: resolvedCost } : {}),
+				...(resolvedType ? { type: resolvedType } : {}),
+				...(resolvedAbilityAccess
+					? { abilityAccess: resolvedAbilityAccess }
+					: {}),
 			});
 		};
 
@@ -214,6 +305,19 @@ export function VirtueFlawPickerView({
 							))}
 						</span>
 					</div>
+					{pendingWarnings.length > 0 && (
+						<div class="arm-spell-picker-item-title-wrap">
+							{pendingWarnings.map((warning, wIdx) => (
+								<span
+									key={`pw-${wIdx}`}
+									class="arm-pill arm-pill-warn"
+									title={warning}
+								>
+									{warning}
+								</span>
+							))}
+						</div>
+					)}
 					{pendingOption.subtitle && (
 						<div class="arm-picker-subtitle">{pendingOption.subtitle}</div>
 					)}
@@ -255,6 +359,24 @@ export function VirtueFlawPickerView({
 							</div>
 						</div>
 					)}
+
+					{needsAbilityAccess && (
+						<div class="arm-field">
+							<span class="arm-label">Select ability access</span>
+							<div class="arm-house-choices">
+								{pendingOption.abilityAccessChoices.map((cat) => (
+									<button
+										key={cat}
+										type="button"
+										class={`arm-choice-chip ${chosenAbilityAccess === cat ? 'is-active' : ''}`}
+										onClick={() => setChosenAbilityAccess(cat)}
+									>
+										{cat}
+									</button>
+								))}
+							</div>
+						</div>
+					)}
 				</div>
 
 				<div class="arm-creation-footer">
@@ -268,7 +390,11 @@ export function VirtueFlawPickerView({
 						ref={confirmBtnRef}
 						type="submit"
 						class="mod-cta"
-						disabled={(needsCost && !chosenCost) || (needsType && !chosenType)}
+						disabled={
+							(needsCost && !chosenCost) ||
+							(needsType && !chosenType) ||
+							(needsAbilityAccess && !chosenAbilityAccess)
+						}
 					>
 						{heading}
 					</button>
@@ -323,6 +449,20 @@ export function VirtueFlawPickerView({
 					</button>
 				)}
 			</div>
+
+			{enforceCharacterType === 'Grog' && (
+				<div class="arm-tiny arm-muted">
+					{kind === 'virtue'
+						? 'Grog rules: Minor and Free only — The Gift, Major, and Hermetic virtues are hidden.'
+						: 'Grog rules: Minor and Free only — Major, Story, and Hermetic flaws are hidden.'}
+				</div>
+			)}
+			{warnCharacterType === 'Grog' && (
+				<div class="arm-tiny arm-muted">
+					Edit mode: all {pluralLabel} are shown; Grog-restricted options are
+					flagged with warnings.
+				</div>
+			)}
 
 			<div class="arm-spell-picker-controls">
 				<input

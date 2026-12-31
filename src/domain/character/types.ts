@@ -8,9 +8,11 @@ import type {
 	Season,
 } from '../shared/types';
 import type {
+	AbilityAccessCategory,
 	VirtueFlawTargetKind,
 	WeaponKind,
 } from '../../vault/reference-types';
+import type { AbilityGroupTemplate } from './ability-groups';
 import type { CharacterCreationState } from './creation-types';
 
 export interface CharacteristicEntry {
@@ -24,11 +26,15 @@ export interface VirtueFlawEntry {
 	target?: string;
 	cost?: string;
 	type?: string;
+	/** Selected restricted Ability category for "Choose one" traits (e.g. Custos, Wise One). */
+	abilityAccess?: AbilityAccessCategory;
 	notes?: string;
 }
 
 export interface AbilityEntry {
 	ref: LinkRef;
+	/** Variable part for group abilities like "(Area) Lore" ("Normandy") or "(Living Language)" ("French"). */
+	detail?: string;
 	xp: number;
 	specialty?: string;
 	notes?: string;
@@ -70,6 +76,12 @@ export interface ArmorItemEntry {
 export interface WeaponItemEntry {
 	ref: LinkRef;
 	equipped: boolean;
+	/**
+	 * Explicit override for whether the weapon's Ability speciality (+1) applies.
+	 * When `undefined`, the sheet guesses automatically by matching the weapon name
+	 * against the Ability's speciality.
+	 */
+	applySpecialty?: boolean;
 	notes?: string;
 }
 
@@ -116,10 +128,28 @@ export interface CharacterIdentity {
 	covenantOfApprenticeship?: LinkRef;
 }
 
+export type CombatModifierTarget =
+	| 'soak'
+	| 'init'
+	| 'attack'
+	| 'defense'
+	| 'damage';
+
+export interface CombatModifierEntry {
+	label: string;
+	target: CombatModifierTarget;
+	bonus: number;
+	permanent: boolean;
+	/** For situational modifiers (`permanent: false`), whether currently active in Play mode. */
+	active?: boolean;
+	notes?: string;
+}
+
 export interface CharacterEquipment {
 	armor: ArmorItemEntry[];
 	weapons: WeaponItemEntry[];
 	miscLoad: number;
+	combatStatModifiers: CombatModifierEntry[];
 	combatModifiers?: string;
 	miscGear?: string;
 }
@@ -128,6 +158,8 @@ export interface CharacterStatus {
 	wounds: WoundCounts;
 	fatigueLevel: number;
 	longTermFatigue: number;
+	/** Active Play-mode toggle when the character has the Berserk Virtue (+2 Atk, -2 Dfn, +2 Soak). */
+	berserk?: boolean;
 	warpingXp: number;
 	decrepitudeXp: number;
 	agingEffects?: string;
@@ -184,12 +216,17 @@ export interface DerivedVirtueFlaw {
 	availableTypes: string[];
 	requiresTypeChoice: boolean;
 	isTypeMissing: boolean;
+	availableAbilityAccessChoices: AbilityAccessCategory[];
+	requiresAbilityAccessChoice: boolean;
+	isAbilityAccessMissing: boolean;
+	chosenAbilityAccess?: AbilityAccessCategory;
 	target?: string;
 	targetKind: VirtueFlawTargetKind;
 	requiresTarget: boolean;
 	isTargetMissing: boolean;
 	prerequisiteWarning?: string;
 	selectionWarnings: string[];
+	restrictionWarnings: string[];
 	targetDisplayLabel?: string;
 	targetLinkRef?: LinkRef;
 	notes?: string;
@@ -200,6 +237,12 @@ export interface DerivedAbility {
 	index: number;
 	ref: LinkRef;
 	displayName: string;
+	/** Base ability note name (e.g. "(Area) Lore"), useful for tooltips and edit-mode link badges. */
+	baseName: string;
+	/** Parsed template when this ability represents a parameterized group (e.g. "(Area) Lore"). */
+	groupTemplate: AbilityGroupTemplate | null;
+	/** Variable value entered for a group ability (e.g. "Normandy", "French", "Blacksmith"). */
+	detail?: string;
 	abilityType: string | null;
 	xp: number;
 	baseScore: number;
@@ -275,7 +318,12 @@ export interface DerivedWeaponItem {
 	equipped: boolean;
 	weaponKind: WeaponKind | null;
 	abilityName: string;
+	baseAbilityScore: number;
 	abilityScore: number;
+	abilitySpecialty?: string;
+	applySpecialty: boolean;
+	isSpecialtyAuto: boolean;
+	specialtyBonus: number;
 	init: number | null;
 	atk: number | null;
 	dfn: number | null;
@@ -290,15 +338,60 @@ export interface DerivedWeaponItem {
 	resolved: boolean;
 }
 
+export interface DerivedCombatModifier {
+	source: 'virtue' | 'custom';
+	index?: number;
+	label: string;
+	target: CombatModifierTarget;
+	bonus: number;
+	permanent: boolean;
+	active: boolean;
+	notes?: string;
+}
+
+export interface DerivedSituationalSoakTrait {
+	label: string;
+	detail: string;
+}
+
+export interface DerivedFormSoak {
+	form: Form;
+	formScore: number;
+	bonus: number;
+	total: number;
+}
+
 export interface DerivedCombatSummary {
 	soak: number;
+	permanentSoak: number;
 	armorProtection: number;
+	virtueSoakBonus: number;
+	customPermanentSoakBonus: number;
+	activeSituationalSoakBonus: number;
+	hasBerserk: boolean;
+	berserkActive: boolean;
+	berserkAttackBonus: number;
+	berserkDefensePenalty: number;
+	berserkSoakBonus: number;
+	initModifier: number;
+	attackModifier: number;
+	defenseModifier: number;
+	damageModifier: number;
+	combatModifiers: DerivedCombatModifier[];
+	soakModifiers: DerivedCombatModifier[];
+	situationalSoakTraits: DerivedSituationalSoakTrait[];
+	/** All 10 Forms sorted highest-to-lowest by bonus, then Form score, then name. */
+	formSoaks: DerivedFormSoak[];
+	formSoakByForm: Record<Form, DerivedFormSoak>;
 	armorLoad: number;
 	weaponLoad: number;
 	miscLoad: number;
 	totalLoad: number;
 	burden: number;
 	encumbrance: number;
+	combatLoad: number;
+	combatBurden: number;
+	combatEncumbrance: number;
 }
 
 export interface DerivedHermeticTotals {

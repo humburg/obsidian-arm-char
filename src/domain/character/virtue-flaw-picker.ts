@@ -1,9 +1,22 @@
 import {
+	getVirtueFlawAbilityAccessChoices,
 	getVirtueFlawCosts,
 	getVirtueFlawTypeInfo,
 } from '../../vault/frontmatter-parsers';
-import type { FlawRef, VirtueRef } from '../../vault/reference-types';
-import { formatWikilink } from '../../vault/wikilink';
+import type {
+	AbilityAccessCategory,
+	FlawRef,
+	VirtueRef,
+} from '../../vault/reference-types';
+import { formatWikilink, wikilinkDisplayLabel } from '../../vault/wikilink';
+import type { CharacterType } from '../shared/types';
+import { formatAbilityAccessSummary } from './ability-access';
+import {
+	getCharacterTypeVirtueFlawEligibility,
+	isGrogAllowedCost,
+	isGrogAllowedType,
+	type CharacterTypeVirtueFlawEligibility,
+} from './virtue-flaw-restrictions';
 
 export type VirtueFlawKind = 'virtue' | 'flaw';
 
@@ -32,6 +45,9 @@ export interface VirtueFlawPickerOption {
 	types: string[];
 	fixedTypes: string[];
 	typeChoices: string[];
+	abilityAccessChoices: AbilityAccessCategory[];
+	autoSelectedCost?: string;
+	autoSelectedType?: string;
 	subtitle: string;
 	isCustom: boolean;
 	item?: VirtueFlawRef;
@@ -41,6 +57,7 @@ export interface VirtueFlawPickerSelection {
 	option: VirtueFlawPickerOption;
 	cost?: string;
 	type?: string;
+	abilityAccess?: AbilityAccessCategory;
 }
 
 export interface VirtueFlawPickerResult {
@@ -75,13 +92,23 @@ const CANONICAL_COST_ORDER: readonly string[] = ['minor', 'major', 'free'];
 /**
  * Extracts distinct individual Virtue/Flaw type labels present in the indexed vault notes,
  * ordered canonically followed alphabetically by any additional custom types.
+ * When `characterType` is provided (e.g. `'Grog'`), ineligible items and disallowed types are excluded.
  */
 export function extractVirtueFlawTypes(
 	items: readonly VirtueFlawRef[],
+	characterType?: CharacterType,
+	kind?: VirtueFlawKind,
 ): string[] {
 	const byLower = new Map<string, string>();
 	for (const item of items) {
-		for (const rawType of getVirtueFlawTypeInfo(item).allTypes) {
+		const eligibility = getCharacterTypeVirtueFlawEligibility(
+			item,
+			characterType,
+		);
+		if (!eligibility.eligible) {
+			continue;
+		}
+		for (const rawType of eligibility.allTypes) {
 			const lower = rawType.toLowerCase();
 			if (!byLower.has(lower)) {
 				byLower.set(lower, rawType);
@@ -90,6 +117,12 @@ export function extractVirtueFlawTypes(
 	}
 
 	if (byLower.size === 0) {
+		if (characterType === 'Grog') {
+			const effectiveKind = kind ?? 'flaw';
+			return DEFAULT_FALLBACK_TYPES.filter((t) =>
+				isGrogAllowedType(t, effectiveKind),
+			);
+		}
 		return [...DEFAULT_FALLBACK_TYPES];
 	}
 
@@ -106,18 +139,33 @@ export function extractVirtueFlawTypes(
 }
 
 /**
- * Extracts distinct individual cost filter options (always including Minor and Major,
- * plus Free and any custom individual costs present in the vault — never combined strings).
+ * Extracts distinct individual cost filter options (always including Minor and Major
+ * unless restricted for a Grog, plus Free and any custom individual costs present in the vault).
  */
 export function extractVirtueFlawCosts(
 	items: readonly VirtueFlawRef[],
+	characterType?: CharacterType,
 ): string[] {
-	const byLower = new Map<string, string>([
-		['minor', 'Minor'],
-		['major', 'Major'],
-	]);
+	const byLower = new Map<string, string>(
+		characterType === 'Grog'
+			? [['minor', 'Minor']]
+			: [
+					['minor', 'Minor'],
+					['major', 'Major'],
+				],
+	);
 	for (const item of items) {
-		for (const rawCost of getVirtueFlawCosts(item)) {
+		const eligibility = getCharacterTypeVirtueFlawEligibility(
+			item,
+			characterType,
+		);
+		if (!eligibility.eligible) {
+			continue;
+		}
+		for (const rawCost of eligibility.allowedCosts) {
+			if (characterType === 'Grog' && !isGrogAllowedCost(rawCost)) {
+				continue;
+			}
 			const lower = rawCost.toLowerCase();
 			if (!byLower.has(lower)) {
 				byLower.set(lower, rawCost);
@@ -137,28 +185,54 @@ export function extractVirtueFlawCosts(
 		.map(([, label]) => label);
 }
 
-export function buildVirtueFlawSearchText(item: VirtueFlawRef): string {
+export function buildVirtueFlawSearchText(
+	item: VirtueFlawRef,
+	eligibility?: CharacterTypeVirtueFlawEligibility,
+): string {
+	const costs = eligibility ? eligibility.allowedCosts : getVirtueFlawCosts(item);
+	const types = eligibility
+		? eligibility.allTypes
+		: getVirtueFlawTypeInfo(item).allTypes;
+	const unlockedAbilityNames = (item.unlocksAbilities ?? []).map((raw) =>
+		wikilinkDisplayLabel(raw),
+	);
 	return [
 		item.name,
 		...item.aliases,
-		...getVirtueFlawCosts(item),
-		...getVirtueFlawTypeInfo(item).allTypes,
+		...costs,
+		...types,
 		...item.properties,
+		...(item.unlocksAbilityTypes ?? []),
+		...unlockedAbilityNames,
 	]
 		.filter(Boolean)
 		.join(' ');
 }
 
-function toPickerOption(item: VirtueFlawRef): VirtueFlawPickerOption {
-	const typeInfo = getVirtueFlawTypeInfo(item);
+function toPickerOption(
+	item: VirtueFlawRef,
+	eligibility: CharacterTypeVirtueFlawEligibility,
+): VirtueFlawPickerOption {
+	const abilityAccessSummary = formatAbilityAccessSummary(item);
+	const subtitleParts = [
+		...item.properties.slice(0, 3),
+		...(abilityAccessSummary ? [abilityAccessSummary] : []),
+	];
 	return {
 		ref: formatWikilink(item.basename, item.name),
 		label: item.name,
-		costs: getVirtueFlawCosts(item),
-		types: typeInfo.allTypes,
-		fixedTypes: typeInfo.fixedTypes,
-		typeChoices: typeInfo.typeChoices,
-		subtitle: item.properties.slice(0, 3).join(' · '),
+		costs: eligibility.allowedCosts,
+		types: eligibility.allTypes,
+		fixedTypes: eligibility.fixedTypes,
+		typeChoices: eligibility.allowedTypeChoices,
+		abilityAccessChoices: getVirtueFlawAbilityAccessChoices(item),
+		...(eligibility.autoSelectedCost
+			? { autoSelectedCost: eligibility.autoSelectedCost }
+			: {}),
+		...(eligibility.autoSelectedType
+			? { autoSelectedType: eligibility.autoSelectedType }
+			: {}),
+		subtitle: subtitleParts.join(' · '),
 		isCustom: false,
 		item,
 	};
@@ -166,9 +240,10 @@ function toPickerOption(item: VirtueFlawRef): VirtueFlawPickerOption {
 
 function defaultTokenScore(
 	item: VirtueFlawRef,
+	eligibility: CharacterTypeVirtueFlawEligibility,
 	tokens: readonly string[],
 ): number | null {
-	const haystack = buildVirtueFlawSearchText(item).toLowerCase();
+	const haystack = buildVirtueFlawSearchText(item, eligibility).toLowerCase();
 	for (const token of tokens) {
 		if (!haystack.includes(token)) {
 			return null;
@@ -183,46 +258,71 @@ function defaultTokenScore(
 }
 
 /**
- * Filters indexed vault Virtues or Flaws by individual Type, individual Cost (Minor/Major/Free),
- * and search query, ranking matches with an optional fuzzy scorer and appending a custom fallback.
+ * Filters indexed vault Virtues or Flaws by character-type eligibility (when `characterType`
+ * is provided), individual Type, individual Cost (Minor/Major/Free), and search query,
+ * ranking matches with an optional fuzzy scorer and appending a custom fallback.
  */
 export function filterAndRankVirtuesFlaws(
 	items: readonly VirtueFlawRef[],
 	filters: VirtueFlawPickerFilters,
 	kind: VirtueFlawKind,
 	createScorer?: VirtueFlawScorerFactory,
+	characterType?: CharacterType,
 ): VirtueFlawPickerResult {
 	const normType = filters.type.trim().toLowerCase();
 	const normCost = filters.cost.trim().toLowerCase();
 	const trimmedQuery = filters.query.trim();
 
-	const filtered = items.filter((item) => {
+	const eligibleEntries: {
+		item: VirtueFlawRef;
+		eligibility: CharacterTypeVirtueFlawEligibility;
+	}[] = [];
+	for (const item of items) {
+		const eligibility = getCharacterTypeVirtueFlawEligibility(
+			item,
+			characterType,
+		);
+		if (eligibility.eligible) {
+			eligibleEntries.push({ item, eligibility });
+		}
+	}
+
+	const filtered = eligibleEntries.filter(({ eligibility }) => {
 		if (
 			normCost &&
-			!getVirtueFlawCosts(item).some((c) => c.toLowerCase() === normCost)
+			!eligibility.allowedCosts.some((c) => c.toLowerCase() === normCost)
 		) {
 			return false;
 		}
 		if (
 			normType &&
-			!getVirtueFlawTypeInfo(item).allTypes.some(
-				(t) => t.toLowerCase() === normType,
-			)
+			!eligibility.allTypes.some((t) => t.toLowerCase() === normType)
 		) {
 			return false;
 		}
 		return true;
 	});
 
-	let matchedItems: VirtueFlawRef[];
+	let matchedEntries: {
+		item: VirtueFlawRef;
+		eligibility: CharacterTypeVirtueFlawEligibility;
+	}[];
 	if (!trimmedQuery) {
-		matchedItems = [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+		matchedEntries = [...filtered].sort((a, b) =>
+			a.item.name.localeCompare(b.item.name),
+		);
 	} else if (createScorer) {
 		const scorer = createScorer(trimmedQuery);
-		const scored: { item: VirtueFlawRef; score: number }[] = [];
-		for (const item of filtered) {
-			const nameMatch = scorer(item.name);
-			const fullMatch = scorer(buildVirtueFlawSearchText(item));
+		const scored: {
+			item: VirtueFlawRef;
+			eligibility: CharacterTypeVirtueFlawEligibility;
+			score: number;
+		}[] = [];
+		for (const entry of filtered) {
+			const nameMatch = scorer(entry.item.name);
+			const fullMatch = scorer(
+				buildVirtueFlawSearchText(entry.item, entry.eligibility),
+			);
 			if (!nameMatch && !fullMatch) {
 				continue;
 			}
@@ -230,7 +330,7 @@ export function filterAndRankVirtuesFlaws(
 				nameMatch && fullMatch
 					? Math.max(nameMatch.score, fullMatch.score)
 					: (nameMatch ?? fullMatch)!.score;
-			scored.push({ item, score });
+			scored.push({ ...entry, score });
 		}
 		scored.sort((a, b) => {
 			if (b.score !== a.score) {
@@ -238,14 +338,21 @@ export function filterAndRankVirtuesFlaws(
 			}
 			return a.item.name.localeCompare(b.item.name);
 		});
-		matchedItems = scored.map((entry) => entry.item);
+		matchedEntries = scored.map(({ item, eligibility }) => ({
+			item,
+			eligibility,
+		}));
 	} else {
 		const tokens = trimmedQuery.toLowerCase().split(/\s+/).filter(Boolean);
-		const scored: { item: VirtueFlawRef; score: number }[] = [];
-		for (const item of filtered) {
-			const score = defaultTokenScore(item, tokens);
+		const scored: {
+			item: VirtueFlawRef;
+			eligibility: CharacterTypeVirtueFlawEligibility;
+			score: number;
+		}[] = [];
+		for (const entry of filtered) {
+			const score = defaultTokenScore(entry.item, entry.eligibility, tokens);
 			if (score !== null) {
-				scored.push({ item, score });
+				scored.push({ ...entry, score });
 			}
 		}
 		scored.sort((a, b) => {
@@ -254,10 +361,15 @@ export function filterAndRankVirtuesFlaws(
 			}
 			return a.item.name.localeCompare(b.item.name);
 		});
-		matchedItems = scored.map((entry) => entry.item);
+		matchedEntries = scored.map(({ item, eligibility }) => ({
+			item,
+			eligibility,
+		}));
 	}
 
-	const options = matchedItems.map(toPickerOption);
+	const options = matchedEntries.map(({ item, eligibility }) =>
+		toPickerOption(item, eligibility),
+	);
 	if (trimmedQuery.length > 0) {
 		const lowerQuery = trimmedQuery.toLowerCase();
 		const hasExact = options.some(
@@ -271,6 +383,7 @@ export function filterAndRankVirtuesFlaws(
 				types: [],
 				fixedTypes: [],
 				typeChoices: [],
+				abilityAccessChoices: [],
 				subtitle: `Add custom ${kind}`,
 				isCustom: true,
 			});
@@ -279,7 +392,7 @@ export function filterAndRankVirtuesFlaws(
 
 	return {
 		options,
-		matchedCount: matchedItems.length,
-		totalCount: items.length,
+		matchedCount: matchedEntries.length,
+		totalCount: eligibleEntries.length,
 	};
 }
