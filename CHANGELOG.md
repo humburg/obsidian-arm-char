@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/humburg/obsidian-arm-char/compare/0.5.0...0.6.0) (2026-12-31)
+
+
+### Features
+
+* Ability improvements ([#14](https://github.com/humburg/obsidian-arm-char/issues/14)) ([965e8bf](https://github.com/humburg/obsidian-arm-char/commit/965e8bf1e7ccb8bf5c1ff64313a412a650853f5d))
+
 ## [0.5.0](https://github.com/humburg/obsidian-arm-char/compare/0.4.0...0.5.0) (2026-12-29)
 
 
