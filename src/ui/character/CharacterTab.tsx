@@ -689,7 +689,7 @@ export function CharacterTab({
 														</>
 													) : (
 														<span class="arm-muted">
-															{ab.specialty ? `(${ab.specialty})` : ''}
+															{ab.specialty ?? ''}
 														</span>
 													)}
 												</td>
