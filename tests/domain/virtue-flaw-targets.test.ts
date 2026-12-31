@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseAbilityGroupTemplate } from '../../src/domain/character/ability-groups';
 import type { DerivedAbility } from '../../src/domain/character/types';
 import {
 	CHARACTERISTIC_TARGET_OPTIONS,
@@ -169,6 +170,8 @@ describe('Virtue and Flaw target resolution and dropdown helpers', () => {
 				index: 0,
 				ref: '[[Single-Weapon]]',
 				displayName: 'Single Weapon',
+				baseName: 'Single Weapon',
+				groupTemplate: null,
 				abilityType: 'Martial',
 				xp: 15,
 				baseScore: 2,
@@ -183,6 +186,8 @@ describe('Virtue and Flaw target resolution and dropdown helpers', () => {
 				index: 1,
 				ref: '[[Custom-Lore]]',
 				displayName: 'Custom Lore',
+				baseName: 'Custom Lore',
+				groupTemplate: null,
 				abilityType: null,
 				xp: 5,
 				baseScore: 1,
@@ -282,5 +287,100 @@ describe('Virtue and Flaw target resolution and dropdown helpers', () => {
 				linkRef: '[[Single-Weapon|Single Weapon]]',
 			},
 		);
+	});
+
+	it('lists multiple specialized instances of a group ability separately and resolves exact group targets', () => {
+		const areaNote: AbilityRef = {
+			path: 'abilities/Area-Lore.md',
+			basename: 'Area-Lore',
+			name: '(Area) Lore',
+			aliases: ['(Area) Lore'],
+			tags: [],
+			category: 'ability',
+			abilityType: 'General',
+			specialties: ['geography', 'history'],
+			untrained: false,
+		};
+		const refs = createAbilityLookup([areaNote]);
+		const areaTemplate = parseAbilityGroupTemplate(areaNote.name)!;
+
+		const charAbilities: DerivedAbility[] = [
+			{
+				index: 0,
+				ref: '[[Area-Lore|Normandy Lore]]',
+				displayName: 'Normandy Lore',
+				baseName: '(Area) Lore',
+				groupTemplate: areaTemplate,
+				detail: 'Normandy',
+				abilityType: 'General',
+				xp: 15,
+				baseScore: 2,
+				puissantBonus: 0,
+				effectiveScore: 2,
+				hasAffinity: false,
+				xpToNext: 15,
+				suggestedSpecialties: ['geography', 'history'],
+				resolved: true,
+			},
+			{
+				index: 1,
+				ref: '[[Area-Lore|Stonehenge Lore]]',
+				displayName: 'Stonehenge Lore',
+				baseName: '(Area) Lore',
+				groupTemplate: areaTemplate,
+				detail: 'Stonehenge',
+				abilityType: 'General',
+				xp: 5,
+				baseScore: 1,
+				puissantBonus: 0,
+				effectiveScore: 1,
+				hasAffinity: false,
+				xpToNext: 10,
+				suggestedSpecialties: ['geography', 'history'],
+				resolved: true,
+			},
+		];
+
+		const groups = buildAbilityTargetGroups(charAbilities, refs);
+		expect(groups.characterOptions).toEqual([
+			{ value: '[[Area-Lore|Normandy Lore]]', label: 'Normandy Lore' },
+			{ value: '[[Area-Lore|Stonehenge Lore]]', label: 'Stonehenge Lore' },
+		]);
+		// Base group note remains available under Vault abilities for picking an unspecialized target
+		expect(groups.vaultOptions).toEqual([
+			{ value: '[[Area-Lore|(Area) Lore]]', label: '(Area) Lore' },
+		]);
+
+		const allOptions = [...groups.characterOptions, ...groups.vaultOptions];
+		expect(
+			matchTargetOptionValue(
+				'[[Area-Lore|Stonehenge Lore]]',
+				'ability',
+				allOptions,
+				refs,
+			),
+		).toEqual({
+			selectedValue: '[[Area-Lore|Stonehenge Lore]]',
+		});
+		expect(
+			matchTargetOptionValue(
+				'[[Area-Lore|Provence Lore]]',
+				'ability',
+				allOptions,
+				refs,
+			),
+		).toEqual({
+			selectedValue: '[[Area-Lore|Provence Lore]]',
+			fallbackOption: {
+				value: '[[Area-Lore|Provence Lore]]',
+				label: 'Provence Lore',
+			},
+		});
+		expect(
+			resolveTargetPresentation('[[Area-Lore|Normandy Lore]]', 'ability', refs),
+		).toEqual({
+			displayLabel: 'Normandy Lore',
+			linkRef: '[[Area-Lore|Normandy Lore]]',
+		});
 	});
 });

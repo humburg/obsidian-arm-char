@@ -25,6 +25,14 @@ import {
 	type Technique,
 } from '../shared/types';
 import { scoreFromXp, xpToNextScore } from '../shared/xp-pyramid';
+import {
+	extractGroupAbilityValueFromRef,
+	formatGroupAbilityName,
+	getAbilityInstanceKey,
+	getSpecializedGroupAbilityMatchKeys,
+	parseAbilityGroupTemplate,
+	resolveAbilityGroupTemplate,
+} from './ability-groups';
 import { applyVirtueFlawCompatibilityChecks } from './virtue-flaw-compatibility';
 import { evaluateCharacterTypeTraitWarnings } from './virtue-flaw-restrictions';
 import {
@@ -153,6 +161,29 @@ function addTargetMatchKeys(
 	rawTarget: string,
 	refs: ReferenceLookup,
 ): void {
+	const abilityRef = refs.getAbility(rawTarget);
+	const template = abilityRef
+		? parseAbilityGroupTemplate(abilityRef.name)
+		: null;
+	const extractedDetail = template
+		? extractGroupAbilityValueFromRef(rawTarget, template)
+		: undefined;
+
+	if (abilityRef && template && extractedDetail) {
+		targetSet.add(getAbilityInstanceKey(rawTarget, refs, extractedDetail));
+		for (const key of getSpecializedGroupAbilityMatchKeys(
+			template,
+			extractedDetail,
+		)) {
+			targetSet.add(key);
+		}
+		const normalized = normalizeNameKey(rawTarget);
+		if (normalized) {
+			targetSet.add(normalized);
+		}
+		return;
+	}
+
 	const normalized = normalizeNameKey(rawTarget);
 	if (normalized) {
 		targetSet.add(normalized);
@@ -160,8 +191,10 @@ function addTargetMatchKeys(
 	for (const key of lookupKeysForRef(rawTarget)) {
 		targetSet.add(key);
 	}
-	const abilityRef = refs.getAbility(rawTarget);
 	if (abilityRef) {
+		if (template) {
+			targetSet.add(getAbilityInstanceKey(rawTarget, refs, ''));
+		}
 		targetSet.add(abilityRef.name.trim().toLowerCase());
 		targetSet.add(abilityRef.basename.toLowerCase());
 		for (const alias of abilityRef.aliases) {
@@ -833,18 +866,52 @@ export function computeCharacterDerived(
 	const abilityByName = new Map<string, DerivedAbility>();
 	const abilities: DerivedAbility[] = state.abilities.map((entry, index) => {
 		const refNote = refs.getAbility(entry.ref);
-		const displayName = refNote?.name ?? wikilinkDisplayLabel(entry.ref);
+		const groupTemplate = resolveAbilityGroupTemplate(entry.ref, refNote);
+		const detail =
+			entry.detail !== undefined
+				? entry.detail
+				: groupTemplate
+					? extractGroupAbilityValueFromRef(entry.ref, groupTemplate)
+					: undefined;
+		const trimmedDetail = detail?.trim();
+		const displayName = groupTemplate
+			? formatGroupAbilityName(groupTemplate, detail)
+			: (refNote?.name ?? wikilinkDisplayLabel(entry.ref));
+		const baseName =
+			refNote?.name ?? groupTemplate?.templateName ?? displayName;
 		const nameKey = displayName.trim().toLowerCase();
 		const refKey = normalizeNameKey(entry.ref);
-		const candidateKeys = new Set<string>([
-			nameKey,
-			refKey,
-			...lookupKeysForRef(entry.ref),
-		]);
-		if (refNote) {
-			candidateKeys.add(refNote.basename.toLowerCase());
-			for (const alias of refNote.aliases) {
-				candidateKeys.add(alias.trim().toLowerCase());
+		const candidateKeys = new Set<string>();
+
+		if (groupTemplate && trimmedDetail) {
+			candidateKeys.add(getAbilityInstanceKey(entry.ref, refs, trimmedDetail));
+			candidateKeys.add(nameKey);
+			if (refKey) {
+				candidateKeys.add(refKey);
+			}
+			for (const key of getSpecializedGroupAbilityMatchKeys(
+				groupTemplate,
+				trimmedDetail,
+			)) {
+				candidateKeys.add(key);
+			}
+		} else {
+			candidateKeys.add(nameKey);
+			if (refKey) {
+				candidateKeys.add(refKey);
+			}
+			for (const key of lookupKeysForRef(entry.ref)) {
+				candidateKeys.add(key);
+			}
+			if (refNote) {
+				if (groupTemplate) {
+					candidateKeys.add(getAbilityInstanceKey(entry.ref, refs, ''));
+				}
+				candidateKeys.add(refNote.name.trim().toLowerCase());
+				candidateKeys.add(refNote.basename.toLowerCase());
+				for (const alias of refNote.aliases) {
+					candidateKeys.add(alias.trim().toLowerCase());
+				}
 			}
 		}
 
@@ -868,6 +935,9 @@ export function computeCharacterDerived(
 			index,
 			ref: entry.ref,
 			displayName,
+			baseName,
+			groupTemplate,
+			...(detail !== undefined && detail.length > 0 ? { detail } : {}),
 			abilityType: refNote?.abilityType ?? null,
 			xp: entry.xp,
 			baseScore,

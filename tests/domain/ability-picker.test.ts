@@ -183,4 +183,32 @@ describe('Ability picker filtering and ranking', () => {
 		expect(res.options[0]?.isCustom).toBe(false);
 		expect(res.options[0]?.label).toBe('Latin');
 	});
+
+	it('matches parenthesized group abilities without typing parens and exposes groupTemplate', () => {
+		const grouped = [
+			...SAMPLE_ABILITIES,
+			makeAbility('(Area) Lore', 'General', ['geography', 'history']),
+			makeAbility('(Living Language)', 'General', ['poetry', 'slang']),
+		];
+
+		const areaRes = filterAndRankAbilities(grouped, {
+			query: 'area lore',
+			type: 'General',
+		});
+		expect(areaRes.matchedCount).toBe(1);
+		expect(areaRes.options).toHaveLength(1);
+		expect(areaRes.options[0]?.label).toBe('(Area) Lore');
+		expect(areaRes.options[0]?.groupTemplate?.placeholder).toBe('Area');
+		expect(areaRes.options[0]?.isCustom).toBe(false);
+
+		const langRes = filterAndRankAbilities(grouped, {
+			query: 'living language',
+			type: '',
+		});
+		expect(langRes.matchedCount).toBe(1);
+		expect(langRes.options[0]?.label).toBe('(Living Language)');
+		expect(langRes.options[0]?.groupTemplate?.placeholder).toBe(
+			'Living Language',
+		);
+	});
 });

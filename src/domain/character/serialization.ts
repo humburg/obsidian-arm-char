@@ -136,8 +136,10 @@ function readAbilityList(value: unknown): AbilityEntry[] {
 	const list: AbilityEntry[] = [];
 	for (const item of value) {
 		if (isRecord(item) && typeof item['ref'] === 'string') {
+			const detail = readOptStr(item['detail']);
 			list.push({
 				ref: item['ref'],
+				...(detail ? { detail } : {}),
 				xp: readNum(item['xp'], 0),
 				specialty: readOptStr(item['specialty']),
 				notes: readOptStr(item['notes']),
@@ -981,6 +983,7 @@ export function serializeCharacter(
 			})),
 			abilities: state.abilities.map((a) => ({
 				ref: a.ref,
+				...(a.detail?.trim() ? { detail: a.detail.trim() } : {}),
 				xp: a.xp,
 				...(a.specialty ? { specialty: a.specialty } : {}),
 				...(a.notes ? { notes: a.notes } : {}),

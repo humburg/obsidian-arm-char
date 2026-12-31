@@ -435,6 +435,43 @@
 	flex-wrap: wrap;
 }
 
+.arm-ability-group-editor {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	flex: 1 1 150px;
+	min-width: 0;
+	flex-wrap: wrap;
+}
+
+.arm-ability-detail-input {
+	flex: 1 1 105px;
+	min-width: 84px;
+	width: auto;
+}
+
+.arm-ability-group-affix {
+	white-space: nowrap;
+	flex: 0 0 auto;
+}
+
+.arm-ability-group-link {
+	display: inline-flex;
+	align-items: center;
+	padding: 1px 6px;
+	border-radius: 999px;
+	font-size: 0.76em;
+	border: 1px solid var(--background-modifier-border);
+	background-color: var(--background-primary);
+	white-space: nowrap;
+	flex: 0 0 auto;
+}
+
+.arm-ability-group-link:hover {
+	border-color: var(--interactive-accent);
+	text-decoration: none;
+}
+
 /* Links, Pills, Tags */
 .arm-vault-link {
 	color: var(--link-color);

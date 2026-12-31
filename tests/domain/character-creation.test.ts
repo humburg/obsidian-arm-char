@@ -19,6 +19,7 @@ import {
 	getImprovableExistingAbilities,
 	getPriorStageAbilities,
 	isAbilityEligibleForStage,
+	isEarlyChildhoodAbility,
 	maxCreationAbilityScore,
 	minRawXpForScore,
 	rawXpReductionForPrevScore,
@@ -28,6 +29,7 @@ import {
 	createInitialCreationState,
 	finalizeCreation,
 	removeMagusStarterVirtues,
+	renameCreationAbilityDetail,
 	syncCharacterFromCreation,
 } from '../../src/domain/character/creation-sync';
 import { createDefaultCharacter } from '../../src/domain/character/defaults';
@@ -1589,5 +1591,194 @@ describe('Compendium frontmatter ability-access unlocks & granted Supernatural a
 			COMPENDIUM_REFS,
 		);
 		expect(afterRepeat).toEqual(existing);
+	});
+});
+
+describe('Group abilities in Guided Character Creation', () => {
+	const GROUP_REFS = createMockRefs({
+		abilities: [
+			{
+				...makeAbility('(Area) Lore', 'General'),
+				path: 'abilities/Area-Lore.md',
+				basename: 'Area-Lore',
+			},
+			{
+				...makeAbility('(Living Language)', 'General'),
+				path: 'abilities/Living-Language.md',
+				basename: 'Living-Language',
+			},
+			{
+				...makeAbility('(Dead Language)', 'Academic'),
+				path: 'abilities/Dead-Language.md',
+				basename: 'Dead-Language',
+			},
+			{
+				...makeAbility('(Organization) Lore', 'General'),
+				path: 'abilities/Organization-Lore.md',
+				basename: 'Organization-Lore',
+			},
+			{
+				...makeAbility('Enchanting (Ability)', 'Supernatural'),
+				path: 'abilities/Enchanting-Ability.md',
+				basename: 'Enchanting-Ability',
+			},
+			makeAbility('Artes Liberales', 'Academic'),
+			makeAbility('Magic Theory', 'Arcane'),
+			makeAbility('Parma Magica', 'Arcane'),
+		],
+		virtues: [
+			makeVirtue('The Gift', 'Free', ['Special']),
+			makeVirtue('Hermetic Magus', 'Free', ['Social Status']),
+			{
+				...makeVirtue('Enchanting (Ability)', 'Minor', ['Supernatural']),
+				path: 'virtues/Enchanting-Ability.md',
+				basename: 'Enchanting-Ability',
+				unlocksAbilityTypes: ['Supernatural'],
+				unlocksAbilities: [
+					'[[abilities/Enchanting-Ability|Enchanting (Ability)]]',
+				],
+			},
+		],
+		flaws: [makeFlaw('Deficient Technique', 'Major', ['Hermetic'])],
+	});
+
+	it('recognizes parenthesized and specialized Area Lore and Living Language in Early Childhood', () => {
+		expect(isEarlyChildhoodAbility('(Area) Lore')).toBe(true);
+		expect(isEarlyChildhoodAbility('(Living Language)')).toBe(true);
+		expect(isEarlyChildhoodAbility('Normandy Lore', '(Area) Lore')).toBe(true);
+		expect(isEarlyChildhoodAbility('French', '(Living Language)')).toBe(true);
+		expect(isEarlyChildhoodAbility('Latin', '(Dead Language)')).toBe(false);
+	});
+
+	it('keeps multiple instances of (Area) Lore and (Living Language) separate across stages and satisfies Latin milestone via (Dead Language)', () => {
+		let ch = createDefaultCharacter({
+			name: 'Aurelia',
+			characterType: 'Magus',
+		});
+		ch.age = 25;
+		ch.creation = createInitialCreationState('Magus');
+		ch.creation.nativeLanguageRef = '[[Living-Language|French]]';
+		ch.creation.nativeLanguageSpecialty = 'Northern dialect';
+		ch.creation.allocations.childhood['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.childhood['[[Area-Lore|Stonehenge Lore]]'] = 5;
+		ch.creation.allocations.childhood['[[Living-Language|German]]'] = 5;
+		ch.creation.allocations.laterLife['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.apprenticeshipAbilities['[[Dead-Language|Latin]]'] =
+			50;
+		ch.creation.allocations.apprenticeshipAbilities[
+			'[[Dead-Language|Ancient Greek]]'
+		] = 5;
+
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+		const derived = computeCharacterDerived(ch, GROUP_REFS, { linkedData: {} });
+		const summary = computeCreationSummary(ch, derived, GROUP_REFS);
+
+		const byDisplay = new Map(derived.abilities.map((a) => [a.displayName, a]));
+		expect(byDisplay.get('French')?.xp).toBe(75);
+		expect(byDisplay.get('French')?.specialty).toBe('Northern dialect');
+		expect(byDisplay.get('German')?.xp).toBe(5);
+		expect(byDisplay.get('Normandy Lore')?.xp).toBe(30); // 15 childhood + 15 later life
+		expect(byDisplay.get('Stonehenge Lore')?.xp).toBe(5);
+		expect(byDisplay.get('Latin')?.xp).toBe(50);
+		expect(byDisplay.get('Ancient Greek')?.xp).toBe(5);
+
+		// No spurious non-childhood warnings for Normandy Lore, Stonehenge Lore, or German
+		expect(
+			summary.issuesByStage['early-childhood'].filter((i) =>
+				i.code.startsWith('non-childhood-ability-'),
+			),
+		).toHaveLength(0);
+
+		// Latin 4 milestone is satisfied by [[Dead-Language|Latin]]
+		const latinMilestone = summary.apprenticeship.milestones.find(
+			(m) => m.id === 'latin',
+		);
+		expect(latinMilestone?.met).toBe(true);
+		expect(latinMilestone?.currentScore).toBe(4);
+	});
+
+	it('renames a group ability detail across all creation stages without colliding with existing instances', () => {
+		let ch = createDefaultCharacter({
+			name: 'Bram',
+			characterType: 'Companion',
+		});
+		ch.creation = createInitialCreationState('Companion');
+		ch.creation.allocations.childhood['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.laterLife['[[Area-Lore|Normandy Lore]]'] = 15;
+		ch.creation.allocations.laterLife['[[Area-Lore|Stonehenge Lore]]'] = 5;
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+
+		// Colliding rename is rejected safely without merging
+		const collided = renameCreationAbilityDetail(
+			ch,
+			'[[Area-Lore|Normandy Lore]]',
+			'Stonehenge',
+			GROUP_REFS,
+		);
+		expect(collided.collided).toBe(true);
+		expect(collided.state).toBe(ch);
+
+		// Non-colliding rename updates all stages & abilities in place
+		const renamed = renameCreationAbilityDetail(
+			ch,
+			'[[Area-Lore|Normandy Lore]]',
+			'Normandy Coast',
+			GROUP_REFS,
+		);
+		expect(renamed.collided).toBe(false);
+		expect(renamed.nextRef).toBe('[[Area-Lore|Normandy Coast Lore]]');
+		expect(
+			renamed.state.creation?.allocations.childhood[
+				'[[Area-Lore|Normandy Coast Lore]]'
+			],
+		).toBe(15);
+		expect(
+			renamed.state.creation?.allocations.laterLife[
+				'[[Area-Lore|Normandy Coast Lore]]'
+			],
+		).toBe(15);
+		expect(
+			renamed.state.creation?.allocations.laterLife[
+				'[[Area-Lore|Stonehenge Lore]]'
+			],
+		).toBe(5);
+	});
+
+	it('attaches Virtue-granted group ability XP (Enchanting (Ability)) to a specialized instance instead of duplicating', () => {
+		let ch = createDefaultCharacter({
+			name: 'Bard',
+			characterType: 'Companion',
+		});
+		ch.creation = createInitialCreationState('Companion');
+		ch.virtues = [{ ref: '[[Enchanting-Ability|Enchanting (Ability)]]' }];
+
+		// Initial sync grants blank Enchanting (Ability) at 5 XP
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+		expect(ch.abilities).toHaveLength(1);
+		expect(ch.abilities[0]?.ref).toBe(
+			'[[Enchanting-Ability|Enchanting (Ability)]]',
+		);
+
+		// User specializes it to Music and adds 10 XP in Later Life
+		const renamed = renameCreationAbilityDetail(
+			ch,
+			'[[Enchanting-Ability|Enchanting (Ability)]]',
+			'Music',
+			GROUP_REFS,
+		);
+		ch = renamed.state;
+		ch.creation!.allocations.laterLife['[[Enchanting-Ability|Enchanting Music]]'] =
+			10;
+		ch = syncCharacterFromCreation(ch, GROUP_REFS);
+
+		const enchantingEntries = ch.abilities.filter((a) =>
+			a.ref.includes('Enchanting-Ability'),
+		);
+		expect(enchantingEntries).toHaveLength(1);
+		expect(enchantingEntries[0]?.ref).toBe(
+			'[[Enchanting-Ability|Enchanting Music]]',
+		);
+		expect(enchantingEntries[0]?.detail).toBe('Music');
+		expect(enchantingEntries[0]?.xp).toBe(15); // 5 free + 10 later life
 	});
 });

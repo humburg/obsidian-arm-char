@@ -1,5 +1,10 @@
 import type { AbilityRef } from '../../vault/reference-types';
 import { formatWikilink } from '../../vault/wikilink';
+import {
+	parseAbilityGroupTemplate,
+	stripAbilityGroupParens,
+	type AbilityGroupTemplate,
+} from './ability-groups';
 
 export interface AbilityPickerFilters {
 	query: string;
@@ -22,6 +27,8 @@ export interface AbilityPickerOption {
 	untrained: boolean;
 	subtitle: string;
 	isCustom: boolean;
+	groupTemplate: AbilityGroupTemplate | null;
+	detail?: string;
 	item?: AbilityRef;
 }
 
@@ -93,8 +100,10 @@ export function extractAbilityTypes(items: readonly AbilityRef[]): string[] {
  * aliases, ability type, suggested specialties, and untrained status.
  */
 export function buildAbilitySearchText(item: AbilityRef): string {
+	const plainName = stripAbilityGroupParens(item.name);
 	return [
 		item.name,
+		...(plainName !== item.name ? [plainName] : []),
 		...item.aliases,
 		normalizeAbilityType(item.abilityType),
 		...item.specialties,
@@ -104,7 +113,7 @@ export function buildAbilitySearchText(item: AbilityRef): string {
 		.join(' ');
 }
 
-function toPickerOption(item: AbilityRef): AbilityPickerOption {
+export function toAbilityPickerOption(item: AbilityRef): AbilityPickerOption {
 	const abilityType = normalizeAbilityType(item.abilityType);
 	return {
 		ref: formatWikilink(item.basename, item.name),
@@ -114,6 +123,7 @@ function toPickerOption(item: AbilityRef): AbilityPickerOption {
 		untrained: item.untrained,
 		subtitle: item.specialties.slice(0, 4).join(', '),
 		isCustom: false,
+		groupTemplate: parseAbilityGroupTemplate(item.name),
 		item,
 	};
 }
@@ -198,11 +208,13 @@ export function filterAndRankAbilities(
 		matchedItems = scored.map(({ item }) => item);
 	}
 
-	const options = matchedItems.map(toPickerOption);
+	const options = matchedItems.map(toAbilityPickerOption);
 	if (trimmedQuery.length > 0) {
 		const lowerQuery = trimmedQuery.toLowerCase();
 		const hasExact = options.some(
-			(opt) => opt.label.toLowerCase() === lowerQuery,
+			(opt) =>
+				opt.label.toLowerCase() === lowerQuery ||
+				stripAbilityGroupParens(opt.label).toLowerCase() === lowerQuery,
 		);
 		if (!hasExact) {
 			options.push({
@@ -213,6 +225,7 @@ export function filterAndRankAbilities(
 				untrained: false,
 				subtitle: 'Add custom ability',
 				isCustom: true,
+				groupTemplate: parseAbilityGroupTemplate(trimmedQuery),
 			});
 		}
 	}

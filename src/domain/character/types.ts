@@ -12,6 +12,7 @@ import type {
 	VirtueFlawTargetKind,
 	WeaponKind,
 } from '../../vault/reference-types';
+import type { AbilityGroupTemplate } from './ability-groups';
 import type { CharacterCreationState } from './creation-types';
 
 export interface CharacteristicEntry {
@@ -32,6 +33,8 @@ export interface VirtueFlawEntry {
 
 export interface AbilityEntry {
 	ref: LinkRef;
+	/** Variable part for group abilities like "(Area) Lore" ("Normandy") or "(Living Language)" ("French"). */
+	detail?: string;
 	xp: number;
 	specialty?: string;
 	notes?: string;
@@ -234,6 +237,12 @@ export interface DerivedAbility {
 	index: number;
 	ref: LinkRef;
 	displayName: string;
+	/** Base ability note name (e.g. "(Area) Lore"), useful for tooltips and edit-mode link badges. */
+	baseName: string;
+	/** Parsed template when this ability represents a parameterized group (e.g. "(Area) Lore"). */
+	groupTemplate: AbilityGroupTemplate | null;
+	/** Variable value entered for a group ability (e.g. "Normandy", "French", "Blacksmith"). */
+	detail?: string;
 	abilityType: string | null;
 	xp: number;
 	baseScore: number;

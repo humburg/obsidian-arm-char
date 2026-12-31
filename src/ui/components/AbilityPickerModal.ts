@@ -11,6 +11,8 @@ export interface AbilityPickerModalOptions {
 	abilityFilter?: (ability: AbilityRef) => boolean;
 	/** Optional initial ability type filter (e.g. `'Academic'`, `'Martial'`). */
 	initialType?: string;
+	/** Optional group ability pre-selected into the variable-part prompt step. */
+	initialPendingItem?: AbilityRef;
 	/** Optional modal heading (defaults to `'Add ability'`). */
 	title?: string;
 	/** Optional search input placeholder. */
@@ -73,6 +75,7 @@ export class AbilityPickerModal extends Modal {
 				title: this.options.title,
 				placeholder: this.options.placeholder,
 				initialType: this.options.initialType,
+				initialPendingItem: this.options.initialPendingItem,
 				sourcePath: this.options.sourcePath,
 				linkPreview: this.linkPreview,
 				createScorer: (query) => prepareFuzzySearch(query),

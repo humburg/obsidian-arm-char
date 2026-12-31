@@ -15,6 +15,14 @@ import {
 	type XpMultiplier,
 } from '../shared/xp-pyramid';
 import { isSpecificAbilityUnlocked } from './ability-access';
+import {
+	extractGroupAbilityValueFromRef,
+	formatGroupAbilityRef,
+	getAbilityInstanceKey,
+	parseAbilityGroupTemplate,
+	resolveAbilityGroupTemplate,
+	stripAbilityGroupParens,
+} from './ability-groups';
 import { computePreGameAging } from './creation-aging';
 import {
 	CREATION_STAGE_ORDER,
@@ -225,19 +233,29 @@ function normalizeCategory(raw: string | null | undefined): AbilityCategoryKey {
 }
 
 /**
- * Checks whether a given Ability name matches the standard Early Childhood list
- * (including specific variants like `Area Lore: Normandy` or `Living Language: French`).
+ * Checks whether a given Ability name (or its linked base group note name) matches
+ * the standard Early Childhood list, including "(Area) Lore", "Normandy Lore",
+ * "(Living Language)", and "French".
  */
-export function isEarlyChildhoodAbility(abilityDisplayName: string): boolean {
-	const norm = normalizeName(abilityDisplayName);
-	return EARLY_CHILDHOOD_ABILITIES.some((allowed) => {
-		const target = allowed.toLowerCase();
-		return (
-			norm === target ||
-			norm.startsWith(`${target}:`) ||
-			norm.startsWith(`${target} (`) ||
-			norm.startsWith(`${target} `)
-		);
+export function isEarlyChildhoodAbility(
+	abilityDisplayName: string,
+	baseAbilityName?: string,
+): boolean {
+	const candidates = [abilityDisplayName];
+	if (baseAbilityName) {
+		candidates.push(baseAbilityName);
+	}
+	return candidates.some((raw) => {
+		const norm = normalizeName(stripAbilityGroupParens(raw));
+		return EARLY_CHILDHOOD_ABILITIES.some((allowed) => {
+			const target = allowed.toLowerCase();
+			return (
+				norm === target ||
+				norm.startsWith(`${target}:`) ||
+				norm.startsWith(`${target} (`) ||
+				norm.startsWith(`${target} `)
+			);
+		});
 	});
 }
 
@@ -246,17 +264,24 @@ function isAbilityAllowedInPool(
 	abilityType: string | null,
 	allowedCategories: readonly AbilityCategoryKey[],
 	allowedAbilityNames?: readonly string[],
+	baseAbilityName?: string,
 ): boolean {
 	if (allowedAbilityNames && allowedAbilityNames.length > 0) {
-		const norm = normalizeName(abilityName);
-		return allowedAbilityNames.some((allowed) => {
-			const target = allowed.toLowerCase();
-			return (
-				norm === target ||
-				norm.startsWith(`${target}:`) ||
-				norm.startsWith(`${target} (`) ||
-				norm.startsWith(`${target} `)
-			);
+		const candidates = [abilityName];
+		if (baseAbilityName) {
+			candidates.push(baseAbilityName);
+		}
+		return candidates.some((raw) => {
+			const norm = normalizeName(stripAbilityGroupParens(raw));
+			return allowedAbilityNames.some((allowed) => {
+				const target = allowed.toLowerCase();
+				return (
+					norm === target ||
+					norm.startsWith(`${target}:`) ||
+					norm.startsWith(`${target} (`) ||
+					norm.startsWith(`${target} `)
+				);
+			});
 		});
 	}
 	const cat = normalizeCategory(abilityType);
@@ -270,12 +295,9 @@ function indefiniteArticle(word: string): string {
 function normalizeAbilityKeyForLookup(
 	ref: string,
 	refs: ReferenceLookup,
+	explicitDetail?: string,
 ): string {
-	const resolved = refs.getAbility(ref);
-	if (resolved) {
-		return resolved.path.toLowerCase();
-	}
-	return normalizeName(ref);
+	return getAbilityInstanceKey(ref, refs, explicitDetail);
 }
 
 /**
@@ -366,6 +388,29 @@ export function getPriorStageAbilities(
 
 	const addGrantedAbilities = (target: Set<string>) => {
 		for (const grant of virtueEffects.grantedAbilities) {
+			const grantNote = refs.getAbility(grant.ref);
+			const grantTemplate = grantNote
+				? parseAbilityGroupTemplate(grantNote.name)
+				: null;
+			if (grantNote && grantTemplate) {
+				const matchedSpecialized = derived.abilities.find((ab) => {
+					const abNote = refs.getAbility(ab.ref);
+					return (
+						abNote?.path.toLowerCase() === grantNote.path.toLowerCase() &&
+						Boolean(ab.detail?.trim())
+					);
+				});
+				if (matchedSpecialized) {
+					target.add(
+						normalizeAbilityKeyForLookup(
+							matchedSpecialized.ref,
+							refs,
+							matchedSpecialized.detail,
+						),
+					);
+					continue;
+				}
+			}
 			target.add(normalizeAbilityKeyForLookup(grant.ref, refs));
 		}
 	};
@@ -406,7 +451,7 @@ export function getPriorStageAbilities(
 			: virtueEffects.apprenticeshipUnlockedCategories;
 
 	return derived.abilities.filter((ab) => {
-		const key = normalizeAbilityKeyForLookup(ab.ref, refs);
+		const key = normalizeAbilityKeyForLookup(ab.ref, refs, ab.detail);
 		if (!priorKeys.has(key)) {
 			return false;
 		}
@@ -422,6 +467,7 @@ export function getPriorStageAbilities(
 				ab.abilityType,
 				virtuePoolSpec.allowedCategories,
 				virtuePoolSpec.allowedAbilityNames,
+				ab.baseName,
 			);
 		}
 		const cat = normalizeCategory(ab.abilityType);
@@ -471,7 +517,7 @@ export function getImprovableExistingAbilities(
 	}
 
 	return getPriorStageAbilities(state, derived, stage, refs, virtuePoolSpec).filter(
-		(ab) => !currentKeys.has(normalizeAbilityKeyForLookup(ab.ref, refs)),
+		(ab) => !currentKeys.has(normalizeAbilityKeyForLookup(ab.ref, refs, ab.detail)),
 	);
 }
 
@@ -655,7 +701,33 @@ export function computeApprenticeshipDerived(
 		addAbilityXp(creation.nativeLanguageRef, 75);
 	}
 	for (const grant of virtueEffects.grantedAbilities) {
-		addAbilityXp(grant.ref, grant.xp);
+		const grantNote = refs.getAbility(grant.ref);
+		const grantTemplate = grantNote
+			? parseAbilityGroupTemplate(grantNote.name)
+			: null;
+		let specializedRef: string | null = null;
+		if (grantNote && grantTemplate) {
+			for (const ab of state.abilities) {
+				const abNote = refs.getAbility(ab.ref);
+				if (abNote?.path.toLowerCase() !== grantNote.path.toLowerCase()) {
+					continue;
+				}
+				const detail =
+					ab.detail !== undefined
+						? ab.detail.trim()
+						: extractGroupAbilityValueFromRef(ab.ref, grantTemplate);
+				if (detail) {
+					specializedRef = formatGroupAbilityRef(
+						abNote,
+						grantTemplate,
+						detail,
+						ab.ref,
+					);
+					break;
+				}
+			}
+		}
+		addAbilityXp(specializedRef ?? grant.ref, grant.xp);
 	}
 	for (const [ref, xp] of Object.entries(creation.allocations.childhood)) {
 		addAbilityXp(ref, xp);
@@ -679,7 +751,7 @@ export function computeApprenticeshipDerived(
 
 	const existingByKey = new Map<string, AbilityEntry>();
 	for (const ab of state.abilities) {
-		const key = normalizeAbilityKeyForLookup(ab.ref, refs);
+		const key = normalizeAbilityKeyForLookup(ab.ref, refs, ab.detail);
 		if (!existingByKey.has(key)) {
 			existingByKey.set(key, ab);
 		}
@@ -687,8 +759,18 @@ export function computeApprenticeshipDerived(
 	const gauntletAbilities: AbilityEntry[] = [];
 	for (const [key, allocated] of xpByKey.entries()) {
 		const existing = existingByKey.get(key);
+		const effectiveRef = existing?.ref ?? allocated.ref;
+		const refNote = refs.getAbility(effectiveRef);
+		const groupTemplate = resolveAbilityGroupTemplate(effectiveRef, refNote);
+		const detail =
+			existing?.detail !== undefined
+				? existing.detail
+				: groupTemplate
+					? extractGroupAbilityValueFromRef(effectiveRef, groupTemplate)
+					: undefined;
 		gauntletAbilities.push({
-			ref: existing?.ref ?? allocated.ref,
+			ref: effectiveRef,
+			...(detail !== undefined && detail.length > 0 ? { detail } : {}),
 			xp: allocated.xp,
 			...(existing?.specialty ? { specialty: existing.specialty } : {}),
 			...(existing?.notes ? { notes: existing.notes } : {}),
@@ -1185,8 +1267,8 @@ export function computeCreationSummary(
 	for (const [ref, xp] of Object.entries(creation.allocations.childhood)) {
 		if (xp <= 0) continue;
 		const abRef = refs.getAbility(ref);
-		const name = abRef?.name ?? wikilinkDisplayLabel(ref);
-		if (!isEarlyChildhoodAbility(name)) {
+		const name = wikilinkDisplayLabel(ref) || abRef?.name || ref;
+		if (!isEarlyChildhoodAbility(name, abRef?.name)) {
 			addIssue(
 				'early-childhood',
 				`non-childhood-ability-${normalizeName(name)}`,
@@ -1232,13 +1314,14 @@ export function computeCreationSummary(
 		for (const [ref, xp] of Object.entries(alloc)) {
 			if (xp <= 0) continue;
 			const abRef = refs.getAbility(ref);
-			const name = abRef?.name ?? wikilinkDisplayLabel(ref);
+			const name = wikilinkDisplayLabel(ref) || abRef?.name || ref;
 			if (
 				!isAbilityAllowedInPool(
 					name,
 					abRef?.abilityType ?? null,
 					spec.allowedCategories,
 					spec.allowedAbilityNames,
+					abRef?.name,
 				)
 			) {
 				addIssue(

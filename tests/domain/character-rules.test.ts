@@ -2085,4 +2085,116 @@ describe('Ars Magica derived character rules', () => {
 		expect(noBerserkDerived.weapons[0]?.atk).toBe(10); // 9 + Higher Ground 1
 		expect(noBerserkDerived.weapons[0]?.dfn).toBe(7); // 5 + Defensive Stance 2
 	});
+
+	it('derives group ability display names and scopes Affinity/Puissant bonuses to the targeted instance only', () => {
+		const refs = createMockRefs({
+			abilities: [
+				{
+					path: 'abilities/Area-Lore.md',
+					basename: 'Area-Lore',
+					name: '(Area) Lore',
+					aliases: ['(Area) Lore'],
+					tags: ['ability', 'general'],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: ['geography', 'history'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Living-Language.md',
+					basename: 'Living-Language',
+					name: '(Living Language)',
+					aliases: ['(Living Language)'],
+					tags: ['ability', 'general'],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: ['poetry', 'slang'],
+					untrained: false,
+				},
+				{
+					path: 'abilities/Craft-Type.md',
+					basename: 'Craft-Type',
+					name: 'Craft (Type)',
+					aliases: ['Craft (Type)'],
+					tags: ['ability', 'general'],
+					category: 'ability',
+					abilityType: 'General',
+					specialties: [],
+					untrained: true,
+				},
+			],
+			virtues: [
+				{
+					path: 'virtues/Puissant-Ability.md',
+					basename: 'Puissant-Ability',
+					name: 'Puissant (Ability)',
+					aliases: ['Puissant Ability'],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					targetType: 'ability',
+				},
+				{
+					path: 'virtues/Affinity-with-Ability.md',
+					basename: 'Affinity-with-Ability',
+					name: 'Affinity with (Ability)',
+					aliases: ['Affinity with Ability'],
+					tags: [],
+					category: 'virtue',
+					cost: 'Minor',
+					types: ['General'],
+					properties: [],
+					targetType: 'ability',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Traveler' });
+		ch.abilities = [
+			{ ref: '[[Area-Lore|Normandy Lore]]', detail: 'Normandy', xp: 10 },
+			{ ref: '[[Area-Lore|Stonehenge Lore]]', detail: 'Stonehenge', xp: 10 },
+			{ ref: '[[Living-Language|French]]', xp: 75 },
+			{ ref: '[[Craft-Type|Craft: Blacksmith]]', detail: 'Blacksmith', xp: 5 },
+		];
+		ch.virtues = [
+			{ ref: '[[Puissant-Ability]]', target: '[[Area-Lore|Normandy Lore]]' },
+			{
+				ref: '[[Affinity-with-Ability]]',
+				target: '[[Area-Lore|Normandy Lore]]',
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+		const normandy = derived.abilities[0]!;
+		const stonehenge = derived.abilities[1]!;
+		const french = derived.abilities[2]!;
+		const craft = derived.abilities[3]!;
+
+		expect(normandy.displayName).toBe('Normandy Lore');
+		expect(normandy.baseName).toBe('(Area) Lore');
+		expect(normandy.detail).toBe('Normandy');
+		expect(normandy.groupTemplate?.placeholder).toBe('Area');
+		expect(normandy.hasAffinity).toBe(true);
+		expect(normandy.baseScore).toBe(2); // 10 XP * 1.5 = 15 XP -> Score 2
+		expect(normandy.puissantBonus).toBe(2);
+		expect(normandy.effectiveScore).toBe(4);
+
+		// Stonehenge Lore links to the same Area-Lore note, but must NOT receive Normandy's Affinity/Puissant
+		expect(stonehenge.displayName).toBe('Stonehenge Lore');
+		expect(stonehenge.hasAffinity).toBe(false);
+		expect(stonehenge.baseScore).toBe(1); // 10 XP -> Score 1
+		expect(stonehenge.puissantBonus).toBe(0);
+		expect(stonehenge.effectiveScore).toBe(1);
+
+		// Extracted detail fallback when `detail` property was omitted on AbilityEntry
+		expect(french.displayName).toBe('French');
+		expect(french.detail).toBe('French');
+		expect(french.baseScore).toBe(5);
+
+		expect(craft.displayName).toBe('Craft: Blacksmith');
+		expect(craft.detail).toBe('Blacksmith');
+		expect(craft.groupTemplate?.useColonSeparator).toBe(true);
+	});
 });

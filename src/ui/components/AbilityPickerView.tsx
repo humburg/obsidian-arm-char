@@ -1,8 +1,13 @@
 import type { JSX } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
+	formatGroupAbilityName,
+	formatGroupAbilityRef,
+} from '../../domain/character/ability-groups';
+import {
 	extractAbilityTypes,
 	filterAndRankAbilities,
+	toAbilityPickerOption,
 	type AbilityPickerOption,
 	type AbilityScorerFactory,
 } from '../../domain/character/ability-picker';
@@ -14,6 +19,8 @@ export interface AbilityPickerViewProps {
 	title?: string;
 	placeholder?: string;
 	initialType?: string;
+	/** Optional group ability pre-selected into the variable-part prompt step. */
+	initialPendingItem?: AbilityRef;
 	sourcePath?: string;
 	linkPreview?: LinkPreviewController;
 	createScorer?: AbilityScorerFactory;
@@ -29,6 +36,7 @@ export function AbilityPickerView({
 	title = 'Add ability',
 	placeholder = 'Search abilities or type a custom name...',
 	initialType = '',
+	initialPendingItem,
 	sourcePath = '',
 	linkPreview,
 	createScorer,
@@ -37,8 +45,19 @@ export function AbilityPickerView({
 	const [query, setQuery] = useState('');
 	const [typeFilter, setTypeFilter] = useState(initialType);
 	const [activeIndex, setActiveIndex] = useState(0);
+	const [pendingOption, setPendingOption] = useState<AbilityPickerOption | null>(
+		() => {
+			if (!initialPendingItem) {
+				return null;
+			}
+			const opt = toAbilityPickerOption(initialPendingItem);
+			return opt.groupTemplate ? opt : null;
+		},
+	);
+	const [detailInput, setDetailInput] = useState('');
 
 	const searchInputRef = useRef<HTMLInputElement>(null);
+	const detailInputRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 
 	const availableTypes = useMemo(() => extractAbilityTypes(items), [items]);
@@ -61,8 +80,13 @@ export function AbilityPickerView({
 		options.length === 0 ? -1 : Math.min(activeIndex, options.length - 1);
 
 	useEffect(() => {
-		searchInputRef.current?.focus();
-	}, []);
+		if (pendingOption) {
+			linkPreview?.hide();
+			detailInputRef.current?.focus();
+		} else {
+			searchInputRef.current?.focus();
+		}
+	}, [pendingOption, linkPreview]);
 
 	useEffect(() => {
 		setActiveIndex(0);
@@ -81,8 +105,129 @@ export function AbilityPickerView({
 
 	const handleChooseOption = (option: AbilityPickerOption) => {
 		linkPreview?.hide();
+		if (option.groupTemplate && !option.isCustom) {
+			setPendingOption(option);
+			setDetailInput('');
+			return;
+		}
 		onSelect(option);
 	};
+
+	const handleConfirmGroupOption = () => {
+		if (!pendingOption || !pendingOption.groupTemplate) {
+			return;
+		}
+		const trimmedDetail = detailInput.trim();
+		const nextRef = formatGroupAbilityRef(
+			pendingOption.item,
+			pendingOption.groupTemplate,
+			trimmedDetail,
+			pendingOption.ref,
+		);
+		const nextLabel = formatGroupAbilityName(
+			pendingOption.groupTemplate,
+			trimmedDetail,
+		);
+		onSelect({
+			...pendingOption,
+			ref: nextRef,
+			label: nextLabel,
+			...(trimmedDetail ? { detail: trimmedDetail } : {}),
+		});
+	};
+
+	if (pendingOption && pendingOption.groupTemplate) {
+		const template = pendingOption.groupTemplate;
+		const previewName = formatGroupAbilityName(template, detailInput);
+		return (
+			<div
+				class="arm-spell-picker"
+				onKeyDown={(e) => {
+					if (e.key === 'Enter') {
+						const target = e.target as HTMLElement | null;
+						if (target?.tagName === 'BUTTON') {
+							return;
+						}
+						e.preventDefault();
+						handleConfirmGroupOption();
+					}
+				}}
+			>
+				<div class="arm-spell-picker-header">
+					<div class="arm-spell-picker-header-title">
+						<h2 class="arm-section-title">Specify {template.placeholder.toLowerCase()}</h2>
+					</div>
+					<button
+						type="button"
+						class="arm-small-btn"
+						onClick={() => {
+							setPendingOption(null);
+							setDetailInput('');
+						}}
+					>
+						← Back
+					</button>
+				</div>
+
+				<div class="arm-spell-picker-level-card">
+					<div class="arm-spell-picker-item-head">
+						<span class="arm-picker-title">{pendingOption.label}</span>
+						{pendingOption.abilityType && (
+							<span class="arm-pill arm-pill-subtle">
+								{pendingOption.abilityType}
+							</span>
+						)}
+					</div>
+					{pendingOption.subtitle && (
+						<div class="arm-picker-subtitle">
+							Specialties: {pendingOption.subtitle}
+						</div>
+					)}
+				</div>
+
+				<div class="arm-spell-picker-level-panel">
+					<label class="arm-field">
+						<span class="arm-label">{template.placeholder} (optional)</span>
+						<input
+							ref={detailInputRef}
+							type="text"
+							class="arm-full-input"
+							aria-label={`${pendingOption.label} ${template.placeholder}`}
+							placeholder={`Enter ${template.placeholder.toLowerCase()} or leave blank to edit later...`}
+							value={detailInput}
+							onInput={(e) =>
+								setDetailInput((e.target as HTMLInputElement).value)
+							}
+						/>
+					</label>
+
+					<div class="arm-spell-picker-level-summary">
+						<span class="arm-label">Display name</span>
+						<strong class="arm-spell-picker-total-value">{previewName}</strong>
+					</div>
+				</div>
+
+				<div class="arm-spell-picker-actions">
+					<button
+						type="button"
+						onClick={() => {
+							setPendingOption(null);
+							setDetailInput('');
+						}}
+					>
+						← Back
+					</button>
+					<button
+						type="button"
+						class="mod-cta"
+						onClick={handleConfirmGroupOption}
+					>
+						Add ability
+					</button>
+				</div>
+			</div>
+		);
+	}
 
 	const handleKeyDown = (event: KeyboardEvent) => {
 		if (options.length === 0) {

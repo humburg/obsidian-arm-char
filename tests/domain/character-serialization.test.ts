@@ -494,4 +494,42 @@ describe('Character defaults and serialization', () => {
 			{ label: 'Hide', target: 'soak', bonus: 2, permanent: true },
 		]);
 	});
+
+	it('round-trips AbilityEntry.detail for group abilities while omitting it when empty', () => {
+		const ch = createDefaultCharacter({ name: 'Marius' });
+		ch.abilities = [
+			{
+				ref: '[[Area-Lore|Normandy Lore]]',
+				detail: 'Normandy',
+				xp: 15,
+				specialty: 'history',
+			},
+			{
+				ref: '[[Awareness]]',
+				xp: 5,
+			},
+		];
+
+		const derived = computeCharacterSummary(ch, EMPTY_REFS, { linkedData: {} });
+		const serialized = serializeCharacter(ch, derived);
+		const serializedAbilities = serialized.data['abilities'] as Record<
+			string,
+			unknown
+		>[];
+		expect(serializedAbilities[0]?.['detail']).toBe('Normandy');
+		expect('detail' in (serializedAbilities[1] ?? {})).toBe(false);
+
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+		expect(restored.abilities[0]).toEqual({
+			ref: '[[Area-Lore|Normandy Lore]]',
+			detail: 'Normandy',
+			xp: 15,
+			specialty: 'history',
+			notes: undefined,
+		});
+		expect(restored.abilities[1]?.detail).toBeUndefined();
+	});
 });
