@@ -1055,7 +1055,12 @@ export function computeCharacterDerived(
 	const armorProtection = armorSummary.protection;
 	const armorLoad = armorSummary.load;
 
-	const gearSummary = computeGearAndVis(state.equipment.gear, refs);
+	const gearSummary = computeGearAndVis(
+		state.equipment.gear,
+		refs,
+		state.equipment.rawVis,
+	);
+	const visLoad = gearSummary.vis.visLoad;
 	attachAbilityGearBonuses(abilities, gearSummary.carriedBonusGear, refs);
 
 	const rawWeaponRefs = state.equipment.weapons.map((entry) =>
@@ -1078,10 +1083,10 @@ export function computeCharacterDerived(
 
 	const miscLoad = roundLoad(Math.max(0, state.equipment.miscLoad));
 	const totalLoad = roundLoad(
-		armorLoad + weaponLoad + gearSummary.gearLoad + miscLoad,
+		armorLoad + weaponLoad + gearSummary.gearLoad + visLoad + miscLoad,
 	);
 	const burden = computeBurden(totalLoad);
-	const combatLoad = roundLoad(gearSummary.combatGearLoad + miscLoad);
+	const combatLoad = roundLoad(gearSummary.combatGearLoad + visLoad + miscLoad);
 	const combatBurden = computeBurden(combatLoad);
 	const str = characteristics.str.effectiveScore;
 	const sta = characteristics.sta.effectiveScore;
@@ -1167,6 +1172,7 @@ export function computeCharacterDerived(
 		weaponLoad,
 		gearLoad: gearSummary.gearLoad,
 		combatGearLoad: gearSummary.combatGearLoad,
+		visLoad,
 		miscLoad,
 		totalLoad,
 		burden,

@@ -4,6 +4,7 @@ import type {
 	CharacteristicKey,
 	Form,
 	LinkRef,
+	Realm,
 	RealmAlignment,
 	Season,
 } from '../shared/types';
@@ -168,10 +169,24 @@ export interface CombatModifierEntry {
 	notes?: string;
 }
 
+export interface RawVisEntry {
+	art: Art;
+	realm: Realm;
+	pawns: number;
+	/** Physical form or source (e.g. "red amber beads", "vials of morning dew"). */
+	physicalForm?: string;
+	/** Whether carried on the character (counted in Carried Vis and Load; false = stored). */
+	carried: boolean;
+	/** Optional total carried Load for this stock/entry (not multiplied by pawns). */
+	load?: number;
+	notes?: string;
+}
+
 export interface CharacterEquipment {
 	armor: ArmorItemEntry[];
 	weapons: WeaponItemEntry[];
 	gear: GearItemEntry[];
+	rawVis: RawVisEntry[];
 	miscLoad: number;
 	combatStatModifiers: CombatModifierEntry[];
 	combatModifiers?: string;
@@ -448,6 +463,17 @@ export interface DerivedGearItem {
 	source?: string | null;
 }
 
+export interface DerivedRawVisEntry {
+	index: number;
+	art: Art;
+	realm: Realm;
+	pawns: number;
+	physicalForm?: string;
+	carried: boolean;
+	load: number | null;
+	notes?: string;
+}
+
 export interface DerivedVisArtItem {
 	index: number;
 	ref: LinkRef;
@@ -458,12 +484,32 @@ export interface DerivedVisArtItem {
 
 export interface DerivedVisArtGroup {
 	art: string;
+	/** Carried raw vis pawns for this Art (standalone carried + carried unenriched Things of Virtue). */
 	pawns: number;
+	/** Stored (uncarried) standalone raw vis pawns for this Art. */
+	storedPawns: number;
+	/** Combined carried + stored pawns for this Art. */
+	totalPawns: number;
+	/** Standalone raw vis entries for this Art (both carried and stored). */
+	entries: DerivedRawVisEntry[];
+	/** Carried, unenriched Things of Virtue contributing raw vis to this Art. */
 	items: DerivedVisArtItem[];
 }
 
 export interface DerivedVisSummary {
+	/** Total carried raw vis pawns (standalone carried + carried unenriched Things of Virtue). */
 	totalPawns: number;
+	/** Total stored (uncarried) standalone raw vis pawns. */
+	storedPawns: number;
+	/** Combined carried + stored raw vis pawns. */
+	allPawns: number;
+	/** Total number of standalone raw vis entries (including 0-pawn or stored entries). */
+	rawVisCount: number;
+	/** Carried load contributed by standalone raw vis entries (excluded when uncarried or pawns === 0). */
+	visLoad: number;
+	/** Carried pawns contributed specifically by unenriched Things of Virtue. */
+	thingsOfVirtuePawns: number;
+	/** Unified Art groups in canonical Techniques -> Forms order (non-canonical Arts alphabetically after). */
 	byArt: DerivedVisArtGroup[];
 	shapeMaterialItems: Array<{
 		index: number;
@@ -543,6 +589,7 @@ export interface DerivedCombatSummary {
 	weaponLoad: number;
 	gearLoad: number;
 	combatGearLoad: number;
+	visLoad: number;
 	miscLoad: number;
 	totalLoad: number;
 	burden: number;

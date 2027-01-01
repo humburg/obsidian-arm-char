@@ -3309,4 +3309,111 @@ describe('Ars Magica derived character rules', () => {
 		expect(derived.vis.totalPawns).toBe(5);
 		expect(derived.vis.byArt.map((g) => g.art)).toEqual(['Aquam', 'Vim']);
 	});
+
+	it('aggregates standalone raw vis by canonical Art order with realm, carried/stored totals, load exclusion, and Things of Virtue merging', () => {
+		const refs = createMockRefs({
+			thingsOfVirtue: [
+				{
+					path: 'equipment/things-of-virtue/Centaury.md',
+					basename: 'Centaury',
+					name: 'Centaury',
+					aliases: [],
+					tags: [],
+					category: 'thing-of-virtue',
+					virtueItemType: 'Herb of Virtue',
+					visPawns: 2,
+					visArt: '[[rego]]',
+					shapeMaterialBonuses: [],
+					source: 'Realms of Power - Magic',
+				},
+			],
+		});
+
+		const ch = createDefaultCharacter({ name: 'Vis Tracker', characterType: 'Magus' });
+		ch.equipment.miscLoad = 1;
+		ch.equipment.gear = [
+			{ ref: '[[Centaury]]', quantity: 1, load: 0.5, carried: true, enriched: false },
+		];
+		ch.equipment.rawVis = [
+			{
+				art: 'Vim',
+				realm: 'Infernal',
+				pawns: 3,
+				physicalForm: 'Black obsidian shards',
+				carried: true,
+				load: 1,
+			},
+			{
+				art: 'Animal',
+				realm: 'Faerie',
+				pawns: 4,
+				physicalForm: 'Stag horn dust',
+				carried: false,
+				load: 2,
+			},
+			{
+				art: 'Rego',
+				realm: 'Magic',
+				pawns: 2,
+				physicalForm: 'Magnetic iron filings',
+				carried: true,
+				load: 0.5,
+			},
+			{
+				art: 'Rego',
+				realm: 'Divine',
+				pawns: 5,
+				physicalForm: 'Blessed beeswax candles',
+				carried: false,
+				load: 3,
+			},
+			{
+				art: 'Creo',
+				realm: 'Magic',
+				pawns: 0,
+				physicalForm: 'Empty vial',
+				carried: true,
+				load: 1,
+			},
+		];
+
+		const derived = computeCharacterDerived(ch, refs, { linkedData: {} });
+
+		// Canonical order: Techniques (Creo, Rego) -> Forms (Animal, Vim)
+		expect(derived.vis.byArt.map((g) => g.art)).toEqual([
+			'Creo',
+			'Rego',
+			'Animal',
+			'Vim',
+		]);
+
+		// Totals: carried = 2 (Rego ToV) + 2 (Rego raw) + 3 (Vim) + 0 (Creo) = 7; stored = 5 (Rego) + 4 (Animal) = 9
+		expect(derived.vis.totalPawns).toBe(7);
+		expect(derived.vis.storedPawns).toBe(9);
+		expect(derived.vis.allPawns).toBe(16);
+		expect(derived.vis.thingsOfVirtuePawns).toBe(2);
+		expect(derived.vis.rawVisCount).toBe(5);
+
+		// Load excludes stored entries (Animal load 2, Rego stored load 3) and 0-pawn entries (Creo load 1)
+		expect(derived.vis.visLoad).toBe(1.5);
+		expect(derived.combat.visLoad).toBe(1.5);
+		expect(derived.combat.gearLoad).toBe(0.5);
+		expect(derived.combat.totalLoad).toBe(3); // 0.5 gear + 1.5 vis + 1 misc
+		expect(derived.combat.combatLoad).toBe(3);
+
+		// Rego group merges carried raw vis + stored raw vis + [[rego]] Thing of Virtue
+		const regoGroup = derived.vis.byArt[1]!;
+		expect(regoGroup.pawns).toBe(4);
+		expect(regoGroup.storedPawns).toBe(5);
+		expect(regoGroup.totalPawns).toBe(9);
+		expect(regoGroup.entries).toHaveLength(2);
+		expect(regoGroup.entries[0]?.realm).toBe('Magic');
+		expect(regoGroup.entries[1]?.realm).toBe('Divine');
+		expect(regoGroup.items).toHaveLength(1);
+		expect(regoGroup.items[0]?.displayName).toBe('Centaury');
+
+		// Vim & Animal preserve Realm values
+		expect(derived.vis.byArt[2]?.entries[0]?.realm).toBe('Faerie');
+		expect(derived.vis.byArt[3]?.entries[0]?.realm).toBe('Infernal');
+	});
 });

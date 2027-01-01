@@ -79,6 +79,7 @@ export function createDefaultCharacter(
 			armor: [],
 			weapons: [],
 			gear: [],
+			rawVis: [],
 			miscLoad: 0,
 			combatStatModifiers: [],
 		},

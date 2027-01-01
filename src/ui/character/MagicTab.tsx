@@ -14,6 +14,7 @@ import type { SheetMode } from '../../settings/types';
 import { VaultLink } from '../components/VaultLink';
 import { AuraControl } from './AuraControl';
 import { MagicResistanceSection } from './MagicResistanceSection';
+import { RawVisSection } from './RawVisSection';
 
 export interface MagicTabProps {
 	state: CharacterData;
@@ -170,10 +171,11 @@ export function MagicTab({
 	const showTwilightScars =
 		isEdit || Boolean(state.status.twilightScars?.trim());
 	const showLongevitySection = showLongevityMod || showTwilightScars;
-	const showCarriedVisLab =
-		derived.vis.totalPawns > 0 ||
+	const showLabGear =
 		derived.vis.shapeMaterialItems.length > 0 ||
 		derived.vis.apparatusItems.length > 0;
+	const showRawVis =
+		isEdit || derived.vis.rawVisCount > 0 || derived.vis.byArt.length > 0;
 
 	const sta = derived.characteristics.sta.effectiveScore;
 	const enc = derived.combat.encumbrance;
@@ -195,6 +197,16 @@ export function MagicTab({
 					{renderArtColumn('Form', FORMS_COL_2)}
 				</div>
 			</section>
+
+			{showRawVis && (
+				<RawVisSection
+					state={state}
+					derived={derived}
+					mode={mode}
+					sourcePath={sourcePath}
+					onChange={onChange}
+				/>
+			)}
 
 			<div class="arm-two-col">
 				<section class="arm-card">
@@ -327,47 +339,11 @@ export function MagicTab({
 						)}
 					</section>
 
-					{showCarriedVisLab && (
+					{showLabGear && (
 						<section class="arm-card">
 							<div class="arm-section-header">
-								<h2 class="arm-section-title">Carried vis &amp; lab gear</h2>
-								{derived.vis.totalPawns > 0 && (
-									<span class="arm-pill arm-pill-minor">
-										{derived.vis.totalPawns}{' '}
-										{derived.vis.totalPawns === 1 ? 'pawn' : 'pawns'}
-									</span>
-								)}
+								<h2 class="arm-section-title">Lab gear &amp; materials</h2>
 							</div>
-							{derived.vis.byArt.length > 0 && (
-								<div class="arm-note-block">
-									<span class="arm-label">Raw vis carried</span>
-									<div class="arm-vis-grid">
-										{derived.vis.byArt.map((group) => (
-											<div key={group.art} class="arm-vis-group">
-												<span class="arm-pill arm-pill-minor">
-													{group.art}: {group.pawns}p
-												</span>
-												<span class="arm-tiny arm-muted">
-													{group.items.map((item, idx) => (
-														<span key={`${item.index}-${idx}`}>
-															{idx > 0 ? ', ' : ''}
-															<VaultLink
-																linkRef={item.ref}
-																sourcePath={sourcePath}
-																displayLabel={
-																	item.quantity > 1
-																		? `${item.displayName} ×${item.quantity}`
-																		: item.displayName
-																}
-															/>
-														</span>
-													))}
-												</span>
-											</div>
-										))}
-									</div>
-								</div>
-							)}
 							{derived.vis.shapeMaterialItems.length > 0 && (
 								<div class="arm-note-block">
 									<span class="arm-label">Shape &amp; material bonuses</span>

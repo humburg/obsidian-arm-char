@@ -683,4 +683,122 @@ describe('Character defaults and serialization', () => {
 		expect('ammo_ref' in (sWeapons[0] ?? {})).toBe(false);
 		expect('bruises' in (serialized.data['status'] as Record<string, unknown>)).toBe(false);
 	});
+
+	it('round-trips rawVis, normalizes art and realm values, skips invalid entries, and omits raw_vis when empty', () => {
+		const ch = createDefaultCharacter({ name: 'Vis Keeper', characterType: 'Magus' });
+		ch.equipment.rawVis = [
+			{
+				art: 'Ignem',
+				realm: 'Magic',
+				pawns: 4,
+				physicalForm: 'Red amber beads',
+				carried: true,
+				load: 0.5,
+				notes: 'Harvested from hearth aura',
+			},
+			{
+				art: 'Mentem',
+				realm: 'Faerie',
+				pawns: 2,
+				carried: false,
+			},
+			{
+				art: 'Vim',
+				realm: 'Infernal',
+				pawns: 1,
+				physicalForm: 'Brimstone chip',
+				carried: true,
+			},
+		];
+
+		const derived = computeCharacterSummary(ch, EMPTY_REFS, { linkedData: {} });
+		const serialized = serializeCharacter(ch, derived);
+		const restored = deserializeCharacter(
+			serialized.frontmatterPatch,
+			serialized.data,
+		);
+
+		expect(restored.equipment.rawVis).toEqual(ch.equipment.rawVis);
+
+		// Empty rawVis is omitted from serialized YAML
+		const bare = createDefaultCharacter({ name: 'No Vis' });
+		const bareDerived = computeCharacterSummary(bare, EMPTY_REFS, {
+			linkedData: {},
+		});
+		const bareSerialized = serializeCharacter(bare, bareDerived);
+		const bareEquip = bareSerialized.data['equipment'] as Record<
+			string,
+			unknown
+		>;
+		expect('raw_vis' in bareEquip).toBe(false);
+
+		// Normalization, defaults, and skipping invalid/missing arts
+		const normalized = deserializeCharacter(
+			{ name: 'Hand Edited', character_type: 'Magus' },
+			{
+				equipment: {
+					raw_vis: [
+						{
+							art: '[[ignem]]',
+							pawns: 3.8,
+							physical_form: '  Ash vial  ',
+							notes: '  ',
+						},
+						{
+							art: 'auram',
+							realm: 'feary',
+							pawns: 2,
+							carried: false,
+							load: -1,
+						},
+						{
+							art: 'corpUS',
+							realm: 'faery',
+							pawns: -5,
+						},
+						{
+							art: 'terram',
+							realm: 'unknown_realm',
+							pawns: 1,
+						},
+						{
+							art: 'not-an-art',
+							pawns: 5,
+						},
+						{
+							pawns: 2,
+						},
+					],
+				},
+			},
+		);
+
+		expect(normalized.equipment.rawVis).toEqual([
+			{
+				art: 'Ignem',
+				realm: 'Magic',
+				pawns: 3,
+				physicalForm: 'Ash vial',
+				carried: true,
+			},
+			{
+				art: 'Auram',
+				realm: 'Faerie',
+				pawns: 2,
+				carried: false,
+			},
+			{
+				art: 'Corpus',
+				realm: 'Faerie',
+				pawns: 0,
+				carried: true,
+			},
+			{
+				art: 'Terram',
+				realm: 'Magic',
+				pawns: 1,
+				carried: true,
+			},
+		]);
+	});
 });

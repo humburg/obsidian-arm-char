@@ -5,6 +5,7 @@ import type {
 	WeaponRef,
 } from '../../vault/reference-types';
 import { lookupKeysForRef, wikilinkDisplayLabel } from '../../vault/wikilink';
+import { FORMS, TECHNIQUES, type Art } from '../shared/types';
 import {
 	getSpecializedGroupAbilityMatchKeys,
 	parseAbilityGroupTemplate,
@@ -18,12 +19,14 @@ import type {
 	DerivedArmorItem,
 	DerivedBruiseSummary,
 	DerivedGearItem,
+	DerivedRawVisEntry,
 	DerivedVisArtGroup,
 	DerivedVisSummary,
 	DerivedWeaponItem,
 	DerivedWoundRanges,
 	GearItemEntry,
 	MountGait,
+	RawVisEntry,
 	WeaponItemEntry,
 } from './types';
 import {
@@ -334,21 +337,110 @@ export interface ComputedGearSummary {
 	}>;
 }
 
+const CANONICAL_ARTS: readonly Art[] = [...TECHNIQUES, ...FORMS];
+const CANONICAL_ART_BY_LOWER = new Map<string, Art>(
+	CANONICAL_ARTS.map((art) => [art.toLowerCase(), art]),
+);
+const CANONICAL_ART_INDEX = new Map<string, number>(
+	CANONICAL_ARTS.map((art, index) => [art.toLowerCase(), index]),
+);
+
+function compareVisArtGroups(
+	a: DerivedVisArtGroup,
+	b: DerivedVisArtGroup,
+): number {
+	const aIdx = CANONICAL_ART_INDEX.get(a.art.toLowerCase());
+	const bIdx = CANONICAL_ART_INDEX.get(b.art.toLowerCase());
+	if (aIdx !== undefined && bIdx !== undefined) {
+		return aIdx - bIdx;
+	}
+	if (aIdx !== undefined) {
+		return -1;
+	}
+	if (bIdx !== undefined) {
+		return 1;
+	}
+	return a.art.localeCompare(b.art);
+}
+
 /**
  * Resolves structured non-combat gear entries (Tools & Gear, Alchemy & Medicine,
- * Things of Virtue, Equipment References, and custom items), carried load, and Vis rollup.
+ * Things of Virtue, Equipment References, and custom items), standalone raw vis stocks,
+ * carried load, and unified Vis rollup by Art.
  */
 export function computeGearAndVis(
 	entries: readonly GearItemEntry[],
 	refs: ReferenceLookup,
+	rawVisEntries: readonly RawVisEntry[] = [],
 ): ComputedGearSummary {
 	let gearLoad = 0;
 	let combatGearLoad = 0;
 	let totalPawns = 0;
+	let storedPawns = 0;
+	let thingsOfVirtuePawns = 0;
+	let visLoad = 0;
 	const visArtMap = new Map<string, DerivedVisArtGroup>();
 	const shapeMaterialItems: DerivedVisSummary['shapeMaterialItems'] = [];
 	const apparatusItems: DerivedVisSummary['apparatusItems'] = [];
 	const carriedBonusGear: ComputedGearSummary['carriedBonusGear'] = [];
+
+	const getOrCreateVisGroup = (rawArtName: string): DerivedVisArtGroup => {
+		const cleaned = wikilinkDisplayLabel(rawArtName).trim() || 'Unknown';
+		const lower = cleaned.toLowerCase();
+		const canonical = CANONICAL_ART_BY_LOWER.get(lower) ?? cleaned;
+		let group = visArtMap.get(lower);
+		if (!group) {
+			group = {
+				art: canonical,
+				pawns: 0,
+				storedPawns: 0,
+				totalPawns: 0,
+				entries: [],
+				items: [],
+			};
+			visArtMap.set(lower, group);
+		}
+		return group;
+	};
+
+	for (let index = 0; index < rawVisEntries.length; index++) {
+		const entry = rawVisEntries[index]!;
+		const pawns = Number.isFinite(entry.pawns)
+			? Math.max(0, Math.trunc(entry.pawns))
+			: 0;
+		const carried = entry.carried;
+		const load =
+			entry.load !== undefined && Number.isFinite(entry.load) && entry.load >= 0
+				? roundLoad(entry.load)
+				: null;
+		const realm = entry.realm ?? 'Magic';
+
+		if (carried && pawns > 0 && load !== null) {
+			visLoad += load;
+		}
+
+		const derivedEntry: DerivedRawVisEntry = {
+			index,
+			art: entry.art,
+			realm,
+			pawns,
+			...(entry.physicalForm ? { physicalForm: entry.physicalForm } : {}),
+			carried,
+			load,
+			...(entry.notes ? { notes: entry.notes } : {}),
+		};
+
+		const group = getOrCreateVisGroup(entry.art);
+		group.entries.push(derivedEntry);
+		if (carried) {
+			totalPawns += pawns;
+			group.pawns += pawns;
+		} else {
+			storedPawns += pawns;
+			group.storedPawns += pawns;
+		}
+		group.totalPawns = group.pawns + group.storedPawns;
+	}
 
 	const items: DerivedGearItem[] = entries.map((entry, index) => {
 		const quantity = Math.max(0, Math.trunc(entry.quantity));
@@ -442,17 +534,12 @@ export function computeGearAndVis(
 					tovRef.visPawns > 0
 				) {
 					const pawns = tovRef.visPawns * quantity;
-					const art = tovRef.visArt
-						? wikilinkDisplayLabel(tovRef.visArt).trim() || 'Unknown'
-						: 'Unknown';
-					const artKey = art.toLowerCase();
+					const art = tovRef.visArt ?? 'Unknown';
 					totalPawns += pawns;
-					let group = visArtMap.get(artKey);
-					if (!group) {
-						group = { art, pawns: 0, items: [] };
-						visArtMap.set(artKey, group);
-					}
+					thingsOfVirtuePawns += pawns;
+					const group = getOrCreateVisGroup(art);
 					group.pawns += pawns;
+					group.totalPawns = group.pawns + group.storedPawns;
 					group.items.push({
 						index,
 						ref: entry.ref,
@@ -526,9 +613,7 @@ export function computeGearAndVis(
 		};
 	});
 
-	const byArt = Array.from(visArtMap.values()).sort((a, b) =>
-		a.art.localeCompare(b.art),
-	);
+	const byArt = Array.from(visArtMap.values()).sort(compareVisArtGroups);
 
 	return {
 		items,
@@ -536,6 +621,11 @@ export function computeGearAndVis(
 		combatGearLoad: roundLoad(combatGearLoad),
 		vis: {
 			totalPawns,
+			storedPawns,
+			allPawns: totalPawns + storedPawns,
+			rawVisCount: rawVisEntries.length,
+			visLoad: roundLoad(visLoad),
+			thingsOfVirtuePawns,
 			byArt,
 			shapeMaterialItems,
 			apparatusItems,

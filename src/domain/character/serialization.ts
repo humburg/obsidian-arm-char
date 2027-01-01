@@ -4,14 +4,17 @@ import type {
 } from '../../core/entity-types';
 import { normalizeAbilityAccessCategory } from '../../vault/frontmatter-parsers';
 import type { ReferenceLookup } from '../../vault/reference-types';
+import { wikilinkDisplayLabel } from '../../vault/wikilink';
 import {
 	CHARACTERISTIC_KEYS,
 	CHARACTER_TYPES,
+	REALMS,
 	REALM_ALIGNMENTS,
 	SEASONS,
 	type Art,
 	type CharacterType,
 	type CharacteristicKey,
+	type Realm,
 	type RealmAlignment,
 	type Season,
 } from '../shared/types';
@@ -39,6 +42,7 @@ import type {
 	MountGait,
 	PersonalityTraitEntry,
 	PotentMagicTier,
+	RawVisEntry,
 	ReputationEntry,
 	SpellCreationStage,
 	SpellEntry,
@@ -280,6 +284,63 @@ function readGearList(value: unknown): GearItemEntry[] {
 				...(notes ? { notes } : {}),
 			});
 		}
+	}
+	return list;
+}
+
+function readRealm(value: unknown): Realm {
+	if (typeof value === 'string') {
+		const lower = value.trim().toLowerCase();
+		if (lower === 'faery' || lower === 'feary') {
+			return 'Faerie';
+		}
+		const matched = REALMS.find((r) => r.toLowerCase() === lower);
+		if (matched) {
+			return matched;
+		}
+	}
+	return 'Magic';
+}
+
+function readCanonicalArt(value: unknown): Art | undefined {
+	if (typeof value !== 'string') {
+		return undefined;
+	}
+	const lower = wikilinkDisplayLabel(value).trim().toLowerCase();
+	if (!lower) {
+		return undefined;
+	}
+	return ALL_ARTS.find((art) => art.toLowerCase() === lower);
+}
+
+function readRawVisList(value: unknown): RawVisEntry[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	const list: RawVisEntry[] = [];
+	for (const item of value) {
+		if (!isRecord(item)) {
+			continue;
+		}
+		const art = readCanonicalArt(item['art']);
+		if (!art) {
+			continue;
+		}
+		const realm = readRealm(item['realm']);
+		const pawns = Math.max(0, Math.trunc(readNum(item['pawns'], 0)));
+		const physicalForm = readOptStr(item['physical_form'])?.trim() || undefined;
+		const rawLoad = readOptNum(item['load']);
+		const load = rawLoad !== undefined && rawLoad >= 0 ? rawLoad : undefined;
+		const notes = readOptStr(item['notes'])?.trim() || undefined;
+		list.push({
+			art,
+			realm,
+			pawns,
+			...(physicalForm ? { physicalForm } : {}),
+			carried: item['carried'] !== false,
+			...(load !== undefined ? { load } : {}),
+			...(notes ? { notes } : {}),
+		});
 	}
 	return list;
 }
@@ -866,6 +927,7 @@ export function deserializeCharacter(
 		armor: readArmorList(rawEquip['armor']),
 		weapons: readWeaponList(rawEquip['weapons']),
 		gear: readGearList(rawEquip['gear']),
+		rawVis: readRawVisList(rawEquip['raw_vis']),
 		miscLoad: readNum(rawEquip['misc_load'], 0),
 		combatStatModifiers: readCombatStatModifiers(
 			rawEquip['combat_stat_modifiers'],
@@ -1005,6 +1067,23 @@ export function serializeCharacter(
 				carried: g.carried,
 				...(g.combatDrop ? { combat_drop: true } : {}),
 				...(g.enriched ? { enriched: true } : {}),
+				...(notes ? { notes } : {}),
+			};
+		});
+	}
+	if (state.equipment.rawVis.length > 0) {
+		equipment['raw_vis'] = state.equipment.rawVis.map((v) => {
+			const physicalForm = v.physicalForm?.trim();
+			const notes = v.notes?.trim();
+			return {
+				art: v.art,
+				realm: v.realm,
+				pawns: Math.max(0, Math.trunc(v.pawns)),
+				...(physicalForm ? { physical_form: physicalForm } : {}),
+				carried: v.carried,
+				...(v.load !== undefined && Number.isFinite(v.load) && v.load >= 0
+					? { load: v.load }
+					: {}),
 				...(notes ? { notes } : {}),
 			};
 		});

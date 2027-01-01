@@ -13,6 +13,7 @@ import { VaultLink } from '../components/VaultLink';
 import { usePluginContext } from '../context/plugin-context';
 import { ArmorSection } from './ArmorSection';
 import { EquipmentReferencesMenu } from './EquipmentReferencesMenu';
+import { RawVisSection } from './RawVisSection';
 import { WeaponsSection } from './WeaponsSection';
 
 export interface EquipmentTabProps {
@@ -101,6 +102,8 @@ export function EquipmentTab({
 
 	const showTools = isEdit || toolsAndGear.length > 0;
 	const showAlchemy = isEdit || alchemyItems.length > 0;
+	const showRawVis =
+		isEdit || derived.vis.rawVisCount > 0 || derived.vis.byArt.length > 0;
 	const showToV = isEdit || thingsOfVirtue.length > 0;
 	const showMisc =
 		isEdit ||
@@ -188,8 +191,11 @@ export function EquipmentTab({
 						<span class="arm-tiny arm-muted">
 							Armor {derived.combat.armorLoad} + Weap{' '}
 							{formatLoad(derived.combat.weaponLoad)} + Gear{' '}
-							{formatLoad(derived.combat.gearLoad)} + Misc{' '}
-							{formatLoad(derived.combat.miscLoad)}
+							{formatLoad(derived.combat.gearLoad)}
+							{derived.combat.visLoad > 0
+								? ` + Vis ${formatLoad(derived.combat.visLoad)}`
+								: ''}{' '}
+							+ Misc {formatLoad(derived.combat.miscLoad)}
 						</span>
 					</div>
 					<div class="arm-stat-tile">
@@ -230,6 +236,7 @@ export function EquipmentTab({
 							</span>
 							<span class="arm-tiny arm-muted">
 								{derived.vis.byArt
+									.filter((g) => g.pawns > 0)
 									.map((g) => `${g.art} ${g.pawns}`)
 									.join(' · ')}
 							</span>
@@ -538,15 +545,25 @@ export function EquipmentTab({
 				</section>
 			)}
 
+			{showRawVis && (
+				<RawVisSection
+					state={state}
+					derived={derived}
+					mode={mode}
+					sourcePath={sourcePath}
+					onChange={onChange}
+				/>
+			)}
+
 			{showToV && (
 				<section class="arm-card">
 					<div class="arm-section-header">
 						<div class="arm-section-title-group">
 							<h2 class="arm-section-title">Things of virtue</h2>
-							{derived.vis.totalPawns > 0 && (
+							{derived.vis.thingsOfVirtuePawns > 0 && (
 								<span class="arm-pill arm-pill-minor">
-									Carried vis: {derived.vis.totalPawns}{' '}
-									{derived.vis.totalPawns === 1 ? 'pawn' : 'pawns'}
+									Carried vis: {derived.vis.thingsOfVirtuePawns}{' '}
+									{derived.vis.thingsOfVirtuePawns === 1 ? 'pawn' : 'pawns'}
 								</span>
 							)}
 						</div>
